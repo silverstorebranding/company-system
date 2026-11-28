@@ -7,9 +7,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{
-  --ink:#1c2321; --paper:#f6f4ef; --line:#dcd6c9; --panel:#ffffff;
-  --brass:#8a6d3b; --brass-d:#5f4b28; --slate:#3f5a56; --slate-l:#e7eeec;
-  --warn:#9a3b2e; --ok:#3d6b4f; --muted:#6b6659;
+  --ink:#14231f; --paper:#fafdfb; --line:#d9ebe2; --panel:#ffffff;
+  --brass:#1f8a5f; --brass-d:#17694a; --slate:#2f6f5a; --slate-l:#e6f4ec;
+  --warn:#9a3b2e; --ok:#2f7d55; --muted:#55675f;
+  /* 🎨 الشريط الجانبي وشريط Squad (فاتح) */
+  --side-bg:#f1faf5; --side-ink:#1d3b31; --side-act:#d2f0e1; --side-act-ink:#17694a; --side-soft:rgba(23,105,74,.07); --side-line:#bfe3d1;
   font-family:'Segoe UI',Tahoma,Arial,sans-serif;
 }
 *{box-sizing:border-box}
@@ -448,9 +450,11 @@ input.plainIn{padding:6px 10px;border:1px solid var(--line);border-radius:6px;wi
 @media (prefers-reduced-motion:reduce){.sq-toast{animation:none}}
 
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){--ink:#eee8db;--paper:#1b1a17;--panel:#242220;--line:#3a362f;--muted:#a39d8c;--slate-l:#233230;}
+  :root:not([data-theme="light"]){--ink:#e6f2ec;--paper:#121a17;--panel:#1a2420;--line:#2c3b35;--muted:#9fb3aa;--slate-l:#1f2e28;
+    --side-bg:#163229;--side-ink:#e6f4ee;--side-act:#d2f0e1;--side-act-ink:#17694a;--side-soft:rgba(255,255,255,.08);--side-line:rgba(255,255,255,.22);}
 }
-:root[data-theme="dark"]{--ink:#eee8db;--paper:#1b1a17;--panel:#242220;--line:#3a362f;--muted:#a39d8c;--slate-l:#233230;}
+:root[data-theme="dark"]{--ink:#e6f2ec;--paper:#121a17;--panel:#1a2420;--line:#2c3b35;--muted:#9fb3aa;--slate-l:#1f2e28;
+  --side-bg:#163229;--side-ink:#e6f4ee;--side-act:#d2f0e1;--side-act-ink:#17694a;--side-soft:rgba(255,255,255,.08);--side-line:rgba(255,255,255,.22);}
 </style>
 <style id="auth-style">
 /* ===== 🔐 بوابة الدخول والصلاحيات ===== */
@@ -16501,7 +16505,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       .amt{border:2.5px solid #000;border-radius:2.5mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:5mm 2mm;position:sticky;top:0}
       .amt b{font-size:30pt;line-height:1.1}.amt span{font-size:12pt}
       .ft{display:flex;justify-content:space-between;gap:4mm;border-top:1.5px solid #000;margin-top:2.5mm;padding-top:2.5mm;font-size:11.5pt}
-    </style></head><body>${L.map(bill).join('<div class="cut"></div>')}</body></html>`;
+    </style>
+</head><body>${L.map(bill).join('<div class="cut"></div>')}</body></html>`;
     let f = document.getElementById('ppPrintFrame'); if(f) f.remove();
     f = document.createElement('iframe'); f.id = 'ppPrintFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
     document.body.appendChild(f);
@@ -20404,5 +20409,25 @@ table.cs tr.cs-open td{background:#fff7dd}
   const w = setInterval(() => { if(sb() && me().id){ clearInterval(w); mount(); } }, 700);
 })();
 </script>
+<style id="theme-mint">
+/* 🎨 الثيم: نعناعي فاتح — الشريط الجانبي وشريط Squad بقوا فاتحين بكلام غامق */
+#sidebar{background:var(--side-bg);color:var(--side-ink);border-inline-start:1px solid var(--line)}
+#sidebar a.navlink{color:var(--side-ink)}
+#sidebar a.navlink:hover{background:var(--side-soft)}
+#sidebar a.navlink.active{background:var(--side-act);color:var(--side-act-ink)}
+#userbox{background:var(--side-soft)}
+#userbox select{border:1px solid var(--side-line)}
+#sidebar .ib-top{background:var(--panel);border-color:var(--side-line)}
+#sidebar .ib-top:hover,#sidebar .ib-top.active{background:var(--side-act)}
+#sidebar .grp.fav{background:var(--side-soft)}
+#sidebar details.subgrp{background:var(--side-soft)}
+.mm-side{background:var(--side-act);color:var(--side-act-ink)}
+#sq-root .sq-bar{background:var(--side-bg);color:var(--side-ink);border:1px solid var(--line)}
+#sq-root .sq-tab{color:var(--side-ink)}
+#sq-root .sq-tab:hover{background:var(--side-soft)}
+#sq-root .sq-tab.active{background:var(--side-act);color:var(--side-act-ink)}
+#sq-root .sq-logout{border-color:var(--side-line);color:var(--side-ink)}
+#sq-root .sq-logout:hover{border-color:var(--side-act-ink)}
+</style>
 </body>
 </html>
