@@ -13544,13 +13544,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
 
   /* =====================================================================
-     🛵 مناديب الدفع المقدم: أوردرات مدينة نصر ومصر الجديدة بتتبعت لمندوب بدل QP
+     🛵 مناديب الدفع المقدم: أوردرات مدينة نصر ومصر الجديدة وحدايق القبة والمطرية وعين شمس وعزبة النخل والمرج وجسر السويس بتتبعت لمندوب بدل QP
      - بتظهر في كارت فوق الشيت، تختار المندوب وتدوس ابعت ← بتتشال من الشيت وتتحسب إنها اتاخدت
      - المندوب بيشوفها في قسم 🛵 مناديب الدفع المقدم ويعلّم اتسلم / ماتسلمش
      ===================================================================== */
   const PPD = { couriers:null, sending:false, off:new Set(), missing:false };
-  const PP_RE = /مدينه\s*نصر|(^|[\s,،\-\/(])م\s*\.?\s*نصر(?=$|[\s,،\-\/)])|مصر\s*(ال)?جديده|هليوبوليس|nasr\s*-?\s*city|heliopolis|masr\s*el\s*(gedida|gdida|gedeeda)|new\s*cairo\s*heliopolis/i;
-  // 🛵 r.ppForce = بعته بإيدك للدفع المقدم (زرار 🛵 جنب الأوردر) حتى لو مش مدينة نصر / مصر الجديدة
+  const PP_RE = /مدينه\s*نصر|(^|[\s,،\-\/(])م\s*\.?\s*نصر(?=$|[\s,،\-\/)])|مصر\s*(ال)?جديده|هليوبوليس|nasr\s*-?\s*city|heliopolis|masr\s*el\s*(gedida|gdida|gedeeda)|new\s*cairo\s*heliopolis|حد(ا|اي|اي)?[يئ]?ق\s*(ال)?قبه|(^|[^\u0600-\u06FF])(ال)?مطريه(?![\u0600-\u06FF])|عين\s*شمس|عزب(ه|ت)\s*(ال)?نخل|(^|[^\u0600-\u06FF])المرج(?![\u0600-\u06FF])|جسر\s*(ال)?سويس|hadayek\s*el\s*koba|matareya|matariya|ain\s*shams|ezbet\s*el\s*nakhl|el\s*marg|gesr\s*el\s*suez/i;
+  // 🛵 r.ppForce = بعته بإيدك للدفع المقدم (زرار 🛵 جنب الأوردر) حتى لو مش من مناطق الدفع المقدم
   const isPPArea = r => !!r.ppForce || PP_RE.test(normAr((r.address || '') + ' ' + (r.city || '')));
   const ppRows = () => (S.rows || []).filter(r => !r.serial && isPPArea(r));
   async function ppCouriers(force){
@@ -13566,7 +13566,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const pick = L.filter(r => !PPD.off.has(r)), sum = pick.reduce((a, r) => a + (numOf(r.amount) || 0), 0);
     const C = PPD.couriers || [];
     return `<div class="card pp-up"><h3>🛵 أوردرات مناديب الدفع المقدم <b>${L.length}</b> <span style="font-weight:400;font-size:13px;color:var(--muted)">${L.reduce((a, r) => a + (numOf(r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span></h3>
-      <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">أوردرات مدينة نصر ومصر الجديدة — <b>مش بتترفع على QP ومش في شيت QP</b>. دوس الزرار وهتروح لقسم <b>🛵 مناديب الدفع المقدم</b>. (لو في أوردر مش عايزه يروح دلوقتي شيل علامته — هيفضل هنا.)</p>
+      <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">أوردرات (مدينة نصر · مصر الجديدة · حدايق القبة · المطرية · عين شمس · عزبة النخل · المرج · جسر السويس) — <b>مش بتترفع على QP ومش في شيت QP</b>. دوس الزرار وهتروح لقسم <b>🛵 مناديب الدفع المقدم</b>. (لو في أوردر مش عايزه يروح دلوقتي شيل علامته — هيفضل هنا.)</p>
       ${PPD.missing ? `<div class="up-msg err">جدول مناديب الدفع المقدم لسه مش متعمل في Supabase — ${me().is_admin ? 'افتح قسم 🛵 مناديب الدفع المقدم وانسخ الـ SQL وشغّله.' : 'كلّم الأدمن.'}</div>` : ''}
       <div class="pp-list">${L.map(r => { const i = S.rows.indexOf(r); return `<label class="pp-li"><input type="checkbox" data-ppchk="${i}" ${PPD.off.has(r) ? '' : 'checked'}>
         <span><b>${esc(r.name || '—')}</b> · <span dir="ltr">${esc(phoneOf(r.phone) ? '0' + phoneOf(r.phone) : r.phone)}</span> · ${esc(r.amount || '')} ج<br><small>📍 ${esc(r.address || '')}${r.city ? ' — ' + esc(r.city) : ''}</small>${contentsOf(r) ? `<br><small>📦 ${esc(contentsOf(r))}</small>` : ''}<br><small style="color:#2b6cb0">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}</small>${r.ppForce ? ` <button type="button" class="up-btn" data-ppback="${i}" style="padding:2px 9px;font-size:12px">↩️ رجّعه لـ QP</button>` : ''}</span></label>`; }).join('')}</div>
@@ -13599,7 +13599,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         return flash(PPD.missing ? 'جدول مناديب الدفع المقدم مش متعمل في Supabase — شغّل ملف prepaid_orders.sql.' : 'ماتبعتش: ' + error.message, true); }
       const total = recs.reduce((a, x) => a + (Number(x.amount) || 0), 0);
       for(const c of (PPD.couriers || [])) try{ await sbc().from('inbox').insert({ kind:'task', from_id:me().id, from_name:by, to_id:c.id, to_name:c.name,
-        title:`🛵 عندك ${recs.length} أوردر جديد للتوصيل`, body:`${recs.length} أوردر (مدينة نصر / مصر الجديدة) — إجمالي ${total.toLocaleString('ar-EG')} ج.\nافتح قسم 🛵 مناديب الدفع المقدم، وعلّم كل أوردر اتسلم ولا لأ.` }); }catch(e){}
+        title:`🛵 عندك ${recs.length} أوردر جديد للتوصيل`, body:`${recs.length} أوردر (مناطق الدفع المقدم) — إجمالي ${total.toLocaleString('ar-EG')} ج.\nافتح قسم 🛵 مناديب الدفع المقدم، وعلّم كل أوردر اتسلم ولا لأ.` }); }catch(e){}
     }
     // بتتشال من الشيت وتتحسب إنها اتاخدت (مش هترجع تاني ومش هتترفع على QP)
     rows.forEach(r => { if(isEasy(r.srcKey) || r.srcKey === 'squad') S.skipped.add(skipKey(r)); PPD.off.delete(r); });
@@ -16208,7 +16208,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 <script>
 /* =====================================================================
    🛵 مناديب الدفع المقدم
-   - الأوردرات بتيجي من 📤 رفع الأوردرات (عناوين مدينة نصر ومصر الجديدة) — جدول prepaid_orders
+   - الأوردرات بتيجي من 📤 رفع الأوردرات (عناوين مناطق الدفع المقدم: مدينة نصر ومصر الجديدة وحدايق القبة والمطرية وعين شمس وعزبة النخل والمرج وجسر السويس) — جدول prepaid_orders
    - المندوب (صلاحية "prepaid"): يشوف أوردراته بس، مجمّعة بالأيام، ويعلّم ✅ اتسلم / ❌ ماتسلمش
    - المتابعة (أدمن أو صلاحية "prepaid_admin"): يشوف كل المناديب، يغيّر المندوب، يمسح
    ===================================================================== */
@@ -16502,7 +16502,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 
   const head = () => {
     const mgr = isMgr();
-    return `<div class="pagehead" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h1>🛵 مناديب الدفع المقدم</h1><p>${S.view === 'acc' ? 'المندوب دفع كام مقدم ولأنهي أوردرات — وبنطرح منها اللي اتحصّل من المتسلم بعد خصم الشحن، عشان نعرف هو ليه ولا إحنا لينا.' : mgr ? 'أوردرات مدينة نصر ومصر الجديدة اللي اتبعتت للمناديب من 📤 رفع الأوردرات، وحالة كل أوردر.' : 'دي أوردراتك. أول ما تخرج بيهم علّم 🛵 مع المندوب — وبعد ما توصّل علّم ✅ اتسلم، ولو مااتسلمش علّم ❌ واكتب السبب. وتقدر تكتب 📝 ملاحظة باللي حصل، واكتب 🚚 الشحن في الخانة جنب كل أوردر، ومن 💰 عدّل السعر تغيّر المبلغ لو العميل استلم جزء.'}</p></div>
+    return `<div class="pagehead" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><h1>🛵 مناديب الدفع المقدم</h1><p>${S.view === 'acc' ? 'المندوب دفع كام مقدم ولأنهي أوردرات — وبنطرح منها اللي اتحصّل من المتسلم بعد خصم الشحن، عشان نعرف هو ليه ولا إحنا لينا.' : mgr ? 'أوردرات مناطق الدفع المقدم اللي اتبعتت للمناديب من 📤 رفع الأوردرات، وحالة كل أوردر.' : 'دي أوردراتك. أول ما تخرج بيهم علّم 🛵 مع المندوب — وبعد ما توصّل علّم ✅ اتسلم، ولو مااتسلمش علّم ❌ واكتب السبب. وتقدر تكتب 📝 ملاحظة باللي حصل، واكتب 🚚 الشحن في الخانة جنب كل أوردر، ومن 💰 عدّل السعر تغيّر المبلغ لو العميل استلم جزء.'}</p></div>
       <div class="pp-views"><button class="${S.view === 'orders' ? 'on' : ''}" data-ppview="orders">📦 الأوردرات</button><button class="${S.view === 'acc' ? 'on' : ''}" data-ppview="acc">💰 حسابات المناديب</button></div></div>`;
   };
 
