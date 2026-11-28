@@ -16629,7 +16629,11 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   function payCard(mgr){
     if(!S.pay){ loadPay().then(draw); return '<div class="card" style="margin:0 0 14px"><p style="margin:0;color:var(--muted)">⏳ بيحمّل الدفعات...</p></div>'; }
     const since = new Date(); since.setDate(since.getDate() - S.days); const from = ymd(since);
-    const D = (S.list || []).filter(o => o.status === 'delivered' && (!mgr || !S.courier || (o.courier_id || '-') === S.courier));
+    const mine = o => !mgr || !S.courier || (o.courier_id || '-') === S.courier;
+    const D = (S.list || []).filter(o => o.status === 'delivered' && mine(o));
+    // 🛵 تحت التسليم: لسه ماخدتش حالة (مع المندوب / لسه)
+    const OUT = (S.list || []).filter(o => o.status === 'out' && mine(o)), PEN = (S.list || []).filter(o => o.status === 'pending' && mine(o));
+    const sumA = L => L.reduce((a, o) => a + (Number(o.amount) || 0), 0);
     const tot = D.reduce((a, o) => a + got(o), 0), ship = D.reduce((a, o) => a + shipOf(o), 0), net = tot - ship;
     const P = (S.pay || []).filter(p => p.date >= from).sort((a, b) => b.date.localeCompare(a.date) || String(b.at).localeCompare(String(a.at)));
     const paid = P.reduce((a, p) => a + (Number(p.amount) || 0), 0), rest = net - paid;
@@ -16640,6 +16644,12 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       ${row('= المتبقي بعد الشحن', money(net), 'color:#2f7d55')}
       ${row(`💵 مدفوع من المناديب <small style="color:var(--muted)">(${P.length} دفعة)</small>`, '− ' + money(paid), 'color:#2b6cb0')}
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:12px 0 2px"><b style="font-size:16px">= ${rest >= 0 ? 'متبقي على المناديب' : 'المناديب دافعين زيادة'}</b><b style="font-size:26px;color:${rest > 0 ? '#b3261e' : '#2f7d55'}">${money(Math.abs(rest))}</b></div>
+      <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--panel);border:1.5px dashed #b7791f">
+        <div style="font-weight:700;margin-bottom:6px">📦 معاهم أوردرات تحت التسليم ولسه ماخدتش حالة:</div>
+        <div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>🛵 مع المندوب <small style="color:var(--muted)">(${OUT.length} أوردر)</small></span><b>${money(sumA(OUT))}</b></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0"><span>⏳ لسه <small style="color:var(--muted)">(${PEN.length} أوردر)</small></span><b>${money(sumA(PEN))}</b></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 0;border-top:1px solid var(--line);margin-top:4px"><b>الإجمالي تحت التسليم <small style="color:var(--muted);font-weight:400">(${OUT.length + PEN.length} أوردر)</small></b><b style="font-size:18px;color:#b7791f">${money(sumA(OUT) + sumA(PEN))}</b></div>
+      </div>
     </div>
     <div class="card" style="margin:0 0 14px"><h3 style="margin-top:0">💵 دفعات المناديب</h3>
       ${mgr ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px">
