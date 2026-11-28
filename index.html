@@ -1056,6 +1056,8 @@ const PR_statusCol=15,PR_priceCol=5,PR_shipCol=6,PR_notesCol=10,PR_contentsCol=1
 const prIsPending=r=>String(r[PR_statusCol-1]||'').trim().toLowerCase()==='pending';
 
 // البنود اليدوية — بتتكتب مرة واحدة في الجدول الأساسي وبتتطبق على الجدولين
+// 🧾 ضرايب الإعلانات: 14% من صرف الإعلانات (بتتحسب لوحدها تحت الإعلانات)
+const PR_ADS_TAX=0.14;
 const PR_MANUAL=[
   {id:"ads",  lbl:"📢 إعلانات"},
   {id:"other",lbl:"🧾 أخرى (يدوي)"}
@@ -1301,6 +1303,7 @@ function prBuildTable(pfx){
 
   h+=rev.html+sd.html+su.html+sr.html;
   h+=manRow(PR_MANUAL[0]);
+  h+=idRow('🧾 ضرايب إعلانات ('+Math.round(PR_ADS_TAX*100)+'% من الإعلانات)','adsTax');
   h+=idRow('📊 نسبة الإعلانات','adsPct');
   h+=as.html+cm.html+ms.html+ss.html+rt.html+ut.html+ws.html;
   PR_MANUAL.slice(1).forEach(m=>h+=manRow(m));
@@ -1337,6 +1340,7 @@ function prRecalc(){
     PR_COLS.forEach((c,i)=>{
       let man=0;
       PR_MANUAL.forEach(m=>{const v=colMan(m.id,c); man+=v; setT(`${pfx}_${m.id}_${c.key}`,prFmt(v));});
+      {const tx=colMan('ads',c)*PR_ADS_TAX; man+=tx; setT(`${pfx}_adsTax_${c.key}`,prFmt(tx));}
       const cost=fix[i]+man, prof=rev[i]-cost;
       setT(`${pfx}_adsPct_${c.key}`,pct(colMan('ads',c),rev[i]));
       setT(`${pfx}_cost_${c.key}`,prFmt(cost));
@@ -1351,6 +1355,7 @@ function prRecalc(){
     });
     let manTotal=0;
     PR_MANUAL.forEach(m=>{const v=totMan(m.id); manTotal+=v; setT(`${pfx}_${m.id}_total`,prFmt(v));});
+    {const tx=totMan('ads')*PR_ADS_TAX; manTotal+=tx; setT(`${pfx}_adsTax_total`,prFmt(tx));}
     const totalCost=totalFix+manTotal, totalProf=totalRev-totalCost;
     setT(`${pfx}_adsPct_total`,pct(totMan('ads'),totalRev));
     setT(`${pfx}_cost_total`,prFmt(totalCost));
@@ -1413,10 +1418,10 @@ const PR_GUIDE_GROUPS=[
 ];
 const PR_GUIDE_ROWS=[
   ['cogs','📦 تكلفة البضاعة'],['shipDel','🚚 شحن التسليمات'],['shipUndel','💔 شحن بايظ'],['shipRet','↩️ شحن المرتجعات'],
-  ['ads','📢 الإعلانات'],['salaries','👥 الرواتب'],['comm','🏆 عمولة البنات'],['rent','🏢 الإيجار'],['software','💻 برامج'],
+  ['ads','📢 الإعلانات'],['adsTax','🧾 ضرايب الإعلانات (14%)'],['salaries','👥 الرواتب'],['comm','🏆 عمولة البنات'],['rent','🏢 الإيجار'],['software','💻 برامج'],
   ['ops','🧾 نثريات وتشغيل مكتب'],['utils','💡 كهربا ونت وباقات'],['waste','💔 هوالك'],['other','🧾 أخرى (يدوي)']];
 window.__gCalc={};
-const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||k==='other') return prMan(k,b); return +col[k]||0;};
+const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||k==='other') return prMan(k,b); if(k==='adsTax') return prMan('ads',b)*PR_ADS_TAX; return +col[k]||0;};
 const prGSum=(m,f)=>m.reduce((s,b)=>s+(f(b)||0),0);
 const prIsPieceB=b=>(b in PR_PIECE_COST)&&+PR_PIECE_COST[b]>0;
 // تكلفة بضاعة أوردر واحد حسب براند الأوردر
@@ -1448,6 +1453,7 @@ function prGuideHow(G,k,c,C){
     case 'shipUndel': return `${prFmt(Math.round(c.shipUndel/PR_UNDEL_SHIP))} أوردر Undelivered (من غير إرجاع) × ${PR_UNDEL_SHIP} ج`;
     case 'shipRet': return `${c.returned} أوردر رجع فعلاً — الشحن الحقيقي المكتوب في الشيت`;
     case 'ads': return prGSum(m,b=>prMan('ads',b))?'من شيت الإعلانات لنفس فترة الأوردرات (أو اللي اتكتب يدوي)'+(m.length>1?' — مجموع البراندات':''):'مفيش صرف إعلانات متسجل';
+    case 'adsTax': return `${Math.round(PR_ADS_TAX*100)}% × الإعلانات ${f(prGSum(m,b=>prMan('ads',b)))}`;
     case 'salaries': return fx(PR_FIXED.salaries);
     case 'rent': return fx(PR_FIXED.rent);
     case 'software': return fx(PR_FIXED.software);
@@ -19845,10 +19851,10 @@ table.cs tr.cs-open td{background:#fff7dd}
       const pAct = arN(W.pr.act), pExp = arN(W.pr.exp), pWay = pExp - pAct;
       const F = W.pr.F || {}, Ac = W.pr.A || {};
       const pick = (o, re) => Object.entries(o).filter(([l]) => re.test(l)).reduce((a, [, v]) => a + v, 0);
-      const part = o => ({ rev:pick(o, /^📥 مبيعات/), ship:pick(o, /شحن/), cogs:pick(o, /^📦 تكلفة البضاعة/), ads:pick(o, /^📢 إعلانات/), waste:pick(o, /هوالك/),
+      const part = o => ({ rev:pick(o, /^📥 مبيعات/), ship:pick(o, /شحن/), cogs:pick(o, /^📦 تكلفة البضاعة/), ads:pick(o, /^📢 إعلانات|ضرايب إعلانات/), waste:pick(o, /هوالك/),
         fixed:pick(o, /الرواتب|عمولة البنات|برامج|نثريات|إيجار|كهربا/), other:0 });
       const pf = part(F), pa = part(Ac);
-      const known = /^📥 مبيعات|شحن|تكلفة البضاعة|هوالك|الرواتب|عمولة البنات|برامج|نثريات|إيجار|كهربا|نسبة|إجمالي التكاليف|صافي الربح|أوردرات|منها مبيعات|^📢 إعلانات/;
+      const known = /^📥 مبيعات|شحن|تكلفة البضاعة|هوالك|الرواتب|عمولة البنات|برامج|نثريات|إيجار|كهربا|نسبة|إجمالي التكاليف|صافي الربح|أوردرات|منها مبيعات|^📢 إعلانات|ضرايب إعلانات/;
       pf.other = Object.entries(F).filter(([l]) => !known.test(l)).reduce((a, [, v]) => a + v, 0);
       const mins = [['📦', 'تكلفة البضاعة', pf.cogs, `بتاعة اللي اتسلم ${J(pa.cogs)} + المتوقع ${J(pf.cogs - pa.cogs)}`], ['🚚', 'الشحن', pf.ship, `تسليمات وبايظ ومرتجع: فعلي ${J(pa.ship)} + متوقع ${J(pf.ship - pa.ship)}`],
         ['📣', 'الإعلانات', pf.ads, 'من Meta للشهر ده'], ['🏢', 'مرتبات وعمولات وإيجار وبرامج', pf.fixed, 'من 🧾 مراجعة المصاريف تحت: الشهري ÷ 30 × الأيام اللي فاتت'],
