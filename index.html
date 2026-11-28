@@ -916,9 +916,9 @@ const PR_RATE_OVERRIDES={
   "cara silver":{ofd:0.38,hold:0.15},
   "cara silver un":{ofd:0.38,hold:0.15},
   "cara wa":{ofd:0.38,hold:0.15},
-  "rs kids":{ofd:0.70,hold:0.30},
-  "kidzzly":{ofd:0.70,hold:0.30}, // نفس RS KIDS
-  "bunny":{ofd:0.70,hold:0.30}, // 🐰 براند أطفال — نفس KIDZZLY
+  "rs kids":{ofd:0.55,hold:0.25},
+  "kidzzly":{ofd:0.55,hold:0.25}, // Pending وتحت التسليم 55% — Hold 25%
+  "bunny":{ofd:0.55,hold:0.25}, // 🐰 براند أطفال — نفس KIDZZLY
   "bloom":{ofd:0.60,hold:0.30}
 };
 const prRatesFor=b=>PR_RATE_OVERRIDES[b]||{ofd:PR_OFD_RATE,hold:PR_HOLD_RATE};
@@ -1517,7 +1517,7 @@ function prQPRecalc(gk){
   const a=box.querySelector(`[data-qen="${gk}|tot"]`), v=box.querySelector(`[data-qev="${gk}|tot"]`); if(a) a.textContent=F1(en); if(v) v.textContent=F(ev);
   // (الـ Undelivered شحنه البايظ محسوب أصلاً في الربح الحالي)
   const brokenN=Math.max(0,way-enWay), expShip=en*D.avgShip, expBroken=brokenN*PR_UNDEL_SHIP, expWaste=ev*PR_WASTE_PCT;
-  window.__prExp[gk]={rev:ev, cost:eg+expShip+expBroken+expWaste, n:en,
+  window.__prExp[gk]={rev:ev, cost:eg+expShip+expBroken+expWaste, n:en, eg, expShip, expBroken, expWaste, enN:en, brokenN, avgShip:D.avgShip,
     how:`بيع متوقع ${F(ev)} − بضاعة ${F(eg)} − شحن ${F1(en)} أوردر × ${F(D.avgShip)} = ${F(expShip)} − شحن بايظ للي مش هيتسلم ${F1(brokenN)} × ${PR_UNDEL_SHIP} = ${F(expBroken)} − هوالك ${F(expWaste)}`};
   prGuideRecalc();
 }
@@ -1596,7 +1596,7 @@ function prBuildGuide(){
         <tr class="total"><td class="lbl">✅ صافي الربح</td><td data-gnet="${G.k}"></td><td class="gHow" data-gpct="${G.k}"></td></tr>
         <tr><td class="lbl">📊 لكل أوردر متسلم</td><td data-gper="${G.k}"></td><td class="gHow">التكلفة الشاملة والربح ÷ ${c.delivered} أوردر</td></tr>
         <tr class="gExpRow"><td class="lbl">🔮 الربح المتوقع<br><small>(بعد ما اللي عند QP يتسلم)</small></td><td data-gexp="${G.k}"></td><td class="gHow" data-gexph="${G.k}"></td></tr>
-      </table></div></details>`;
+      </table></div><div data-gexpt="${G.k}"></div></details>`;
   });
   // ❔ مبيعات مش معروفة تبع أنهي براند
   const inG=new Set(PR_GUIDE_GROUPS.filter(G=>!G.all).flatMap(G=>G.m)), outB=PR_BRANDS.filter(b=>!inG.has(b)&&prBrandCalc[b]&&prBrandCalc[b].n);
@@ -1629,6 +1629,18 @@ function prGuideRecalc(){
     if(E){ const r2=(v.revenue||0)+E.rev, n2=net+E.rev-E.cost, pc=r2?n2/r2*100:0;
       set('data-gexp',`<b style="color:${n2>=0?'#2f7d55':'#b3261e'}">${prFmt(Math.round(n2))}</b><br><small>${pc.toFixed(1)}%</small>`);
       set('data-gexph',`الربح الحالي ${prFmt(Math.round(net))} + (${E.how}) ← مبيعات متوقعة ${prFmt(Math.round(r2))} · نسبة الربح المتوقعة <b>${pc.toFixed(1)}%</b>`);
+      // 🔮 جدول تاني منفصل: نفس البنود بعد إضافة التوقع
+      { const F0=x=>prFmt(Math.round(x)), add={revenue:E.rev, cogs:E.eg||0, shipDel:E.expShip||0, shipUndel:E.expBroken||0, waste:E.expWaste||0};
+        const hw={revenue:`+ بيع متوقع ${F0(E.rev)}`, cogs:`+ بضاعة المتوقع ${F0(E.eg||0)}`, shipDel:`+ شحن ${prFmt(Math.round((E.enN||0)*10)/10)} أوردر متوقع × ${F0(E.avgShip||0)}`, shipUndel:`+ شحن بايظ للي مش هيتسلم ${prFmt(Math.round((E.brokenN||0)*10)/10)} × ${PR_UNDEL_SHIP}`, waste:`+ هوالك على البيع المتوقع ${F0(E.expWaste||0)}`};
+        const r2=(v.revenue||0)+E.rev, rowsE=PR_GUIDE_ROWS.map(([k,l])=>{ const x=(v[k]||0)+(add[k]||0); return `<tr><td class="lbl">${l}</td><td><b>${F0(x)}</b> <small style="color:#2b6cb0">${r2?(x/r2*100).toFixed(1)+'%':''}</small></td><td class="gHow">${add[k]?`الفعلي ${F0(v[k]||0)} ${hw[k]}`:'زي الفعلي'}</td></tr>`; }).join('');
+        const cost2=PR_GUIDE_ROWS.reduce((s0,[k])=>s0+(v[k]||0)+(add[k]||0),0), net2=r2-cost2;
+        const t=box.querySelector(`[data-gexpt="${gk}"]`);
+        if(t) t.innerHTML=`<div class="gExpH" style="margin:14px 0 6px;font-weight:800;font-size:15px">🔮 نفس الحسبة بعد إضافة التوقع <small style="font-weight:400;color:var(--muted)">(اللي عند QP بنسب التسليم المتوقعة فوق)</small></div>
+          <div class="tablewrap"><table class="pr gTbl"><tr><th>البند</th><th>الرقم بعد التوقع</th><th>إزاي اتحسب</th></tr>
+          <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(r2)}</b></td><td class="gHow">الفعلي ${F0(v.revenue||0)} ${hw.revenue}</td></tr>${rowsE}
+          <tr class="total"><td class="lbl">🔴 إجمالي التكاليف</td><td>${F0(cost2)} <b style="font-size:12.5px;color:#2b6cb0">${r2?(cost2/r2*100).toFixed(1)+'%':''}</b></td><td class="gHow">مجموع البنود اللي فوق</td></tr>
+          <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${net2>=0?'#2f7d55':'#b3261e'}">${F0(net2)}</b></td><td class="gHow">${r2?`نسبة الربح ${(net2/r2*100).toFixed(1)}% من المبيعات`:''}</td></tr>
+          </table></div>`; }
       sumExp=` · 🔮 الربح المتوقع بعد ما اللي عند QP يتسلم ${prFmt(Math.round(n2))} (نسبة ربح ${pc.toFixed(1)}% من مبيعات ${prFmt(Math.round(r2))})`; }
     set('data-gsum',`مبيعات ${prFmt(Math.round(v.revenue||0))} · تكاليف ${prFmt(Math.round(cost))} · <b style="color:${net>=0?'#2f7d55':'#b3261e'}">ربح ${prFmt(Math.round(net))}${v.revenue?` (${(net/v.revenue*100).toFixed(1)}%)`:''}</b>${sumExp}`);
   });
