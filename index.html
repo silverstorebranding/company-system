@@ -1218,15 +1218,21 @@ function prProcess(rows){
       comm:COMM*share,waste:c.revenue*PR_WASTE_PCT,cogs:c.cogs};
   });
 
+  // 🔮 التوقع = نفس طريقة الجدول الاسترشادي بالظبط: كل أوردر عند QP بسعره وبضاعته الحقيقيين × نسبة التسليم المتوقعة،
+  //    وأي حالة مش (مع المندوب / هولد / Undelivered) بتتحسب Pending، واللي مش هيتسلم عليه شحن بايظ
   prExpCols=PR_PNL_BRANDS.map(b=>{
-    const c=prBrandCalc[b];
+    const c=prBrandCalc[b], rs=byBrand[b]||[];
     const avgPrice=c.delivered?c.revenue/c.delivered:0;
-    const avgCogs=c.delivered?c.cogs/c.delivered:0;
-    const avgShip=c.delivered?c.shipDel/c.delivered:0;
     const rt=prRatesFor(b);
-    // ⏳ الـ Pending بيتحسب بنفس نسبة "تحت التسليم" (ofd)
-    const count=(c.ofd+c.pend)*rt.ofd+c.hold*rt.hold;
-    return {key:b,count,revenue:count*avgPrice,shipExp:count*avgShip,cogsExp:count*avgCogs};
+    const isRet=r=>{const v=r[PR_returnedCol-1];return v&&String(v).trim()!==""&&String(v).trim()!=="NaT";};
+    const stl=r=>String(r[PR_statusCol-1]||'').trim().toLowerCase();
+    const atQP=rs.filter(r=>r[PR_statusCol-1]!=="Delivered"&&!isRet(r));
+    let count=0,revenue=0,cogsExp=0,way=0;
+    atQP.forEach(r=>{ const t=stl(r); if(t==='undelivered') return; const rate=t==='hold'?rt.hold:rt.ofd; way++;
+      const p=prNum(r[PR_priceCol-1]); count+=rate; revenue+=(p>0?p:avgPrice)*rate; cogsExp+=prRowGoods(r,b)*rate; });
+    const allShip=rs.reduce((s0,r)=>s0+prNum(r[PR_shipCol-1]),0), avgShip=c.delivered?c.shipDel/c.delivered:(rs.length?allShip/rs.length:0);
+    const brokenExp=Math.max(0,way-count)*PR_UNDEL_SHIP;
+    return {key:b,count,revenue,shipExp:count*avgShip,cogsExp,brokenExp};
   });
 
   prPendingTotal=PR_BRANDS.reduce((s,b)=>{
@@ -1265,6 +1271,7 @@ function prBuildTable(pfx){
       else if(f==='shipDel')v+=e.shipExp||0;
       else if(f==='cogs')v+=e.cogsExp||0;
       else if(f==='waste')v+=(e.revenue||0)*PR_WASTE_PCT;
+      else if(f==='shipUndel')v+=e.brokenExp||0;   // 💔 شحن بايظ للي متوقع مايتسلمش
     }
     return v;
   };
@@ -1290,7 +1297,7 @@ function prBuildTable(pfx){
   }
   const rev=autoRow('📥 مبيعات التسليمات'+sfx,'revenue');
   const sd =autoRow('🚚 شحن التسليمات'+sfx,'shipDel');
-  const su =autoRow('💔 شحن بايظ (Undelivered × 25 ج)','shipUndel');
+  const su =autoRow('💔 شحن بايظ (Undelivered × 25 ج)'+(full?' + المتوقع مايتسلمش':''),'shipUndel');
   const sr =autoRow('↩️ شحن المرتجعات','shipRet');
   const as =autoRow('👥 الرواتب','salaries');
   const ms =autoRow('💻 برامج','software');
@@ -19653,7 +19660,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const W = { busy:false, prog:'', err:'', at:null, sum:null, list:null, cash:null, debts:null, cfg:null, snaps:null };
   const A = () => window.QP && window.QP.api;
   const wfPiece = () => (window.EXP && num(window.EXP.cur('piece_kidzzly'))) || 110;   // 🧸 تكلفة القطعة — من 🧾 مراجعة المصاريف
-  const WF_RATE = { ofd:0.55, hold:0.20 };    // نسبة اللي بيتسلم: Pending + مع المندوب / هولد
+  const WF_RATE = { ofd:0.55, hold:0.25 };    // نسبة اللي بيتسلم: Pending + مع المندوب / هولد
   function brandOf(o){ let b = null; try{ b = prGetBrand(o.notes); }catch(e){} if(b === 'squad'){ const x = A() && A().squadBrandOf ? A().squadBrandOf(o) : null; b = x || 'dream'; }
     if(b && window.cbLike && window.cbLike(b)) b = window.cbLike(b); return b; }
   function grpOf(b){ if(!b) return 'other'; if(b === 'rs kids' || b === 'bloom') return 'hidden'; if(b === 'kidzzly') return 'kidzzly'; if(['bunny', 'ersal', 'socky'].includes(b)) return b; return ['dream', 'dream wa', 'dream msg site', 'msg', 'fastplt', 'cara silver', 'cara silver un', 'cara wa', 'lo gel nails'].includes(b) ? 'italy' : 'other'; }
@@ -19724,7 +19731,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   function calc(){
     if(!W.list) return null;
     const c = k => A().category(k);
-    const R = { pending:WF_RATE.ofd, ofd:WF_RATE.ofd, hold:WF_RATE.hold, undel:0 };   // Pending + مع المندوب 55% · هولد 20% · الاندلفرد كله راجع
+    const R = { pending:WF_RATE.ofd, ofd:WF_RATE.ofd, hold:WF_RATE.hold, undel:0 };   // Pending + مع المندوب 55% · هولد 25% · الاندلفرد كله راجع
     const K = ['pending', 'ofd', 'hold', 'undel'];
     const blank = r => ({ n:0, v:0, p:0, cost:0, r, dv:0, dp:0, dc:0, rp:0, rc:0, dn:0 });
     const G = {}; WF_G.forEach(([g]) => { G[g] = {}; K.forEach(k => G[g][k] = blank(R[k])); G[g].tot = blank(null); });
