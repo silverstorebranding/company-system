@@ -7387,6 +7387,7 @@ table.pr tr.out td{background:#fff5f4}
   /* 🏷️ مخزن منفصل لكل براند (مفيش مخزن مجمّع) — العمود brand في inv_items */
   const INV_BRANDS = [ { key:'italy', name:'Italy', icon:'💍', color:'#b08d57' }, { key:'kidzzly', name:'Kidzzly', icon:'🧸', color:'#4f8fd8' } ];
   S.brand = (() => { try{ const v = localStorage.getItem('inv_brand'); return INV_BRANDS.some(b => b.key === v) ? v : 'italy'; }catch(e){ return 'italy'; } })();
+  try{ S.qpHide = localStorage.getItem('inv_qp_hide') === '1'; }catch(e){}
   const curBrand = () => INV_BRANDS.find(b => b.key === S.brand) || INV_BRANDS[0];
   function setBrand(k){
     if(k === S.brand) return;
@@ -7460,7 +7461,7 @@ table.pr tr.out td{background:#fff5f4}
     if(S.items === null) return h + `<div class="card"><p class="none">⏳ بيحمّل المخزن...</p></div>`;
     if(!S.items.length && S.tab !== 'items' && S.tab !== 'admin' && S.tab !== 'rep')
       return h + `<div class="card"><p class="none" style="margin-bottom:10px">لسه مفيش أصناف. ابدأ بإضافة الأصناف ورصيدها الحالي.</p><button class="inv-btn pri" data-tab="items">🏷️ ضيف أول صنف</button></div>`;
-    if(S.tab === 'stock' && S.brand === 'kidzzly') return h + vKidQP() + vStock();   // 🚚 قطع Kidzzly عند QP فوق المخزون
+    if(S.tab === 'stock' && S.brand === 'kidzzly') return h + (S.qpHide ? `<div style="margin:0 0 10px"><button class="inv-btn sm" data-act="qp-show">👁️ اظهر قطع QP</button></div>` : vKidQP()) + vStock();   // 🚚 قطع Kidzzly عند QP فوق المخزون
     return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin }[S.tab])();
   }
 
@@ -7477,6 +7478,7 @@ table.pr tr.out td{background:#fff5f4}
         <div class="inv-kpi ${low ? 'warn' : ''}" data-act="low" style="cursor:pointer;${S.showLow ? 'border-color:var(--brass);border-width:2px' : ''}"><div class="n">${fmtN(low)}</div><div class="l">⚠️ أصناف خلصت أو قربت تخلص · ${S.showLow ? 'دوس تقفل' : 'دوس تشوفهم'}</div></div>
         ${val ? `<div class="inv-kpi"><div class="n">${fmtN(Math.round(val))} ج</div><div class="l">قيمة المخزون (بسعر التكلفة)</div></div>` : ''}
       </div>
+      ${S.brand === 'kidzzly' ? vKidAfter(pcs) : ''}
       ${S.showLow ? vLow() : ''}
       <div class="card">
         <div class="inv-bar">
@@ -8291,10 +8293,21 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     return h;
   }
   /* 🚚 قطع Kidzzly اللي عند QP (آخر 60 يوم) + التوقع بنفس نسب الأرباح: مع المندوب/Pending 55% · Hold 25% · Undelivered راجع */
+  /* 📦 إجمالي المخزن قبل وبعد ما مرتجعات QP توصل */
+  function vKidAfter(pcs){
+    const R = S.kqp && S.kqp.res, c = KID_COST;
+    if(!R) return '';
+    const exp = Math.round(R.pcs - R.expPcs), box = (n, l, sub, st) => `<div class="inv-kpi" style="${st || ''}"><div class="n">${fmtN(n)}</div><div class="l">${l}</div><div style="font-size:12px;color:var(--muted);margin-top:2px">${sub}</div></div>`;
+    return `<div class="card" style="margin-top:-4px"><h3 style="margin:0 0 10px">📦 إجمالي المخزن مع مرتجعات QP</h3><div class="inv-kpis" style="margin:0">
+      ${box(pcs, '🏬 دلوقتي (قبل المرتجعات)', `بـ ${fmtN(pcs * c)} ج`)}
+      ${box(pcs + exp, '↩️ بعد المرتجعات المتوقعة', `+${fmtN(exp)} قطعة · بـ ${fmtN((pcs + exp) * c)} ج`)}
+      ${box(pcs + R.pcs, '🚚 لو كل اللي عند QP رجع', `+${fmtN(R.pcs)} قطعة (أي حالة) · بـ ${fmtN((pcs + R.pcs) * c)} ج`, 'border:2px solid var(--brass)')}
+    </div></div>`;
+  }
   function vKidQP(){
     const Q = S.kqp, A = window.QP && window.QP.api;
     let h = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">🚚 قطع Kidzzly اللي عند QP</h3>
-      <button class="inv-btn sm" data-act="kqp" ${Q && Q.busy ? 'disabled' : ''}>${Q && Q.busy ? '⏳ ' + esc(Q.msg || '') : '🔄 حدّث من QP'}</button></div>`;
+      <span style="display:flex;gap:6px"><button class="inv-btn sm" data-act="kqp" ${Q && Q.busy ? 'disabled' : ''}>${Q && Q.busy ? '⏳ ' + esc(Q.msg || '') : '🔄 حدّث من QP'}</button><button class="inv-btn sm" data-act="qp-hide">🙈 اخفي</button></span></div>`;
     if(!A || !A.hasCreds()) return h + `<p class="none">لازم تسجّل دخول QP الأول من قسم 🚚 QP.</p></div>`;
     if(!Q || !Q.res) return h + (Q && Q.err ? `<p class="none" style="color:#b3261e">${esc(Q.err)}</p>` : `<p class="none">${Q && Q.busy ? 'بيجيب الأوردرات...' : 'دوس 🔄 حدّث من QP.'}</p>`) + '</div>';
     const R = Q.res, c = KID_COST, tile = (n, l, sub, col) => `<div style="flex:1;min-width:150px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)"><div style="font-size:22px;font-weight:800;color:${col || 'var(--ink)'}">${n}</div><div style="font-weight:700">${l}</div><div style="font-size:12.5px;color:var(--muted)">${sub}</div></div>`;
@@ -8489,7 +8502,9 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const si = root.querySelector('[data-act=save-item]'); if(si) si.onclick = saveItem;
     const sk = root.querySelector('[data-act=save-kid]'); if(sk) sk.onclick = saveKid;
     const kq = root.querySelector('[data-act=kqp]'); if(kq) kq.onclick = loadKidQP;
-    if(kq && !S.kqp) setTimeout(loadKidQP, 0);
+    if(S.brand === 'kidzzly' && S.tab === 'stock' && !S.kqp) setTimeout(loadKidQP, 0);
+    const qh = root.querySelector('[data-act=qp-hide]'); if(qh) qh.onclick = () => { S.qpHide = true; try{ localStorage.setItem('inv_qp_hide', '1'); }catch(e){} draw(); };
+    const qs = root.querySelector('[data-act=qp-show]'); if(qs) qs.onclick = () => { S.qpHide = false; try{ localStorage.setItem('inv_qp_hide', ''); }catch(e){} draw(); };
     const ske = root.querySelector('[data-act=save-kid-edit]'); if(ske) ske.onclick = saveKidEdit;
     const kn = root.querySelector('#kName'); if(kn) kn.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).p = kn.value; };
     const kc = root.querySelector('#kCost'); if(kc) kc.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).cost = kc.value; };
