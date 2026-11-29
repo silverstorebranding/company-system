@@ -10927,7 +10927,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
       if(error) throw error;
       REUPQ = new Set(list.map(r => String(r.id)));
       flash(`🔁 ${L.length === 1 ? 'الأوردر رجع' : L.length + ' أوردرات رجعوا'} لقسم 📤 رفع الأوردرات — هيظهر لما تجيب أوردرات Squad.`, true);
-    }catch(e){ flash('ماتضافش لإعادة الرفع: ' + e.message, false); }
+    }catch(e){ flash(/row-level security|permission denied|policy/i.test(e.message || '') ? 'ماتضافش لإعادة الرفع: محتاج الأدمن يشغّل ملف app_kv_requeue.sql في Supabase → SQL Editor مرة واحدة (صلاحية إعادة الرفع لكل الموظفين).' : 'ماتضافش لإعادة الرفع: ' + e.message, false); }
   }
   const reupBtns = x => {
     const L = reupOf(x); if(!L || !L.length) return '';
