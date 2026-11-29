@@ -8237,6 +8237,8 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
   const kidSplit = nm => { const m = /^(.*?)\s*—\s*مقاس\s*(.+)$/.exec(String(nm || '')); return m ? { p:m[1].trim(), z:m[2].trim() } : { p:String(nm || ''), z:'' }; };
   function vKidItems(){
     const e = S.editing ? itemById(S.editing) : null, ks = e ? kidSplit(e.name) : null;
+    // 📝 جرد الورقة (أول مرة بس لما المخزن فاضي): الأعداد جاهزة، يكتب الاسم ويدوس ضيف
+    if(!S.kid && !(S.items || []).length) S.kid = { p:'Kidzzly', q:{ '2':1022, '4':735, '6':694, '8':942, '10':838 }, extra:'' };
     const K = S.kid = S.kid || { p:'', q:{}, extra:'' };
     let h = `<div class="card inv-form"><h3 style="margin-top:0">${e ? '✏️ تعديل' : '🧸 منتج جديد'}</h3>`;
     if(e){
