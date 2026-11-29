@@ -7413,6 +7413,21 @@ table.pr tr.out td{background:#fff5f4}
         : 'مقدرناش نجيب بيانات المخزن: ' + e.message;
     } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; if(S.tab === 'day') setTimeout(loadDay, 0); }
     draw();
+    if(!e && S.brand === 'kidzzly' && !(S.items || []).length && !S.seedTried){ S.seedTried = true; seedKid(); }
+  }
+  /* 📝 جرد الورقة لـ Kidzzly: بيتضاف لوحده مرة واحدة لما المخزن يكون فاضي */
+  const KID_SEED = { '2':1022, '4':735, '6':694, '8':942, '10':838 };
+  async function seedKid(){
+    const chk = await sb().from('inv_items').select('id').eq('brand', 'kidzzly').limit(1);
+    if(chk.error || (chk.data || []).length) return;
+    let ok = 0;
+    for(const z of Object.keys(KID_SEED)){
+      const { data: row, error } = await sb().from('inv_items').insert({ name:`Kidzzly — مقاس ${z}`, category:'Kidzzly', unit:'قطعة', min_qty:0, brand:'kidzzly' }).select().single();
+      if(error) continue;
+      await sb().from('inv_moves').insert({ item_id:row.id, kind:'in', qty:KID_SEED[z], note:'جرد الورقة', source:'opening', created_by_name: myName() });
+      ok++;
+    }
+    if(ok){ S.kid = null; S.msg = `✅ اتضاف جرد Kidzzly: ${ok} مقاس (الإجمالي 4231 قطعة).`; S.msgErr = false; await load(); }
   }
 
   function flash(msg, isErr){ S.msg = msg; S.msgErr = !!isErr; draw(); window.scrollTo({ top:0, behavior:'smooth' }); }
@@ -8237,8 +8252,6 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
   const kidSplit = nm => { const m = /^(.*?)\s*—\s*مقاس\s*(.+)$/.exec(String(nm || '')); return m ? { p:m[1].trim(), z:m[2].trim() } : { p:String(nm || ''), z:'' }; };
   function vKidItems(){
     const e = S.editing ? itemById(S.editing) : null, ks = e ? kidSplit(e.name) : null;
-    // 📝 جرد الورقة (أول مرة بس لما المخزن فاضي): الأعداد جاهزة، يكتب الاسم ويدوس ضيف
-    if(!S.kid && !(S.items || []).length) S.kid = { p:'Kidzzly', q:{ '2':1022, '4':735, '6':694, '8':942, '10':838 }, extra:'' };
     const K = S.kid = S.kid || { p:'', q:{}, extra:'' };
     let h = `<div class="card inv-form"><h3 style="margin-top:0">${e ? '✏️ تعديل' : '🧸 منتج جديد'}</h3>`;
     if(e){
