@@ -9299,8 +9299,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
       if(!canCS()) return h + `<div class="card"><p style="margin:0">💬 <b>EOD خدمة العملاء بتبعته مديرة خدمة العملاء بس</b>${S.mgr ? '' : ' — ولسه محدش متحدد كمديرة (الأدمن يحددها من 📨 إرسال فوكس).'}<br><small style="color:var(--muted)">أرقام كل بنت بتتجاب لوحدها من Squad في تقرير المديرة.</small></p></div>`;
       loadAuto();
       h += `<div class="card"><h3>👩‍💼 أوردرات كل بنت</h3>${autoHtml()}</div>`;
-      h += `<div class="card" style="border:2px solid var(--brass)"><h3>📊 التقرير اليومي التلقائي</h3>
-        <p style="margin:0 0 10px;font-size:13.5px">كل يوم الساعة ${DAILY_HOUR} الصبح، أول ما المديرة تفتح السيستم، بيتبعت لوحده في 📥 الرسايل لبيتر وفادي تقرير اليوم اللي قبله: كل بنت خدت كام أوردر ومنين، وتابعت كام هولد واندلفرد، ومين الأعلى كفاءة.</p>
+      h += `<div class="card">
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="eod-btn" data-act="daily-prev">👁️ معاينة تقرير امبارح (من غير ما يتبعت)</button>
         <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>
         ${S.dailyPrev ? `<div style="margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--paper)">
