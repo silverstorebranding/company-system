@@ -9076,7 +9076,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
   function autoText(per){
     if(!per || !per.length) return '';
     const T = per.reduce((t, a) => t + a.n, 0), V = per.reduce((t, a) => t + a.v, 0);
-    return ['*👩‍💼 أوردرات كل بنت (من Squad)*'].concat(per.map(a => `• ${a.name}: ${fmt(a.n)} أوردر (${fmt(Math.round(a.v))} ج)${T ? ' — ' + Math.round(a.n / T * 100) + '%' : ''} · واتساب ${a.wa} · بيدج ${a.page} · إرسال ${a.ersal} · تجديد ${a.renew}${a.cancel ? ' · 🚫 اتلغى ' + a.cancel : ''}`))
+    return ['*أداء الفريق*'].concat(per.map(a => `• ${a.name}: ${fmt(a.n)} أوردر (${fmt(Math.round(a.v))} ج)${T ? ' — ' + Math.round(a.n / T * 100) + '%' : ''} | واتساب ${fmt(a.wa)} | بيدج ${fmt(a.page)} | إرسال صفحة ${fmt(a.ersal)} | تجديد ${fmt(a.renew)}${a.cancel ? ' | ملغي ' + fmt(a.cancel) : ''}`))
       .concat([`• *الإجمالي: ${fmt(T)} أوردر (${fmt(Math.round(V))} ج)*`, '']).join('\n');
   }
 
@@ -9297,8 +9297,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
       loadMgr();
       if(S.mgr === null) return h + '<p class="none">⏳ ...</p>';
       if(!canCS()) return h + `<div class="card"><p style="margin:0">💬 <b>EOD خدمة العملاء بتبعته مديرة خدمة العملاء بس</b>${S.mgr ? '' : ' — ولسه محدش متحدد كمديرة (الأدمن يحددها من 📨 إرسال فوكس).'}<br><small style="color:var(--muted)">أرقام كل بنت بتتجاب لوحدها من Squad في تقرير المديرة.</small></p></div>`;
-      loadAuto();
-      h += `<div class="card"><h3>👩‍💼 أوردرات كل بنت</h3>${autoHtml()}</div>`;
+      loadAuto();   // أرقام الفريق بتتجاب في الخلفية وبتتحفظ مع التقرير (من غير كارت على الشاشة)
       h += `<div class="card">
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="eod-btn" data-act="daily-prev">👁️ معاينة تقرير امبارح (من غير ما يتبعت)</button>
         <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>
