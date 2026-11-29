@@ -8233,7 +8233,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
   }
 
   /* 🧸 مخزن Kidzzly: اسم المنتج + المقاس + العدد المتوافر (كل مقاس صنف لوحده: "المنتج — مقاس 2-4") */
-  const KID_SIZES = ['1-2', '2-4', '4-6', '6-8', '8-10'];
+  const KID_SIZES = ['2', '4', '6', '8', '10'];
   const kidSplit = nm => { const m = /^(.*?)\s*—\s*مقاس\s*(.+)$/.exec(String(nm || '')); return m ? { p:m[1].trim(), z:m[2].trim() } : { p:String(nm || ''), z:'' }; };
   function vKidItems(){
     const e = S.editing ? itemById(S.editing) : null, ks = e ? kidSplit(e.name) : null;
@@ -8249,8 +8249,8 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       h += `<div><label for="kName">اسم المنتج *</label><input class="inv-in" id="kName" placeholder="مثلاً: الأرانب الوردي" value="${esc(K.p)}"></div>
         <div style="margin-top:12px;font-weight:700;font-size:14px">المقاس والعدد المتوافر</div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:6px">
-          ${KID_SIZES.map(z => `<label style="display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel)"><span style="font-weight:700" dir="ltr">${z} <small style="font-weight:400;color:var(--muted)">سنين</small></span><input class="inv-in" data-kq="${z}" type="number" min="0" step="1" placeholder="0" value="${esc(K.q[z] ?? '')}"></label>`).join('')}
-          <label style="display:flex;flex-direction:column;gap:4px;border:1px dashed var(--line);border-radius:10px;padding:8px 10px"><span style="font-weight:700">مقاس تاني</span><input class="inv-in" id="kExtraSize" placeholder="مثلاً 10-12" dir="ltr" value="${esc(K.extra)}"><input class="inv-in" data-kq="__extra" type="number" min="0" step="1" placeholder="العدد" value="${esc(K.q.__extra ?? '')}"></label>
+          ${KID_SIZES.map(z => `<label style="display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel)"><span style="font-weight:700" dir="ltr">مقاس ${z}</span><input class="inv-in" data-kq="${z}" type="number" min="0" step="1" placeholder="0" value="${esc(K.q[z] ?? '')}"></label>`).join('')}
+          <label style="display:flex;flex-direction:column;gap:4px;border:1px dashed var(--line);border-radius:10px;padding:8px 10px"><span style="font-weight:700">مقاس تاني</span><input class="inv-in" id="kExtraSize" placeholder="مثلاً 12" dir="ltr" value="${esc(K.extra)}"><input class="inv-in" data-kq="__extra" type="number" min="0" step="1" placeholder="العدد" value="${esc(K.q.__extra ?? '')}"></label>
         </div>
         <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">اكتب العدد قدام المقاسات الموجودة بس، والمقاس اللي مش عندك سيبه فاضي.</p>
         <div style="margin-top:14px"><button class="inv-btn pri" data-act="save-kid" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳...' : '➕ ضيف المنتج'}</button></div>`;
