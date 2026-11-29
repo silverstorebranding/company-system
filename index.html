@@ -9268,6 +9268,26 @@ textarea.eod-in{resize:vertical;min-height:70px}
     leadsBusy = false;
   }
   setTimeout(leadsTick, 25000); setInterval(leadsTick, 5 * 60 * 1000);
+  /* 📤 أوردرات اتعلّمت في بانل Bunny واتبعتت لمديرة خدمة العملاء ← بتوصلها في 📥 الرسايل (من جهازها، كل 3 دقايق) */
+  let csBusy = false;
+  async function csLeadsTick(){
+    if(csBusy || !sb() || !me().id) return;
+    const R0 = (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || me();
+    await loadMgr(); if(!S.mgr || R0.id !== S.mgr) return;
+    csBusy = true;
+    try{
+      const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token; if(!tok) return;
+      const API = LEADS_API.replace('/leads-since', '/leads-cs');
+      const r = await fetch(API, { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' }); if(!r.ok) return;
+      const d = await r.json(), L = d.leads || [], nm = d.names || {}; if(!L.length) return;
+      const body = [`اتبعتولك من بانل Bunny عشان تكلميهم (كتبوا رقمهم ومكملوش الطلب):`, '']
+        .concat(L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.done ? ' (✅ طلبت بعدها)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`)).join('\n');
+      const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:'📤 بانل Bunny', to_id:S.mgr, to_name:R0.full_name || R0.username || '', title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
+      if(error) return;
+      await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: L.map(l => l.vid) }) });
+    }catch(e){} finally{ csBusy = false; }
+  }
+  setTimeout(csLeadsTick, 20000); setInterval(csLeadsTick, 3 * 60 * 1000);
   window.LeadsDaily = { send: sendLeads };
 
   function autoText(per){
