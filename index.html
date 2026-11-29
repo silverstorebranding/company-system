@@ -8990,6 +8990,88 @@ textarea.eod-in{resize:vertical;min-height:70px}
       ${A.map(a => row(a)).join('')}${A.length > 1 ? row({ ...T, name:'الإجمالي' }, 'total') : ''}</table></div>
       <p class="eod-status" style="margin:8px 0 0">بيتجاب لوحده من Squad لليوم اللي فوق · <a href="#" data-autoref="1">🔄 حدّث</a></p>`;
   }
+  /* =====================================================================
+     📊 تقرير خدمة العملاء اليومي (تلقائي) — كل يوم 9 الصبح عن اليوم اللي قبله
+     - بيتبعت من أكونت مديرة خدمة العملاء (أول ما تفتح السيستم بعد 9) في 📥 الرسايل لبيتر وفادي
+     - كل بنت: أوردراتها (العدد والقيمة ومنين) + تابعت كام هولد واندلفرد + تجديدات + مين الأعلى كفاءة
+     ===================================================================== */
+  const DAILY_HOUR = 9;
+  const ymdLocal = d => ymd(d);
+  async function buildDaily(day){
+    const d0 = new Date(day + 'T00:00:00'), d1 = new Date(d0.getTime() + 864e5);
+    let L = [], off = 0;
+    for(;;){ const r = await sb().from('orders').select('agent_id, amount, page_name, status, created_at').gte('created_at', d0.toISOString()).lt('created_at', d1.toISOString()).range(off, off + 999);
+      if(r.error) throw r.error; L = L.concat(r.data || []); if(!r.data || r.data.length < 1000) break; off += 1000; }
+    const { data: pr } = await sb().from('profiles').select('id, full_name, username');
+    const nm = id => { const p = (pr || []).find(x => x.id === id); return p ? (p.full_name || p.username || '—') : '—'; };
+    const skip = n => /peter|بيتر|جوليا|julia|jolia|fady|فادي|فادى/i.test(n);
+    const by = {}, A = id => by[id] = by[id] || { name:nm(id), n:0, v:0, wa:0, page:0, ersal:0, renew:0, other:0, cancel:0, fuH:new Set(), fuU:new Set(), ren:0 };
+    L.forEach(o => { if(!o.agent_id) return; const a = A(o.agent_id); if(o.status === 'cancelled'){ a.cancel++; return; } a.n++; a.v += Number(o.amount) || 0; a[srcKind(o.page_name)]++; });
+    // 📞 المتابعة (من سجل 🎯 أيام تحت الهدف): كل بنت تابعت كام أوردر هولد واندلفرد مختلف اليوم ده
+    try{ const { data: K } = await sb().from('app_kv').select('key, value').like('key', 'recov_%_' + day.slice(0, 7));
+      (K || []).forEach(r => { const m = /^recov_(.+)_\d{4}-\d{2}$/.exec(r.key); if(!m) return; const uid = m[1];
+        ((r.value && r.value.list) || []).forEach(x => { if(!x.at) return; const t = new Date(x.at); if(t < d0 || t >= d1) return; const a = A(uid);
+          if(x.type === 'renew') a.ren++; if(x.serial){ if(x.kind === 'hold') a.fuH.add(String(x.serial)); else if(x.kind === 'und') a.fuU.add(String(x.serial)); } }); }); }catch(e){}
+    const G = Object.values(by).filter(a => !skip(a.name)).map(a => ({ ...a, fh:a.fuH.size, fu:a.fuU.size })).filter(a => a.n || a.fh || a.fu || a.cancel || a.ren);
+    // 🏆 الكفاءة = (أوردرات × 2) + (تجديدات × 2) + (كل أوردر هولد أو اندلفرد اتابع × 1)
+    G.forEach(a => a.score = a.n * 2 + a.ren * 2 + a.fh + a.fu);
+    G.sort((x, y) => y.score - x.score);
+    return G;
+  }
+  function dailyText(day, G){
+    const T = G.reduce((t, a) => { ['n', 'v', 'wa', 'page', 'ersal', 'renew', 'other', 'cancel', 'fh', 'fu', 'ren'].forEach(k => t[k] = (t[k] || 0) + a[k]); return t; }, {});
+    const P = x => T.n ? Math.round(x / T.n * 100) + '%' : '—', medal = ['🥇', '🥈', '🥉'];
+    const out = [`🗓️ ${dayTitle(day)}`, ''];
+    if(!G.length) return out.concat(['مفيش أوردرات ولا متابعات متسجّلة اليوم ده.']).join('\n');
+    G.forEach((a, i) => {
+      out.push(`${medal[i] || '•'} *${a.name}*`);
+      out.push(`🛒 أوردرات: *${fmt(a.n)}* (${fmt(Math.round(a.v))} ج) — ${P(a.n)} من الفريق`);
+      const src = [['واتساب', a.wa], ['بيدج', a.page], ['إرسال صفحة', a.ersal], ['تجديد اندلفرد', a.renew], ['أخرى', a.other]].filter(x => x[1]).map(([l, n]) => `${l} ${fmt(n)}`);
+      if(src.length) out.push('📍 منين: ' + src.join(' · '));
+      out.push(`📞 تابعت: هولد ${fmt(a.fh)} · اندلفرد ${fmt(a.fu)}${a.ren ? ` · ♻️ جددت ${fmt(a.ren)}` : ''}`);
+      if(a.cancel) out.push(`🚫 اتلغى: ${fmt(a.cancel)}`);
+      out.push('');
+    });
+    out.push(`*الإجمالي:* ${fmt(T.n)} أوردر (${fmt(Math.round(T.v))} ج) · تابعوا هولد ${fmt(T.fh)} · اندلفرد ${fmt(T.fu)}${T.ren ? ` · جددوا ${fmt(T.ren)}` : ''}${T.cancel ? ` · اتلغى ${fmt(T.cancel)}` : ''}`);
+    const topN = [...G].sort((x, y) => y.n - x.n)[0], topF = [...G].sort((x, y) => (y.fh + y.fu) - (x.fh + x.fu))[0];
+    out.push('');
+    out.push(`🏆 *الأعلى كفاءة: ${G[0].name}*`);
+    if(topN) out.push(`🛒 أكتر أوردرات: ${topN.name} (${fmt(topN.n)})`);
+    if(topF && (topF.fh + topF.fu)) out.push(`📞 أكتر متابعة: ${topF.name} (${fmt(topF.fh + topF.fu)})`);
+    out.push('');
+    out.push('_الكفاءة = الأوردرات × 2 + التجديدات × 2 + كل أوردر هولد أو اندلفرد اتابع × 1 · التقرير ده بيتعمل لوحده من Squad وسجل المتابعة._');
+    return out.join('\n');
+  }
+  async function sendDaily(day, opts){
+    opts = opts || {};
+    const m = me(); if(!m.id) return { ok:false, msg:'لسه مش داخل' };
+    const { data: pr } = await sb().from('profiles').select('id, full_name, username');
+    const pick = re => (pr || []).find(p => re.test((p.full_name || '') + ' ' + (p.username || '')));
+    const to = [pick(/peter|بيتر/i), pick(/fady|فادي|فادى/i)].filter(Boolean);
+    if(!to.length) return { ok:false, msg:'مش لاقي أكونت بيتر أو فادي' };
+    const title = `📊 تقرير خدمة العملاء — ${dayTitle(day)}`;
+    if(opts.auto){ try{ const { data: ex } = await sb().from('inbox').select('id').eq('from_id', m.id).eq('title', title).limit(1); if(ex && ex.length) return { ok:true, skipped:true }; }catch(e){} }
+    const G = await buildDaily(day), body = dailyText(day, G).replace(/[*_]/g, '');   // الرسايل بتتعرض نص عادي (من غير تنسيق الواتساب)
+    const rows = to.map(p => ({ kind:'message', from_id:m.id, from_name:myName(), to_id:p.id, to_name:p.full_name || p.username || '', title, body }));
+    const { error } = await sb().from('inbox').insert(rows);
+    if(error) return { ok:false, msg:error.message };
+    return { ok:true, n:G.length, to:to.map(p => p.full_name || p.username).join(' و ') };
+  }
+  // ⏰ كل 5 دقايق: لو الساعة عدّت 9 والجهاز ده بتاع المديرة ← يتبعت تقرير امبارح مرة واحدة
+  let dailyBusy = false;
+  async function dailyTick(){
+    if(dailyBusy) return; const now = new Date(); if(now.getHours() < DAILY_HOUR) return;
+    if(!sb() || !me().id) return;
+    await loadMgr(); if(!S.mgr || me().id !== S.mgr) return;
+    const y = new Date(now); y.setDate(y.getDate() - 1); const day = ymdLocal(y), lk = 'cs_daily_sent_' + me().id;
+    try{ if(localStorage.getItem(lk) === day) return; }catch(e){}
+    dailyBusy = true;
+    try{ const r = await sendDaily(day, { auto:true }); if(r.ok){ try{ localStorage.setItem(lk, day); }catch(e){} } }catch(e){}
+    dailyBusy = false;
+  }
+  setTimeout(dailyTick, 15000); setInterval(dailyTick, 5 * 60 * 1000);
+  window.CSDaily = { send: sendDaily, build: buildDaily };
+
   function autoText(per){
     if(!per || !per.length) return '';
     const T = per.reduce((t, a) => t + a.n, 0), V = per.reduce((t, a) => t + a.v, 0);
@@ -9216,6 +9298,9 @@ textarea.eod-in{resize:vertical;min-height:70px}
       if(!canCS()) return h + `<div class="card"><p style="margin:0">💬 <b>EOD خدمة العملاء بتبعته مديرة خدمة العملاء بس</b>${S.mgr ? '' : ' — ولسه محدش متحدد كمديرة (الأدمن يحددها من 📨 إرسال فوكس).'}<br><small style="color:var(--muted)">أرقام كل بنت بتتجاب لوحدها من Squad في تقرير المديرة.</small></p></div>`;
       loadAuto();
       h += `<div class="card"><h3>👩‍💼 أوردرات كل بنت</h3>${autoHtml()}</div>`;
+      h += `<div class="card" style="border:2px solid var(--brass)"><h3>📊 التقرير اليومي التلقائي</h3>
+        <p style="margin:0 0 10px;font-size:13.5px">كل يوم الساعة ${DAILY_HOUR} الصبح، أول ما المديرة تفتح السيستم، بيتبعت لوحده في 📥 الرسايل لبيتر وفادي تقرير اليوم اللي قبله: كل بنت خدت كام أوردر ومنين، وتابعت كام هولد واندلفرد، ومين الأعلى كفاءة.</p>
+        <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>`;
     }
     F.sections.forEach(s => {
       h += `<div class="card"><h3>${esc(s.t)}</h3><div class="eod-grid">${s.f.map(fieldHtml).join('')}</div></div>`;
@@ -9305,6 +9390,10 @@ textarea.eod-in{resize:vertical;min-height:70px}
     const sv = root.querySelector('[data-act=save]'); if(sv) sv.onclick = () => save(false);
     const sd = root.querySelector('[data-act=send]'); if(sd) sd.onclick = () => save(true);
     const ar = root.querySelector('[data-autoref]'); if(ar) ar.onclick = e => { e.preventDefault(); loadAuto(true); };
+    const dn = root.querySelector('[data-act=daily-now]'); if(dn) dn.onclick = async () => {
+      const y = new Date(); y.setDate(y.getDate() - 1); dn.disabled = true; dn.textContent = '⏳ بيجهّز التقرير...';
+      try{ const r = await sendDaily(ymd(y), {}); flash(r.ok ? `✅ اتبعت تقرير امبارح (${r.n} بنت) لـ ${r.to} في 📥 الرسايل.` : '❌ ماتبعتش: ' + r.msg, !r.ok); }
+      catch(e){ flash('❌ ماتبعتش: ' + (e.message || e), true); } };
 
     const wd = root.querySelector('#eodWhDate'); if(wd) wd.onchange = () => { S.whDate = wd.value; };
     const wo = root.querySelector('[data-act=wh-open]'); if(wo) wo.onclick = () => { if(window.InvOpenDay) window.InvOpenDay(S.whDate); };
