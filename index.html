@@ -8232,7 +8232,71 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     await load();
   }
 
+  /* 🧸 مخزن Kidzzly: اسم المنتج + المقاس + العدد المتوافر (كل مقاس صنف لوحده: "المنتج — مقاس 2-4") */
+  const KID_SIZES = ['1-2', '2-4', '4-6', '6-8', '8-10'];
+  const kidSplit = nm => { const m = /^(.*?)\s*—\s*مقاس\s*(.+)$/.exec(String(nm || '')); return m ? { p:m[1].trim(), z:m[2].trim() } : { p:String(nm || ''), z:'' }; };
+  function vKidItems(){
+    const e = S.editing ? itemById(S.editing) : null, ks = e ? kidSplit(e.name) : null;
+    const K = S.kid = S.kid || { p:'', q:{}, extra:'' };
+    let h = `<div class="card inv-form"><h3 style="margin-top:0">${e ? '✏️ تعديل' : '🧸 منتج جديد'}</h3>`;
+    if(e){
+      h += `<div class="inv-grid2">
+        <div><label for="kEName">اسم المنتج *</label><input class="inv-in" id="kEName" value="${esc(ks.p)}"></div>
+        <div><label for="kESize">المقاس *</label><input class="inv-in" id="kESize" value="${esc(ks.z)}" list="kidSizes" dir="ltr"></div></div>
+        <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">العدد المتوافر بيتعدّل من 📋 الجرد أو من حركات الدخول والخروج (عشان الحسابات تفضل مظبوطة). المتوافر دلوقتي: <b>${fmtN(e.qty)}</b></p>
+        <div style="margin-top:14px;display:flex;gap:8px"><button class="inv-btn pri" data-act="save-kid-edit" ${S.busy ? 'disabled' : ''}>💾 احفظ</button><button class="inv-btn" data-act="cancel-edit">إلغاء</button></div>`;
+    } else {
+      h += `<div><label for="kName">اسم المنتج *</label><input class="inv-in" id="kName" placeholder="مثلاً: الأرانب الوردي" value="${esc(K.p)}"></div>
+        <div style="margin-top:12px;font-weight:700;font-size:14px">المقاس والعدد المتوافر</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:6px">
+          ${KID_SIZES.map(z => `<label style="display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--panel)"><span style="font-weight:700" dir="ltr">${z} <small style="font-weight:400;color:var(--muted)">سنين</small></span><input class="inv-in" data-kq="${z}" type="number" min="0" step="1" placeholder="0" value="${esc(K.q[z] ?? '')}"></label>`).join('')}
+          <label style="display:flex;flex-direction:column;gap:4px;border:1px dashed var(--line);border-radius:10px;padding:8px 10px"><span style="font-weight:700">مقاس تاني</span><input class="inv-in" id="kExtraSize" placeholder="مثلاً 10-12" dir="ltr" value="${esc(K.extra)}"><input class="inv-in" data-kq="__extra" type="number" min="0" step="1" placeholder="العدد" value="${esc(K.q.__extra ?? '')}"></label>
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">اكتب العدد قدام المقاسات الموجودة بس، والمقاس اللي مش عندك سيبه فاضي.</p>
+        <div style="margin-top:14px"><button class="inv-btn pri" data-act="save-kid" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳...' : '➕ ضيف المنتج'}</button></div>`;
+    }
+    h += `<datalist id="kidSizes">${KID_SIZES.map(z => `<option value="${z}">`).join('')}</datalist></div>`;
+    // 📋 كل المنتجات: منتج في صف والمقاسات جنب بعض
+    const by = {}; (S.items || []).forEach(i => { const k = kidSplit(i.name); (by[k.p] = by[k.p] || []).push({ ...i, z:k.z }); });
+    const names = Object.keys(by).sort((a, b) => a.localeCompare(b, 'ar'));
+    h += `<div class="card"><h3 style="margin-top:0">كل المنتجات (${names.length})</h3>${names.length ? `<div class="tablewrap"><table class="pr"><tr><th>المنتج</th><th>المقاسات والمتوافر</th><th>الإجمالي</th></tr>
+      ${names.map(n => { const L = by[n].sort((a, b) => (KID_SIZES.indexOf(a.z) + 1 || 99) - (KID_SIZES.indexOf(b.z) + 1 || 99)), tot = L.reduce((t, i) => t + (Number(i.qty) || 0), 0);
+        return `<tr><td class="lbl">${esc(n)}</td><td style="white-space:normal">${L.map(i => `<span style="display:inline-flex;align-items:center;gap:4px;margin:2px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;${i.active === false ? 'opacity:.5' : ''}"><b dir="ltr">${esc(i.z || '—')}</b>: <b style="color:${Number(i.qty) > 0 ? 'var(--ok)' : '#b3261e'}">${fmtN(i.qty)}</b><button class="inv-btn sm" data-edit="${i.id}" title="تعديل">✏️</button></span>`).join('')}</td><td class="num"><b>${fmtN(tot)}</b></td></tr>`; }).join('')}</table></div>` : '<p class="none">لسه مفيش منتجات.</p>'}</div>`;
+    return h;
+  }
+  async function saveKid(){
+    const g = id => (document.getElementById(id) || {}).value;
+    const p = (g('kName') || '').trim(); if(!p) return flash('اكتب اسم المنتج.', true);
+    const ex = (g('kExtraSize') || '').trim();
+    const rows = KID_SIZES.map(z => ({ z, q:toNum((document.querySelector(`[data-kq="${z}"]`) || {}).value) })).concat(ex ? [{ z:ex, q:toNum((document.querySelector('[data-kq="__extra"]') || {}).value) }] : []).filter(r => r.q !== null && r.q !== undefined && !isNaN(r.q));
+    if(!rows.length) return flash('اكتب العدد قدام مقاس واحد على الأقل.', true);
+    const have = new Set((S.items || []).map(i => i.name));
+    const dup = rows.filter(r => have.has(`${p} — مقاس ${r.z}`)); if(dup.length) return flash('المقاسات دي موجودة قبل كده للمنتج ده: ' + dup.map(r => r.z).join('، ') + ' — عدّل عددها من 📋 الجرد.', true);
+    S.busy = true; draw();
+    let ok = 0, err = '';
+    for(const r of rows){
+      const { data: row, error } = await sb().from('inv_items').insert({ name:`${p} — مقاس ${r.z}`, category:p, unit:'قطعة', min_qty:0, brand:S.brand }).select().single();
+      if(error){ err = error.message; continue; }
+      if(r.q > 0) await sb().from('inv_moves').insert({ item_id:row.id, kind:'in', qty:r.q, note:'رصيد أول المدة', source:'opening', created_by_name: myName() });
+      ok++;
+    }
+    S.busy = false;
+    if(err && !ok) return flash('❌ ' + err, true);
+    S.kid = { p:'', q:{}, extra:'' }; S.msg = `✅ اتضاف "${p}" بـ ${ok} مقاس${err ? ' (وفيه مقاسات ماتضافتش: ' + err + ')' : ''}.`; S.msgErr = !!err;
+    await load();
+  }
+  async function saveKidEdit(){
+    const g = id => (document.getElementById(id) || {}).value;
+    const p = (g('kEName') || '').trim(), z = (g('kESize') || '').trim();
+    if(!p || !z) return flash('اكتب اسم المنتج والمقاس.', true);
+    S.busy = true; draw();
+    const { error } = await sb().from('inv_items').update({ name:`${p} — مقاس ${z}`, category:p }).eq('id', S.editing);
+    S.busy = false; if(error) return flash('❌ ' + error.message, true);
+    S.editing = null; S.msg = '✅ اتعدّل.'; S.msgErr = false; await load();
+  }
+
   function vItems(){
+    if(S.brand === 'kidzzly') return vKidItems();
     const e = S.editing ? itemById(S.editing) : null;
     const src = S.draft || e;
     const v = k => esc(src ? (src[k] ?? '') : '');
@@ -8356,6 +8420,11 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
 
     root.querySelectorAll('[data-del-move]').forEach(b => b.onclick = () => delMove(b.dataset.delMove));
     const si = root.querySelector('[data-act=save-item]'); if(si) si.onclick = saveItem;
+    const sk = root.querySelector('[data-act=save-kid]'); if(sk) sk.onclick = saveKid;
+    const ske = root.querySelector('[data-act=save-kid-edit]'); if(ske) ske.onclick = saveKidEdit;
+    const kn = root.querySelector('#kName'); if(kn) kn.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).p = kn.value; };
+    const kx = root.querySelector('#kExtraSize'); if(kx) kx.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).extra = kx.value; };
+    root.querySelectorAll('[data-kq]').forEach(el => el.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).q[el.dataset.kq] = el.value; });
     const ce = root.querySelector('[data-act=cancel-edit]'); if(ce) ce.onclick = () => { S.editing = null; S.draft = null; draw(); };
     root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { S.editing = b.dataset.edit; S.draft = null; S.msg = ''; draw(); window.scrollTo({ top:0, behavior:'smooth' }); });
     root.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => toggleItem(b.dataset.toggle));
