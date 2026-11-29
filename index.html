@@ -9227,6 +9227,49 @@ textarea.eod-in{resize:vertical;min-height:70px}
   setTimeout(dailyTick, 15000); setInterval(dailyTick, 5 * 60 * 1000);
   window.CSDaily = { send: sendDaily, build: buildDaily };
 
+  /* 📞 أوردرات نكلمها (لاندينجات Bunny): كل يوم 9 الصبح ← اللي كتبوا رقمهم ومكملوش الطلب
+     من وقت آخر رسالة اتبعتت لحد دلوقتي · بتتجاب من بانل Bunny بتوكن الدخول (من غير باسورد محفوظ) */
+  const LEADS_API = 'https://dry-grass-6a70.bunnyandco11.workers.dev/api/leads-since', LEADS_T = '📞 أوردرات نكلمها';
+  const cairoT = ms => new Date(ms).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
+  async function sendLeads(opts){
+    opts = opts || {};
+    const A0 = window.AuthGate, m = (A0 && A0.realMe && A0.realMe()) || me(); if(!m.id) return { ok:false, msg:'لسه مش داخل' };
+    const { data: pr } = await sb().from('profiles').select('id, full_name, username');
+    const pick = re => (pr || []).find(p => re.test((p.full_name || '') + ' ' + (p.username || '')));
+    const to = [pick(/peter|بيتر/i), pick(/fady|فادي|فادى/i)].filter(Boolean);
+    if(!to.length) return { ok:false, msg:'مش لاقي أكونت بيتر أو فادي' };
+    const now = new Date(), title = `${LEADS_T} — ${dayTitle(ymdLocal(now))}`;
+    const { data: last } = await sb().from('inbox').select('title, created_at').like('title', LEADS_T + '%').order('created_at', { ascending:false }).limit(1);
+    if(opts.auto && last && last[0] && last[0].title === title) return { ok:true, skipped:true };
+    const since = last && last[0] ? Date.parse(last[0].created_at) : Date.now() - 864e5;
+    const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token;
+    if(!tok) return { ok:false, msg:'مفيش تسجيل دخول' };
+    const r = await fetch(LEADS_API + '?since=' + since, { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' });
+    if(!r.ok) return { ok:false, msg:'البانل رفض الطلب (' + r.status + ')' };
+    const d = await r.json(), L = d.leads || [], nm = d.names || {};
+    const body = [`من ${cairoT(since)} لحد ${cairoT(d.now || Date.now())}`, `العدد: ${L.length}`, '']
+      .concat(L.length ? L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.called ? ' (✓ اتكلمت)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`) : ['✅ مفيش حد مكملش الطلب في الفترة دي.'])
+      .concat(['', 'الأرقام دي كتبت رقمها في فورم الطلب ومدستش تأكيد — كلّمهم وعلّم عليهم في البانل (📞 أوردرات نكلمها).']).join('\n');
+    const rows = to.map(p => ({ kind:'message', from_id:m.id, from_name:m.full_name || m.username || '', to_id:p.id, to_name:p.full_name || p.username || '', title, body }));
+    const { error } = await sb().from('inbox').insert(rows);
+    if(error) return { ok:false, msg:error.message };
+    return { ok:true, n:L.length, to:to.map(p => p.full_name || p.username).join(' و ') };
+  }
+  let leadsBusy = false;
+  async function leadsTick(){
+    if(leadsBusy) return; const now = new Date(); if(now.getHours() < DAILY_HOUR) return;
+    if(!sb() || !me().id) return;
+    const R0 = (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || me();
+    await loadMgr(); if(!S.mgr || R0.id !== S.mgr) return;   // زي التقرير اليومي: من جهاز المديرة بس (عشان مايتبعتش مرتين)
+    const day = ymdLocal(now), lk = 'leads_daily_sent_' + R0.id;
+    try{ if(localStorage.getItem(lk) === day) return; }catch(e){}
+    leadsBusy = true;
+    try{ const r = await sendLeads({ auto:true }); if(r.ok){ try{ localStorage.setItem(lk, day); }catch(e){} } }catch(e){}
+    leadsBusy = false;
+  }
+  setTimeout(leadsTick, 25000); setInterval(leadsTick, 5 * 60 * 1000);
+  window.LeadsDaily = { send: sendLeads };
+
   function autoText(per){
     if(!per || !per.length) return '';
     const T = per.reduce((t, a) => t + a.n, 0), V = per.reduce((t, a) => t + a.v, 0);
@@ -9454,7 +9497,8 @@ textarea.eod-in{resize:vertical;min-height:70px}
       loadAuto();   // أرقام الفريق بتتجاب في الخلفية وبتتحفظ مع التقرير (من غير كارت على الشاشة)
       h += `<div class="card">
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="eod-btn" data-act="daily-prev">👁️ معاينة تقرير امبارح (من غير ما يتبعت)</button>
-        <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>
+        <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button>
+        <button class="eod-btn" data-act="leads-now">📞 ابعت أوردرات نكلمها دلوقتي</button></div>
         ${S.dailyPrev ? `<div style="margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--paper)">
           <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">💬 رسالة من <b>${esc(S.dailyPrev.from)}</b> → بيتر وفادي · ${esc(S.dailyPrev.title)}</div>
           <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;margin:0;line-height:1.7">${esc(S.dailyPrev.body)}</pre></div>` : ''}</div>`;
@@ -9552,6 +9596,10 @@ textarea.eod-in{resize:vertical;min-height:70px}
       try{ const G = await buildDaily(day); const mg = await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })();
         S.dailyPrev = { from: mg || 'مديرة خدمة العملاء', title:`📊 تقرير خدمة العملاء — ${dayTitle(day)}`, body: dailyText(day, G).replace(/[*_]/g, '') }; draw(); }
       catch(e){ flash('❌ مقدرناش نجهّز المعاينة: ' + (e.message || e), true); } };
+    const ln = root.querySelector('[data-act=leads-now]'); if(ln) ln.onclick = async () => {
+      ln.disabled = true; ln.textContent = '⏳ بيجيب من البانل...';
+      try{ const r = await sendLeads({}); flash(r.ok ? `✅ اتبعتت أوردرات نكلمها (${r.n}) لـ ${r.to} في 📥 الرسايل.` : '❌ ماتبعتش: ' + r.msg, !r.ok); }
+      catch(e){ flash('❌ ماتبعتش: ' + (e.message || e), true); } };
     const dn = root.querySelector('[data-act=daily-now]'); if(dn) dn.onclick = async () => {
       const y = new Date(); y.setDate(y.getDate() - 1); dn.disabled = true; dn.textContent = '⏳ بيجهّز التقرير...';
       try{ const r = await sendDaily(ymd(y), {}); flash(r.ok ? `✅ اتبعت تقرير امبارح (${r.n} بنت) لـ ${r.to} في 📥 الرسايل.` : '❌ ماتبعتش: ' + r.msg, !r.ok); }
