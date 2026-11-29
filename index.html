@@ -12171,6 +12171,19 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     await sbc().from('app_kv').upsert({ key:PN_KV, value:{ map:SQ.pageNotes }, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
   }
   const dayStartIso = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
+  // 🔁 تشخيص إعادة الرفع: كام مطلوب وحصل إيه لكل واحد
+  const RQD = { req:0, notPend:[], gone:0 };
+  function reqDiag(){
+    if(!RQD.req) return '';
+    const rows = S.rows || [], dropped = (S.dropped || []).filter(r => r.requeued);
+    const sheet = rows.filter(r => r.requeued && !isPPArea(r)).length, pp = rows.filter(r => r.requeued && isPPArea(r)).length;
+    const parts = [`✅ ${sheet} في الشيت`];
+    if(pp) parts.push(`🛵 ${pp} في كارت مناديب الدفع المقدم (عنوانهم في مناطق المناديب)`);
+    if(dropped.length) parts.push(`🚚 ${dropped.length} اتشالوا لأنهم لقيناهم على QP بنفس الموبايل (${dropped.map(r => r.name || r.phone).join('، ')})`);
+    if(RQD.notPend.length) parts.push(`⚠️ ${RQD.notPend.length} حالتهم في Squad مش قيد التنفيذ: ${RQD.notPend.join('، ')}`);
+    if(RQD.gone) parts.push(`❓ ${RQD.gone} مش موجودين في Squad (اتمسحوا)`);
+    return ` ‖ 🔁 إعادة الرفع: ${RQD.req} أوردر مطلوب — ${parts.join(' · ')}`;
+  }
   async function squadRows(fromOverride){
     if(!SQ.loaded) await loadSquadPtr();
     if(!Object.keys(SQ.names).length){
@@ -12189,7 +12202,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       const { data: rq } = await sbc().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle();
       REQ = ((rq && rq.value && rq.value.list) || []);
       const have = new Set(data.map(o => String(o.id))), ids = REQ.map(r => r.id).filter(id => !have.has(String(id)));
-      if(ids.length){ const { data: extra } = await sbc().from('orders').select('*').in('id', ids).or('status.is.null,status.eq.pending'); data = (extra || []).concat(data); }
+      RQD.req = REQ.length; RQD.notPend = []; RQD.gone = 0;
+      if(ids.length){ const { data: all } = await sbc().from('orders').select('*').in('id', ids);
+        const isP = o => !o.status || o.status === 'pending';
+        RQD.notPend = (all || []).filter(o => !isP(o)).map(o => (o.customer_name || o.customer_phone || '') + ' (' + ({ delivered:'اتسلم', undelivered:'اندلفرد', cancelled:'ملغي' }[o.status] || o.status) + ')');
+        RQD.gone = ids.length - (all || []).length;
+        data = (all || []).filter(isP).concat(data); }
     }catch(e){} }
     const reqIds = new Set(REQ.map(r => String(r.id)));
     if(reqIds.size && DONE) data.forEach(o => { if(reqIds.has(String(o.id))) DONE.delete(`squad|at|${o.created_at}`); });
@@ -12207,7 +12225,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   async function fetchSquad(){
     E.loading = true; E.err = ''; draw();
     try{ await connect(); }catch(e){}
-    try{ await loadDone(); const rows = notDone(await squadRows()); E.loading = false; easyFinish(rows, 'من Squad'); }
+    try{ await loadDone(); const rows = notDone(await squadRows()); E.loading = false; easyFinish(rows, 'من Squad'); S.msg += reqDiag(); draw(); }
     catch(e){ E.loading = false; E.err = 'مقدرناش نجيب أوردرات Squad: ' + e.message; draw(); }
   }
   async function advanceSquad(){
@@ -13707,7 +13725,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         const f = d => d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
         S.msg = `جالك ${S.rows.length} أوردر لسه ماترفعش على QP من ${CUT.d}${Object.keys(per).length ? ' (' + Object.entries(per).map(([k, n]) => `${k} ${n}`).join(' · ') + ')' : ''}`
           + (ts.length ? ` — 🕒 من ${f(ts[0])} لـ ${f(ts[ts.length - 1])}` : '')
-          + ` · 🔁 وشلت ${drop.length} أوردر لأنهم مرفوعين بالفعل على QP (من ${CUT.d}) ومش هيرجعوا تاني.`; S.msgErr = false;
+          + ` · 🔁 وشلت ${drop.length} أوردر لأنهم مرفوعين بالفعل على QP (من ${CUT.d}) ومش هيرجعوا تاني.` + reqDiag(); S.msgErr = false;
         draw();
       }
     }
@@ -13853,6 +13871,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const per = {}; (S.rows || []).forEach(r => { const k = r.srcKey === 'squad' ? '🏆 Squad' : srcLabel(r.srcKey); per[k] = (per[k] || 0) + 1; });
     const parts = Object.entries(per).map(([k, n]) => `${k} ${n}`);
     if(parts.length) S.msg += ` (${parts.join(' · ')})`;
+    S.msg += reqDiag();
     // 🕒 الأوردرات دي اتعملت إمتى: أقدم وأحدث أوردر
     const ts = (S.rows || []).map(r => r.orderAt || r.sqAt).filter(Boolean).map(v => new Date(v)).filter(d => !isNaN(d)).sort((x, y) => x - y);
     if(ts.length){ const f = d => d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
