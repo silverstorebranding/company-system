@@ -2270,12 +2270,12 @@ const Squad = (function(){
   // ⚠️ "إرسال صفحة" اسمها متسجل كده في الأوردرات وعمولتها أعلى، فبتفضل بنفس القيمة وبتظهر "إرسال"
   // 🧸 "إرسال صفحة kidzzly" = إرسال صفحة لبراند Kidzzly — بيظهر في فورم Kidzzly بس، عمولته زي إرسال صفحة، وبيتحسب في الأرباح على Kidzzly
   // 🐰 Bunny: نفس مصادر Kidzzly بالظبط بس باسم bunny — وبتظهر في فورم Bunny بس
-  const BUNNY_SOURCES = ['واتساب bunny', 'بيدج bunny', 'إرسال صفحة bunny'];
+  const BUNNY_SOURCES = ['واتساب bunny', 'بيدج bunny', 'إرسال صفحة bunny', 'bunny lost'];   // 📞 bunny lost = عميلة مكملتش الطلب على اللاندينج واتكلمت
   // 🟣 Rove: براند لوحده — مصدره "بيدج rove" بس، وبيظهر في فورم Rove بس
   const ROVE_SOURCES = ['بيدج rove'];
   const ORDER_SOURCES = ['واتساب دريم', 'بيدج دريم', 'واتساب كيدزلي', 'بيدج كيدزلي', 'إرسال صفحة', 'إرسال صفحة kidzzly'].concat(BUNNY_SOURCES, ROVE_SOURCES);
   const KIDZZLY_ONLY_SOURCES = ['إرسال صفحة kidzzly'];
-  const SOURCE_LABEL = { 'إرسال صفحة':'إرسال', 'إرسال صفحة kidzzly':'إرسال صفحة Kidzzly', 'واتساب bunny':'واتساب Bunny', 'بيدج bunny':'بيدج Bunny', 'إرسال صفحة bunny':'إرسال صفحة Bunny', 'بيدج rove':'بيدج Rove' };
+  const SOURCE_LABEL = { 'إرسال صفحة':'إرسال', 'إرسال صفحة kidzzly':'إرسال صفحة Kidzzly', 'واتساب bunny':'واتساب Bunny', 'bunny lost':'Bunny Lost', 'بيدج bunny':'بيدج Bunny', 'إرسال صفحة bunny':'إرسال صفحة Bunny', 'بيدج rove':'بيدج Rove' };
   // 📨 قسم "إرسال" في أوردر جديد: المصدر = اسم البيدج من 📨 إرسال فوكس، وبيتسجل page_name = "إرسال صفحة - <اسم البيدج>"
   //    (بيبدأ بـ "إرسال صفحة" عشان العمولة والأرباح والمحفظة يفضلوا يحسبوه إرسال صفحة زي الأول)
   const ERSAL_PREFIX = 'إرسال صفحة - ';
@@ -2349,6 +2349,7 @@ const Squad = (function(){
     'إرسال صفحة kidzzly': { order:10, delivered:30 },   // نفس إرسال صفحة
     'واتساب bunny':   STD_COMM,                            // 🐰 Bunny = نفس عمولة Kidzzly
     'بيدج bunny':     STD_COMM,
+    'bunny lost':     STD_COMM,
     'إرسال صفحة bunny': { order:10, delivered:30 },
   };
   const MIN_RATE = 0.5;
@@ -9247,9 +9248,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     const r = await fetch(LEADS_API + '?since=' + since, { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' });
     if(!r.ok) return { ok:false, msg:'البانل رفض الطلب (' + r.status + ')' };
     const d = await r.json(), L = d.leads || [], nm = d.names || {};
-    const body = [`من ${cairoT(since)} لحد ${cairoT(d.now || Date.now())}`, `العدد: ${L.length}`, '']
-      .concat(L.length ? L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.called ? ' (✓ اتكلمت)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`) : ['✅ مفيش حد مكملش الطلب في الفترة دي.'])
-      .concat(['', 'الأرقام دي كتبت رقمها في فورم الطلب ومدستش تأكيد — كلّمهم وعلّم عليهم في البانل (📞 أوردرات نكلمها).']).join('\n');
+    const body = `من ${cairoT(since)} لحد ${cairoT(d.now || Date.now())} · العدد: ${L.length}` + (L.length ? LEADS_MARK_S + JSON.stringify(L.map(leadJ(nm))) : '\n✅ مفيش حد مكملش الطلب في الفترة دي.');
     const rows = to.map(p => ({ kind:'message', from_id:m.id, from_name:m.full_name || m.username || '', to_id:p.id, to_name:p.full_name || p.username || '', title, body }));
     const { error } = await sb().from('inbox').insert(rows);
     if(error) return { ok:false, msg:error.message };
@@ -9268,6 +9267,8 @@ textarea.eod-in{resize:vertical;min-height:70px}
     leadsBusy = false;
   }
   setTimeout(leadsTick, 25000); setInterval(leadsTick, 5 * 60 * 1000);
+  const LEADS_MARK_S = '#LEADS#';
+  const leadJ = nm => l => ({ n:l.name || '', p:l.phone || '', g:l.gov || '', c:l.cart || '', t:Number(l.total) || 0, lp:nm[l.lp] || l.lp || '', ts:l.ts, d:l.done ? 1 : 0 });
   /* 📤 أوردرات اتعلّمت في بانل Bunny واتبعتت لمديرة خدمة العملاء ← بتوصلها في 📥 الرسايل (من جهازها، كل 3 دقايق) */
   let csBusy = false;
   async function csLeadsTick(){
@@ -9287,8 +9288,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
       if(old.length) await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: old.map(l => l.vid) }) });
       if(!L.length) return;
       if(isMgr && Date.now() - Math.min(...L.map(l => l.cs_at || Date.now())) < 30 * 60 * 1000) return;   // جهاز المديرة: احتياطي بس لو محدش من الأدمن فتح السيستم بعد نص ساعة
-      const body = [`📤 من بانل Bunny — كلّميهم`, `اتبعتولك عشان تكلميهم (كتبوا رقمهم ومكملوش الطلب):`, '']
-        .concat(L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.done ? ' (✅ طلبت بعدها)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`)).join('\n');
+      const body = `كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب — كلّميهم، واللي توافق دوسي ➕ أوردر جديد Bunny (المصدر bunny lost).` + LEADS_MARK_S + JSON.stringify(L.map(leadJ(nm)));
       const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:R0.full_name || R0.username || '', to_id:S.mgr, to_name:(await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })()), title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
       if(error) return;
       L.forEach(l => { done[l.vid] = Date.now(); }); try{ localStorage.setItem('cs_leads_sent', JSON.stringify(done)); }catch(e){}
@@ -11061,6 +11061,15 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
 .cm-row{display:flex;margin:6px 0}.cm-row.me{justify-content:flex-end}
 .cm-b{max-width:72%;padding:9px 13px;border-radius:16px;background:var(--panel);border:1px solid var(--line);white-space:pre-wrap;font-size:14.5px;line-height:1.6}
 .cm-row.me .cm-b{background:#fbf1dc;border-color:#ecd9b0}
+.cm-b.cm-ld{max-width:96%;width:560px}
+.ld-wrap{display:grid;gap:8px;margin-top:8px;white-space:normal}
+.ld-c{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink)}
+.ld-h{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:15px}
+.ld-r{font-size:13.5px;margin-top:3px;line-height:1.5}
+.ld-r[dir=ltr]{text-align:right;font-weight:700;font-size:15px}
+.ld-m{color:var(--muted);font-size:12.5px}
+.ld-a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ld-a a.ib-btn{text-decoration:none}
 .cm-t{font-size:11px;color:var(--muted);margin-top:4px}.cm-t a{color:var(--muted)}
 .cm-task{max-width:80%;padding:10px 13px;border-radius:14px;background:var(--panel);border:1px solid var(--line);border-inline-start:4px solid var(--brass)}
 .cm-task.done{border-inline-start-color:var(--ok)}
@@ -11287,7 +11296,29 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
   /* ---------- 🖨️ أوامر الطباعة (جاية من المخزن) ---------- */
   const PRINT_MARK = '#PRINT#';
   const REUP_MARK = '#REUP#';
-  const bodyText = x => String(x.body || '').split(PRINT_MARK)[0].split(REUP_MARK)[0].trim();
+  const LEADS_MARK = '#LEADS#';
+  const bodyText = x => String(x.body || '').split(PRINT_MARK)[0].split(REUP_MARK)[0].split(LEADS_MARK)[0].trim();
+  /* 📞 أوردرات مكملتش (من بانل Bunny): كل أوردر في كارت لوحده + اتصال / واتساب / أوردر جديد Bunny (المصدر bunny lost) */
+  function leadsOf(x){
+    const b = String(x.body || ''), i = b.indexOf(LEADS_MARK);
+    if(i < 0) return null;
+    try{ return JSON.parse(b.slice(i + LEADS_MARK.length)); }catch(e){ return null; }
+  }
+  const leadCards = x => {
+    const L = leadsOf(x); if(!L || !L.length) return '';
+    return `<div class="ld-wrap">${L.map((l, i) => { const ph = String(l.p || '').replace(/\D/g, ''), wa = ph.replace(/^0/, '20');
+      return `<div class="ld-c"><div class="ld-h"><b>${i + 1}) ${esc(l.n || 'بدون اسم')}</b>${l.d ? '<span class="ib-tag d">✅ طلبت بعدها</span>' : ''}</div>
+        <div class="ld-r" dir="ltr">${esc(l.p || '')}</div>
+        ${l.g ? `<div class="ld-r">📍 ${esc(l.g)}</div>` : ''}
+        ${l.c ? `<div class="ld-r">🛒 ${esc(l.c)}</div>` : ''}
+        <div class="ld-r ld-m">${Number(l.t) ? '💰 ' + Number(l.t).toLocaleString('ar-EG') + ' ج · ' : ''}${l.lp ? '🧭 ' + esc(l.lp) + ' · ' : ''}${l.ts ? '🕒 ' + esc(new Date(l.ts).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })) : ''}</div>
+        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button></div></div>`; }).join('')}</div>`;
+  };
+  function leadOrder(msgId, i){
+    const x = (S.items || []).find(r => String(r.id) === String(msgId)), l = x && (leadsOf(x) || [])[+i]; if(!l) return;
+    if(typeof Squad === 'undefined' || !Squad.openNewOrder) return flash('نظام الطلبات مش متاح', false);
+    Squad.openNewOrder({ brand:'bunny', page_name:'bunny lost', customer_name:l.n || '', customer_phone:String(l.p || ''), customer_address:l.g || '', amount:Number(l.t) || '', order_details:l.c || '' });
+  }
   /* 🔁 إعادة رفع أوردر Squad اللي مخرجش — بيتضاف لـ app_kv: up_requeue = { list:[{ id, at, by, t }] }
      وقسم 📤 رفع الأوردرات بيجيبه تاني مع أوردرات Squad لحد ما يترفع */
   function reupOf(x){
@@ -11355,6 +11386,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     </div>
     ${x.title ? `<div class="ttl">${esc(x.title)}</div>` : ''}
     ${x.body ? `<div class="body">${esc(bodyText(x))}</div>` : ''}
+    ${leadCards(x)}
     ${isDone ? `<div class="ib-note">✔ خلصت ${when(x.done_at)}${x.done_note ? ' — ملاحظة: ' + esc(x.done_note) : ''}</div>` : ''}
     <div class="acts">
       ${printOf(x) ? `<button class="ib-btn sm" data-ib-print="${x.id}">🖨️ اطبع</button>` : ''}
@@ -11386,7 +11418,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     const m = me(), mine = x.from_id === m.id, isTask = x.kind === 'task', isDone = x.status === 'done';
     const late = isTask && !isDone && x.due_date && x.due_date < todayYmd();
     const t = new Date(x.created_at).toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' });
-    if(!isTask) return `<div class="cm-row ${mine ? 'me' : ''}"><div class="cm-b">${esc(bodyText(x))}${printOf(x) ? `<div><button class="ib-btn sm" data-ib-print="${x.id}">🖨️ اطبع</button></div>` : ''}
+    if(!isTask) return `<div class="cm-row ${mine ? 'me' : ''}"><div class="cm-b${leadsOf(x) ? ' cm-ld' : ''}">${x.title && leadsOf(x) ? `<b>${esc(x.title)}</b>\n` : ''}${esc(bodyText(x))}${leadCards(x)}${printOf(x) ? `<div><button class="ib-btn sm" data-ib-print="${x.id}">🖨️ اطبع</button></div>` : ''}
       <div class="cm-t">${t}${mine ? (x.read_at ? ' · 👁' : ' · ✓') : ''}${mine || me().is_admin ? ` · <a href="#" data-ib-del="${x.id}">مسح</a>` : ''}</div></div></div>`;
     const open = S.taskReply === x.id;
     return `<div class="cm-row ${mine ? 'me' : ''}"><div class="cm-task ${isDone ? 'done' : ''}">
@@ -11518,6 +11550,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     document.querySelectorAll('[data-ib-kind]').forEach(b => b.onclick = () => { draw(); S.form.kind = b.getAttribute('data-ib-kind'); draw(); });
     document.querySelectorAll('[data-ib-done]').forEach(b => b.onclick = e => { e.stopPropagation(); done(b.getAttribute('data-ib-done')); });
     document.querySelectorAll('[data-ib-print]').forEach(b => b.onclick = e => { e.stopPropagation(); doPrint(b.getAttribute('data-ib-print')); });
+    document.querySelectorAll('[data-ib-lead]').forEach(b => b.onclick = e => { e.stopPropagation(); leadOrder(b.getAttribute('data-ib-lead'), b.dataset.i); });
     document.querySelectorAll('[data-ib-reup]').forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; doReup(b.getAttribute('data-ib-reup'), b.getAttribute('data-oid')); });
     document.querySelectorAll('[data-ib-reopen]').forEach(b => b.onclick = e => { e.stopPropagation(); reopen(b.getAttribute('data-ib-reopen')); });
     document.querySelectorAll('[data-ib-del]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); del(b.getAttribute('data-ib-del')); });
