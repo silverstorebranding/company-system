@@ -20341,6 +20341,22 @@ table.cs tr.cs-open td{background:#fff7dd}
         ${[['👤 بيتر', B.dP], ['👤 فادي', B.dF]].map(([n, d]) => `<tr><td class="lbl">${n}</td><td>${fmt(share)} ج</td><td>${fmt(d)} ج</td><td><b style="font-size:16px;color:${share - d < 0 ? Rd : G}">${fmt(share - d)} ج</b></td></tr>`).join('')}
         <tr class="total"><td>الإجمالي</td><td>${fmt(tot)} ج</td><td>${fmt(B.drawn)} ج</td><td>${fmt(cashNet)} ج</td></tr></table></div>
         ${how(`الفلوس ${fmt(cashNet)} (من الميزانية فوق) + اللي اتسحب ${fmt(B.drawn)} = ${fmt(tot)} ÷ 2 = ${fmt(share)} لكل واحد · المتبقي = النصيب − اللي سحبه. البضاعة (${fmt(B.goods)} ج) مش داخلة.`)}</div>`;
+
+      // 🔮 آخر الشهر: فلوس كام وبضاعة بكام — ولو الشركا مسحبوش
+      const nowD = new Date(), dIn = new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0).getDate(), dNow = nowD.getDate(), dLeft = dIn - dNow;
+      const arE = t => num(String(t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[٬,]/g, ''));
+      const prOk = W.pr && !W.pr.busy && !W.pr.err && W.pr.exp, perDay = prOk ? arE(W.pr.exp) / Math.max(1, dNow) : 0, more = perDay * dLeft;
+      const mEnd = cashNet + more, mName = nowD.toLocaleDateString('ar-EG', { month:'long' });
+      const eRow = (l, m, g, hi) => `<tr${hi ? ' class="total"' : ''}><td class="lbl">${l}</td><td><b style="color:${m < 0 ? Rd : G}">${fmt(m)} ج</b></td><td><b style="color:${Br}">${fmt(g)} ج</b></td><td><b>${fmt(m + g)} ج</b></td></tr>`;
+      h += `<div class="card" style="border:2px solid ${Br}"><h3 style="margin:0 0 8px">🔮 آخر ${esc(mName)} هيبقى معانا كام؟</h3>
+        <div class="tablewrap"><table class="pr" style="width:100%"><tr><th></th><th>💵 فلوس</th><th>📦 بضاعة (بالتكلفة)</th><th>الإجمالي</th></tr>
+        ${eRow('📍 لو الشهر خلص على كده', cashNet, B.goods)}
+        ${eRow('👤 ولو الشركا مسحبوش', cashNet + B.drawn, B.goods, true)}
+        ${prOk && dLeft > 0 ? eRow(`📈 لو كمّلنا بنفس معدل الربح لحد ${dIn} ${esc(mName)}`, mEnd, B.goods) + eRow('👤 ولو الشركا مسحبوش', mEnd + B.drawn, B.goods, true) : ''}
+        </table></div>
+        ${how(`<b>لو الشهر خلص على كده</b>: الفلوس = الخزنة ${J(B.safe)} + محفظة QP ${J(B.wallet)} + اللي هيتسلم ${J(B.way)} − الديون ${J(B.debts)} = ${J(cashNet)} · البضاعة = المخزن ${J(B.stock)} + اللي هيرجع ${J(B.ret)} = ${J(B.goods)}.<br>
+          <b>لو الشركا مسحبوش</b>: نفس الفلوس + اللي اتسحب الشهر ده ${J(B.drawn)} (بيتر ${J(B.dP)} · فادي ${J(B.dF)}). البضاعة مابتتغيرش.${prOk && dLeft > 0 ? `<br>
+          <b>لو كمّلنا بنفس المعدل</b>: ربح الشهر المتوقع لحد النهارده ${J(arE(W.pr.exp))} ÷ ${dNow} يوم = ${J(perDay)} في اليوم × ${dLeft} يوم فاضلين = ${J(more)} زيادة على الفلوس (على افتراض إن البضاعة اللي بتتباع بتتعوّض، والمبلغ ممكن يتغير مع المصاريف والإعلانات).` : !prOk ? '<br>⏳ ربح الشهر لسه بيتحسب — لما يخلص هيظهر كمان "لو كمّلنا بنفس المعدل".' : ''}`)}</div>`;
     }
 
     // 📈 ربح الشهر + مراجعته على الصافي
