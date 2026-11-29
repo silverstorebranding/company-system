@@ -16849,7 +16849,9 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     // 💵 الخانة اللي فوق: المندوب دفع كام مقدم (الدفعات المفتوحة) والباقي بعد طرح اللي اتسلم
     const M = ordMap(), openA = (S.adv || []).filter(a => !a.settled && (!mgr || !S.courier || (a.courier_id || '-') === S.courier));
     const AC = openA.map(a => advCalc(a, M)), paid = AC.reduce((s, r) => s + r.paid, 0), adel = AC.reduce((s, r) => s + r.net, 0);
+    const todayN = L.filter(o => o.order_date === ymd(new Date())).length;
     h += `<div class="pp-kpis">
+      <div class="pp-kpi" style="border:2px solid var(--brass);background:var(--chip)"><div class="n">${todayN}</div><div class="l">📅 أوردرات النهارده</div></div>
       <div class="pp-kpi"><div class="n">${LD.length}</div><div class="l">أوردر</div></div>
       <div class="pp-kpi"><div class="n" style="color:#8a5a00">${cnt('pending')}</div><div class="l">⏳ لسه</div></div>
       <div class="pp-kpi"><div class="n" style="color:#2b5a8a">${cnt('out')}</div><div class="l">🛵 مع المندوب</div></div>
