@@ -9273,16 +9273,18 @@ textarea.eod-in{resize:vertical;min-height:70px}
   async function csLeadsTick(){
     if(csBusy || !sb() || !me().id) return;
     const R0 = (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || me();
-    await loadMgr(); if(!S.mgr || R0.id !== S.mgr) return;
+    await loadMgr(); if(!S.mgr || !(R0.is_admin || R0.id === S.mgr)) return;
+    const isMgr = R0.id === S.mgr && !R0.is_admin;   // 👤 الأدمن (اللي بيعلّم في البانل) هو اللي بيبعت ← تظهر في المحادثة بينه وبين المديرة
     csBusy = true;
     try{
       const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token; if(!tok) return;
       const API = LEADS_API.replace('/leads-since', '/leads-cs');
       const r = await fetch(API, { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' }); if(!r.ok) return;
       const d = await r.json(), L = d.leads || [], nm = d.names || {}; if(!L.length) return;
-      const body = [`اتبعتولك من بانل Bunny عشان تكلميهم (كتبوا رقمهم ومكملوش الطلب):`, '']
+      if(isMgr && Date.now() - Math.min(...L.map(l => l.cs_at || Date.now())) < 30 * 60 * 1000) return;   // جهاز المديرة: احتياطي بس لو محدش من الأدمن فتح السيستم بعد نص ساعة
+      const body = [`📤 من بانل Bunny — كلّميهم`, `اتبعتولك عشان تكلميهم (كتبوا رقمهم ومكملوش الطلب):`, '']
         .concat(L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.done ? ' (✅ طلبت بعدها)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`)).join('\n');
-      const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:'📤 بانل Bunny', to_id:S.mgr, to_name:R0.full_name || R0.username || '', title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
+      const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:R0.full_name || R0.username || '', to_id:S.mgr, to_name:(await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })()), title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
       if(error) return;
       await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: L.map(l => l.vid) }) });
     }catch(e){} finally{ csBusy = false; }
