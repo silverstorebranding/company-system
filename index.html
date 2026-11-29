@@ -9280,12 +9280,18 @@ textarea.eod-in{resize:vertical;min-height:70px}
       const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token; if(!tok) return;
       const API = LEADS_API.replace('/leads-since', '/leads-cs');
       const r = await fetch(API, { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' }); if(!r.ok) return;
-      const d = await r.json(), L = d.leads || [], nm = d.names || {}; if(!L.length) return;
+      const d = await r.json(), nm = d.names || {};
+      // 🛡️ مايتبعتش نفس الأوردر مرتين لو التأكيد للبانل وقع
+      let done = {}; try{ done = JSON.parse(localStorage.getItem('cs_leads_sent') || '{}'); }catch(e){}
+      const old = (d.leads || []).filter(l => done[l.vid]), L = (d.leads || []).filter(l => !done[l.vid]);
+      if(old.length) await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: old.map(l => l.vid) }) });
+      if(!L.length) return;
       if(isMgr && Date.now() - Math.min(...L.map(l => l.cs_at || Date.now())) < 30 * 60 * 1000) return;   // جهاز المديرة: احتياطي بس لو محدش من الأدمن فتح السيستم بعد نص ساعة
       const body = [`📤 من بانل Bunny — كلّميهم`, `اتبعتولك عشان تكلميهم (كتبوا رقمهم ومكملوش الطلب):`, '']
         .concat(L.map((l, i) => `${i + 1}) ${l.name || 'بدون اسم'} — ${l.phone}${l.gov ? ' — ' + l.gov : ''}${l.done ? ' (✅ طلبت بعدها)' : ''}\n   🛒 ${l.cart || '—'}${Number(l.total) ? ' · 💰 ' + fmt(l.total) + ' ج' : ''}\n   🧭 ${nm[l.lp] || l.lp || '—'} · 🕒 ${cairoT(l.ts)}`)).join('\n');
       const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:R0.full_name || R0.username || '', to_id:S.mgr, to_name:(await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })()), title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
       if(error) return;
+      L.forEach(l => { done[l.vid] = Date.now(); }); try{ localStorage.setItem('cs_leads_sent', JSON.stringify(done)); }catch(e){}
       await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: L.map(l => l.vid) }) });
     }catch(e){} finally{ csBusy = false; }
   }
