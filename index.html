@@ -8950,7 +8950,52 @@ textarea.eod-in{resize:vertical;min-height:70px}
   let S = { tab:'pickup', date: today(), data:{}, existing:null, loadingOne:false, loadedKey:'', busy:false,
             msg:'', msgErr:false, err:'',
             list:null, listLoading:false, from: ymd(new Date(Date.now() - 6 * 864e5)), to: today(), ftype:'all', open:{},
-            whDate: today() };
+            whDate: today(), mgr:null, auto:null, autoKey:'', autoBusy:false };
+
+  /* 👩‍💼 EOD خدمة العملاء: المديرة بس (أو الأدمن) هي اللي بتبعته — المديرة من 📨 إرسال فوكس */
+  async function loadMgr(){
+    if(S.mgr !== null) return;
+    try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'ersal_focus').maybeSingle(); S.mgr = (data && data.value && data.value.manager) || ''; }catch(e){ S.mgr = ''; }
+    draw();
+  }
+  const canCS = () => !!(me().is_admin || (S.mgr && me().id === S.mgr));
+  /* 📊 أرقام كل بنت لليوم ده من Squad (بتتملى لوحدها) */
+  const srcKind = pg => { const p = String(pg || ''); if(/تجديد/.test(p)) return 'renew'; if(/^واتساب/.test(p)) return 'wa'; if(/^بيدج/.test(p)) return 'page'; if(/إرسال|ارسال/.test(p)) return 'ersal'; return 'other'; };
+  async function loadAuto(force){
+    const key = S.date; if(!force && (S.autoKey === key || S.autoBusy)) return;
+    S.autoBusy = true; S.autoKey = key; draw();
+    try{
+      const d0 = new Date(S.date + 'T00:00:00'), d1 = new Date(d0.getTime() + 864e5);
+      let L = [], off = 0;
+      for(;;){ const r = await sb().from('orders').select('agent_id, amount, page_name, status, created_at').gte('created_at', d0.toISOString()).lt('created_at', d1.toISOString()).range(off, off + 999);
+        if(r.error) throw r.error; L = L.concat(r.data || []); if(!r.data || r.data.length < 1000) break; off += 1000; }
+      const { data: pr } = await sb().from('profiles').select('id, full_name, username');
+      const nm = id => { const p = (pr || []).find(x => x.id === id); return p ? (p.full_name || p.username || '—') : '—'; };
+      const by = {};
+      L.forEach(o => { const k = o.agent_id || '-', a = by[k] = by[k] || { name:nm(o.agent_id), n:0, v:0, wa:0, page:0, ersal:0, renew:0, other:0, cancel:0 };
+        if(o.status === 'cancelled'){ a.cancel++; return; }
+        a.n++; a.v += Number(o.amount) || 0; a[srcKind(o.page_name)]++; });
+      S.auto = Object.values(by).filter(a => !/peter|بيتر/i.test(a.name)).sort((x, y) => y.n - x.n);
+    }catch(e){ S.auto = { err: e.message || String(e) }; }
+    S.autoBusy = false; draw();
+  }
+  function autoHtml(){
+    if(S.autoBusy && !S.auto) return '<p class="none">⏳ بيجيب أوردرات البنات من Squad...</p>';
+    const A = S.auto; if(!A) return '';
+    if(A.err) return `<div class="eod-msg err">مقدرناش نجيب أوردرات Squad: ${esc(A.err)}</div>`;
+    if(!A.length) return '<p class="none">مفيش أوردرات في Squad اليوم ده.</p>';
+    const T = A.reduce((t, a) => { ['n', 'v', 'wa', 'page', 'ersal', 'renew', 'other', 'cancel'].forEach(k => t[k] += a[k]); return t; }, { n:0, v:0, wa:0, page:0, ersal:0, renew:0, other:0, cancel:0 });
+    const row = (a, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td class="lbl">${esc(a.name)}</td><td><b>${fmt(a.n)}</b></td><td>${fmt(Math.round(a.v))} ج</td><td>${T.n ? Math.round(a.n / T.n * 100) + '%' : '—'}</td><td>${fmt(a.wa)}</td><td>${fmt(a.page)}</td><td>${fmt(a.ersal)}</td><td>${fmt(a.renew)}</td><td>${a.cancel ? fmt(a.cancel) : '0'}</td></tr>`;
+    return `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>👩‍💼 البنت</th><th>أوردرات</th><th>قيمتها</th><th>% من الفريق</th><th>واتساب</th><th>بيدج</th><th>إرسال</th><th>تجديد</th><th>🚫 اتلغى</th></tr>
+      ${A.map(a => row(a)).join('')}${A.length > 1 ? row({ ...T, name:'الإجمالي' }, 'total') : ''}</table></div>
+      <p class="eod-status" style="margin:8px 0 0">بيتجاب لوحده من Squad لليوم اللي فوق · <a href="#" data-autoref="1">🔄 حدّث</a></p>`;
+  }
+  function autoText(per){
+    if(!per || !per.length) return '';
+    const T = per.reduce((t, a) => t + a.n, 0), V = per.reduce((t, a) => t + a.v, 0);
+    return ['*👩‍💼 أوردرات كل بنت (من Squad)*'].concat(per.map(a => `• ${a.name}: ${fmt(a.n)} أوردر (${fmt(Math.round(a.v))} ج)${T ? ' — ' + Math.round(a.n / T * 100) + '%' : ''} · واتساب ${a.wa} · بيدج ${a.page} · إرسال ${a.ersal} · تجديد ${a.renew}${a.cancel ? ' · 🚫 اتلغى ' + a.cancel : ''}`))
+      .concat([`• *الإجمالي: ${fmt(T)} أوردر (${fmt(Math.round(V))} ج)*`, '']).join('\n');
+  }
 
   /* ---------- الحسبة والتنبيهات ---------- */
   function derive(type, d){
@@ -9019,6 +9064,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     out.push('🗓️ ' + dayTitle(date));
     out.push('👤 ' + (name || '—'));
     out.push('');
+    if(type === 'cs' && d.per_agent && d.per_agent.length) out.push(autoText(d.per_agent));
     F.sections.forEach(s => {
       const nums = s.f.filter(f => f.type !== 'text' && toNum(d[f.k]) !== null);
       const texts = s.f.filter(f => f.type === 'text' && String(d[f.k] || '').trim());
@@ -9087,6 +9133,10 @@ textarea.eod-in{resize:vertical;min-height:70px}
   async function save(send){
     const w = send ? window.open('', '_blank') : null; // بنفتح التاب قبل الحفظ عشان المتصفح مايمنعهوش
     const data = clean(S.tab, S.data);
+    if(S.tab === 'cs'){
+      if(!canCS()){ if(w) w.close(); return flash('EOD خدمة العملاء بتبعته مديرة خدمة العملاء بس.', true); }
+      if(Array.isArray(S.auto) && S.auto.length) data.per_agent = S.auto.map(a => ({ name:a.name, n:a.n, v:Math.round(a.v), wa:a.wa, page:a.page, ersal:a.ersal, renew:a.renew, other:a.other, cancel:a.cancel }));
+    }
     if(!Object.keys(data).length){ if(w) w.close(); return flash('اكتب أي رقم في التقرير الأول.', true); }
     S.busy = true; draw();
     const row = { type:S.tab, report_date:S.date, data, created_by: me().id, created_by_name: myName(), updated_at: new Date().toISOString() };
@@ -9160,6 +9210,13 @@ textarea.eod-in{resize:vertical;min-height:70px}
       ex ? `✏️ إنت مسجّل ${esc(F.title)} لليوم ده (آخر تعديل ${new Date(ex.updated_at).toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' })}) — أي تعديل هيتحفظ مكانه.` :
       `📄 تقرير جديد — ${esc(F.who)} — ${esc(dayTitle(S.date))}`}</p></div>`;
     if(S.loadingOne) return h;
+    if(S.tab === 'cs'){
+      loadMgr();
+      if(S.mgr === null) return h + '<p class="none">⏳ ...</p>';
+      if(!canCS()) return h + `<div class="card"><p style="margin:0">💬 <b>EOD خدمة العملاء بتبعته مديرة خدمة العملاء بس</b>${S.mgr ? '' : ' — ولسه محدش متحدد كمديرة (الأدمن يحددها من 📨 إرسال فوكس).'}<br><small style="color:var(--muted)">أرقام كل بنت بتتجاب لوحدها من Squad في تقرير المديرة.</small></p></div>`;
+      loadAuto();
+      h += `<div class="card"><h3>👩‍💼 أوردرات كل بنت</h3>${autoHtml()}</div>`;
+    }
     F.sections.forEach(s => {
       h += `<div class="card"><h3>${esc(s.t)}</h3><div class="eod-grid">${s.f.map(fieldHtml).join('')}</div></div>`;
     });
@@ -9247,6 +9304,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     });
     const sv = root.querySelector('[data-act=save]'); if(sv) sv.onclick = () => save(false);
     const sd = root.querySelector('[data-act=send]'); if(sd) sd.onclick = () => save(true);
+    const ar = root.querySelector('[data-autoref]'); if(ar) ar.onclick = e => { e.preventDefault(); loadAuto(true); };
 
     const wd = root.querySelector('#eodWhDate'); if(wd) wd.onchange = () => { S.whDate = wd.value; };
     const wo = root.querySelector('[data-act=wh-open]'); if(wo) wo.onclick = () => { if(window.InvOpenDay) window.InvOpenDay(S.whDate); };
