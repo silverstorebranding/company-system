@@ -9044,7 +9044,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
   }
   async function sendDaily(day, opts){
     opts = opts || {};
-    const m = me(); if(!m.id) return { ok:false, msg:'لسه مش داخل' };
+    const A0 = window.AuthGate, m = (A0 && A0.realMe && A0.realMe()) || me(); if(!m.id) return { ok:false, msg:'لسه مش داخل' };   // 🔐 الأكونت الحقيقي (مش "اتفرج كأنك")
     const { data: pr } = await sb().from('profiles').select('id, full_name, username');
     const pick = re => (pr || []).find(p => re.test((p.full_name || '') + ' ' + (p.username || '')));
     const to = [pick(/peter|بيتر/i), pick(/fady|فادي|فادى/i)].filter(Boolean);
@@ -9052,7 +9052,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     const title = `📊 تقرير خدمة العملاء — ${dayTitle(day)}`;
     if(opts.auto){ try{ const { data: ex } = await sb().from('inbox').select('id').eq('from_id', m.id).eq('title', title).limit(1); if(ex && ex.length) return { ok:true, skipped:true }; }catch(e){} }
     const G = await buildDaily(day), body = dailyText(day, G).replace(/[*_]/g, '');   // الرسايل بتتعرض نص عادي (من غير تنسيق الواتساب)
-    const rows = to.map(p => ({ kind:'message', from_id:m.id, from_name:myName(), to_id:p.id, to_name:p.full_name || p.username || '', title, body }));
+    const rows = to.map(p => ({ kind:'message', from_id:m.id, from_name:m.full_name || m.username || '', to_id:p.id, to_name:p.full_name || p.username || '', title, body }));
     const { error } = await sb().from('inbox').insert(rows);
     if(error) return { ok:false, msg:error.message };
     return { ok:true, n:G.length, to:to.map(p => p.full_name || p.username).join(' و ') };
@@ -9062,8 +9062,9 @@ textarea.eod-in{resize:vertical;min-height:70px}
   async function dailyTick(){
     if(dailyBusy) return; const now = new Date(); if(now.getHours() < DAILY_HOUR) return;
     if(!sb() || !me().id) return;
-    await loadMgr(); if(!S.mgr || me().id !== S.mgr) return;
-    const y = new Date(now); y.setDate(y.getDate() - 1); const day = ymdLocal(y), lk = 'cs_daily_sent_' + me().id;
+    const R0 = (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || me();
+    await loadMgr(); if(!S.mgr || R0.id !== S.mgr) return;   // بس على جهاز المديرة نفسها (مش الأدمن وهو بيتفرج كأنه هي)
+    const y = new Date(now); y.setDate(y.getDate() - 1); const day = ymdLocal(y), lk = 'cs_daily_sent_' + R0.id;
     try{ if(localStorage.getItem(lk) === day) return; }catch(e){}
     dailyBusy = true;
     try{ const r = await sendDaily(day, { auto:true }); if(r.ok){ try{ localStorage.setItem(lk, day); }catch(e){} } }catch(e){}
@@ -9300,7 +9301,11 @@ textarea.eod-in{resize:vertical;min-height:70px}
       h += `<div class="card"><h3>👩‍💼 أوردرات كل بنت</h3>${autoHtml()}</div>`;
       h += `<div class="card" style="border:2px solid var(--brass)"><h3>📊 التقرير اليومي التلقائي</h3>
         <p style="margin:0 0 10px;font-size:13.5px">كل يوم الساعة ${DAILY_HOUR} الصبح، أول ما المديرة تفتح السيستم، بيتبعت لوحده في 📥 الرسايل لبيتر وفادي تقرير اليوم اللي قبله: كل بنت خدت كام أوردر ومنين، وتابعت كام هولد واندلفرد، ومين الأعلى كفاءة.</p>
-        <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>`;
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="eod-btn" data-act="daily-prev">👁️ معاينة تقرير امبارح (من غير ما يتبعت)</button>
+        <button class="eod-btn pri" data-act="daily-now">📤 ابعت تقرير امبارح دلوقتي</button></div>
+        ${S.dailyPrev ? `<div style="margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--paper)">
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">💬 رسالة من <b>${esc(S.dailyPrev.from)}</b> → بيتر وفادي · ${esc(S.dailyPrev.title)}</div>
+          <pre style="white-space:pre-wrap;font-family:inherit;font-size:14px;margin:0;line-height:1.7">${esc(S.dailyPrev.body)}</pre></div>` : ''}</div>`;
     }
     F.sections.forEach(s => {
       h += `<div class="card"><h3>${esc(s.t)}</h3><div class="eod-grid">${s.f.map(fieldHtml).join('')}</div></div>`;
@@ -9390,6 +9395,11 @@ textarea.eod-in{resize:vertical;min-height:70px}
     const sv = root.querySelector('[data-act=save]'); if(sv) sv.onclick = () => save(false);
     const sd = root.querySelector('[data-act=send]'); if(sd) sd.onclick = () => save(true);
     const ar = root.querySelector('[data-autoref]'); if(ar) ar.onclick = e => { e.preventDefault(); loadAuto(true); };
+    const dp = root.querySelector('[data-act=daily-prev]'); if(dp) dp.onclick = async () => {
+      const y = new Date(); y.setDate(y.getDate() - 1); const day = ymd(y); dp.disabled = true; dp.textContent = '⏳ بيجهّز المعاينة...';
+      try{ const G = await buildDaily(day); const mg = await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })();
+        S.dailyPrev = { from: mg || 'مديرة خدمة العملاء', title:`📊 تقرير خدمة العملاء — ${dayTitle(day)}`, body: dailyText(day, G).replace(/[*_]/g, '') }; draw(); }
+      catch(e){ flash('❌ مقدرناش نجهّز المعاينة: ' + (e.message || e), true); } };
     const dn = root.querySelector('[data-act=daily-now]'); if(dn) dn.onclick = async () => {
       const y = new Date(); y.setDate(y.getDate() - 1); dn.disabled = true; dn.textContent = '⏳ بيجهّز التقرير...';
       try{ const r = await sendDaily(ymd(y), {}); flash(r.ok ? `✅ اتبعت تقرير امبارح (${r.n} بنت) لـ ${r.to} في 📥 الرسايل.` : '❌ ماتبعتش: ' + r.msg, !r.ok); }
