@@ -7460,6 +7460,7 @@ table.pr tr.out td{background:#fff5f4}
     if(S.items === null) return h + `<div class="card"><p class="none">⏳ بيحمّل المخزن...</p></div>`;
     if(!S.items.length && S.tab !== 'items' && S.tab !== 'admin' && S.tab !== 'rep')
       return h + `<div class="card"><p class="none" style="margin-bottom:10px">لسه مفيش أصناف. ابدأ بإضافة الأصناف ورصيدها الحالي.</p><button class="inv-btn pri" data-tab="items">🏷️ ضيف أول صنف</button></div>`;
+    if(S.tab === 'stock' && S.brand === 'kidzzly') return h + vKidQP() + vStock();   // 🚚 قطع Kidzzly عند QP فوق المخزون
     return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin }[S.tab])();
   }
 
