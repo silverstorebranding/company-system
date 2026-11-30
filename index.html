@@ -949,9 +949,67 @@ const PR_PIECE_COST={...PR_PIECE_DEF};   // 🧾 مابقاش بيتاخد من 
 function prSetPiece(b,v){PR_PIECE_COST[b]=prNum(v); if(b==='kidzzly'||b==='bunny'){ clearTimeout(window.__prPcT); const val=PR_PIECE_COST[b]; window.__prPcT=setTimeout(()=>window.EXP.save('piece_'+b,{v:val}).catch(()=>{}),800); }try{localStorage.setItem('pr_piece_cost',JSON.stringify(PR_PIECE_COST));}catch(e){}
   if(window.__prLastRows&&document.getElementById('prResults')&&document.getElementById('prResults').style.display==='block')prProcess(window.__prLastRows);}
 const PR_BD_KEY={"kidzzly":"kidzzly","rs kids":"rs","bloom":"bloom","socky":"socky"};
+/* 💲➜📦 عدد القطع بالسعر: لكل براند (Kidzzly / Bunny) كل سعر جواه كام قطعة — بيتكتب من 💰 الأرباح ← "💲 القطع حسب السعر"
+   app_kv: pr_price_pcs = { kidzzly:{ "1248":6, ... }, bunny:{ "1370":6, ... } } — لو السعر متسجل بيكسب على تحليل المحتوى */
+window.PR_PRICE_PCS = window.PR_PRICE_PCS || {};
+const PR_PP_BRANDS=[['kidzzly','🧸 Kidzzly'],['bunny','🐰 Bunny']];
+const PR_PP_SUGG={ bunny:{270:1,540:2,760:3,999:4,1269:5,1370:6,1575:7,1760:8}, kidzzly:{279:1,728:3,1000:4,1248:6} };
+(function ppLoad(tries){
+  const sb=window.__sbClient||(window.AuthGate&&window.AuthGate.sb&&window.AuthGate.sb());
+  if(!sb||!(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me().id)){ if((tries||0)<120) setTimeout(()=>ppLoad((tries||0)+1),1000); return; }
+  sb.from('app_kv').select('value').eq('key','pr_price_pcs').maybeSingle().then(({data})=>{
+    window.PR_PRICE_PCS=(data&&data.value)||{};
+    if(window.__prLastRows&&document.getElementById('prResults')&&document.getElementById('prResults').style.display==='block'){ try{ prProcess(window.__prLastRows); }catch(e){} }
+  },()=>{});
+})(0);
+function prPricePieces(){
+  const C=window.__prCtx; if(!C) return;
+  const f=n=>prFmt(Math.round(n));
+  const M=JSON.parse(JSON.stringify(window.PR_PRICE_PCS||{}));
+  const T={}; PR_PP_BRANDS.forEach(([b])=>{
+    const g={}; (C.byBrand[b]||[]).forEach(r=>{ const p=Math.round(prNum(r[PR_priceCol-1])); if(!p) return;
+      const x=g[p]=g[p]||{p,n:0,del:0,cnt:{}}; x.n++; if(r[PR_statusCol-1]==="Delivered") x.del++;
+      // العدّ من المحتوى بس (من غير ماب السعر) عشان نشوف التحليل بيقول إيه
+      const sv=window.PR_PRICE_PCS; window.PR_PRICE_PCS={}; let k=1; try{ k=prPiecesSmart(r[PR_contentsCol-1],p,b)||1; }catch(e){} window.PR_PRICE_PCS=sv;
+      x.cnt[k]=(x.cnt[k]||0)+1; });
+    T[b]=Object.values(g).sort((a,b2)=>b2.n-a.n);
+  });
+  const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
+  const tbl=b=>{ const L=T[b], tot=L.reduce((s,x)=>s+x.n,0), sug=PR_PP_SUGG[b]||{}, m=M[b]=M[b]||{};
+    return `<div style="flex:1;min-width:330px"><h3 style="margin:0 0 6px">${PR_PP_BRANDS.find(x=>x[0]===b)[1]} <small style="font-weight:400;color:var(--muted)">${f(tot)} أوردر · ${L.length} سعر</small></h3>
+      <div class="gpm-t" style="max-height:62vh"><table class="pr"><tr><th>السعر</th><th>اتكرر</th><th>اتسلم</th><th>التحليل عدّه</th><th>📦 جواه كام قطعة</th></tr>
+      ${L.map(x=>{ const top=Object.entries(x.cnt).sort((a,c)=>c[1]-a[1]), mode=+top[0][0], v=m[x.p]!=null?m[x.p]:'', ph=sug[x.p]||mode;
+        const mixed=top.length>1; return `<tr${mixed?' class="gWarn"':''}><td><b>${f(x.p)}</b></td><td>${f(x.n)} <small>(${(x.n/tot*100).toFixed(1)}%)</small></td><td>${f(x.del)}</td>
+        <td style="font-size:12px;white-space:normal">${top.map(([k,n])=>`<b>${k}</b>×${n}`).join(' · ')}</td>
+        <td><input type="number" min="0" step="1" data-ppb="${b}" data-ppp="${x.p}" value="${v}" placeholder="${ph}" style="width:70px;padding:5px;border:1.5px solid ${v!==''?'#2f7d55':'var(--line)'};border-radius:8px;font-family:inherit"></td></tr>`; }).join('')}
+      </table></div></div>`; };
+  const draw=()=>{
+    wrap.innerHTML=`<div class="gpm-box" style="max-width:1100px"><div class="gpm-h"><b>💲 القطع حسب السعر — Kidzzly و Bunny</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
+      <p class="gpm-n" style="padding:10px 16px 0">كل سعر اتكرر كام مرة في الفترة دي، والتحليل عدّه كام قطعة (الصف الأحمر = نفس السعر اتعدّ بأكتر من رقم). اكتب في <b>📦 جواه كام قطعة</b> العدد الصح —
+        الرقم الباهت جوه الخانة اقتراح (من أسعار اللاندينج أو أكتر عدّ متكرر). الخانة الفاضية = يفضل يتعدّ من المحتوى زي ما هو.</p>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;padding:10px 16px">${PR_PP_BRANDS.map(([b])=>tbl(b)).join('')}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 14px">
+        <button class="mockbtn" data-ppfill style="background:#fff">✨ املا الفاضي بالاقتراحات</button>
+        <button class="mockbtn" data-ppsave style="background:#1f3d36;border-color:#1f3d36;color:#fff">💾 احفظ واحسب الأرباح تاني</button><span data-ppmsg style="font-size:13px"></span></div></div>`;
+    wrap.querySelectorAll('[data-ppb]').forEach(i=>i.oninput=()=>{ const b=i.dataset.ppb,p=i.dataset.ppp; M[b]=M[b]||{}; if(i.value==='') delete M[b][p]; else M[b][p]=Math.max(0,parseInt(i.value,10)||0); i.style.borderColor=i.value!==''?'#2f7d55':''; });
+    wrap.querySelector('[data-ppfill]').onclick=()=>{ wrap.querySelectorAll('[data-ppb]').forEach(i=>{ if(i.value===''&&i.placeholder){ i.value=i.placeholder; i.oninput(); } }); };
+    wrap.querySelector('[data-ppsave]').onclick=async()=>{
+      const msg=wrap.querySelector('[data-ppmsg]'); msg.textContent='⏳ بيحفظ...';
+      const sb=window.__sbClient||(window.AuthGate&&window.AuthGate.sb&&window.AuthGate.sb()), me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
+      const { error }=await sb.from('app_kv').upsert({ key:'pr_price_pcs', value:M, updated_at:new Date().toISOString(), updated_by_name:me.full_name||me.username||'' });
+      if(error){ msg.style.color='#b3261e'; msg.textContent='❌ '+error.message; return; }
+      window.PR_PRICE_PCS=M; msg.style.color='#2f7d55'; msg.textContent='✅ اتحفظ — بيحسب الأرباح تاني...';
+      try{ prProcess(window.__prLastRows); }catch(e){}
+      setTimeout(()=>{ wrap.remove(); },700);
+    };
+  };
+  wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
+  draw();
+}
 // عدد القطع: من تحليل المكونات لو متاح، وإلا الطريقة القديمة
 function prPiecesSmart(contents, price, brand){
   {const lk=cbLike(brand); if(lk) return prPiecesSmart(contents, price, lk);} // 🏷️ براند جديد = نفس عدّ قطع البراند اللي بيتعامل زيه
+  {const pm=window.PR_PRICE_PCS&&window.PR_PRICE_PCS[brand], k=String(Math.round(prNum(price))); if(pm&&pm[k]!=null&&pm[k]!=='') return +pm[k];} // 💲 السعر متسجل جواه كام قطعة
   if(brand==="bunny") return prBunnyPieces(contents, price);
   const OB=window.OrderBreakdown;
   // ⚠️ لو المحتوى فاضي التحليل بيرجّع 0 قطع (يعني بضاعة ببلاش) — ساعتها بنعدّ من السعر بالطريقة القديمة
@@ -1703,7 +1761,7 @@ function prBuildGuide(){
   let sel=''; try{ sel=localStorage.getItem('pr_guide_tab')||''; }catch(e){}
   if(!tabs.some(x=>x.k===sel)) sel=(tabs[0]||{}).k||'';
   const bar=tabs.length?`<div class="gTabs">${tabs.map(x=>`<button type="button" class="gTab${x.k===sel?' on':''}" data-gtab="${x.k}">${x.l} <small>${x.n}</small></button>`).join('')}</div>`:'';
-  const cmpBtn=`<div style="margin:0 0 10px"><button type="button" class="mockbtn" onclick="prCompareKB()">⚖️ قارن أوردرات Bunny و Kidzzly (صح ومشتبه فيها)</button></div>`;
+  const cmpBtn=`<div style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="mockbtn" onclick="prPricePieces()">💲 القطع حسب السعر (Kidzzly و Bunny)</button><button type="button" class="mockbtn" onclick="prCompareKB()">⚖️ قارن أوردرات Bunny و Kidzzly (صح ومشتبه فيها)</button></div>`;
   box.innerHTML=(bar||h)?(cmpBtn+bar+h):'<p class="none">مفيش براندات في الملف.</p>';
   const showTab=k=>{ box.querySelectorAll('[data-gsec]').forEach(d=>{ const on=d.dataset.gsec===k; d.style.display=on?'':'none'; if(on) d.open=true; });
     box.querySelectorAll('.gTab').forEach(b=>b.classList.toggle('on',b.dataset.gtab===k)); try{ localStorage.setItem('pr_guide_tab',k); }catch(e){} };
