@@ -551,6 +551,7 @@ body:has(#vaBanner){padding-top:38px}
     </div>
     <div class="grp"><div class="grp-title">العمل</div>
       <span id="workAnchor"></span>
+      <a class="navlink" href="#/attendance">🕘 الحضور والانصراف</a>
       <a class="navlink mgr-hide" href="#/my-salary">💵 راتبي</a>
       <a class="navlink mgr-hide" href="#/team">👥 فريقي ورواتبهم</a>
       <a class="navlink" href="#/order-issues">🧩 مشاكل الأوردرات</a>
@@ -7045,7 +7046,7 @@ async function exportToSheet(btn) {
     const { r, p } = parse(hash);
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
-    if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
+    if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
     const al = allowedSet();
     if(r === 'dept') return al.has('dept:' + p);
@@ -21204,6 +21205,162 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   function mount(){ draw(); days().forEach(get); }
   window.SqDaySum = { mount };
+})();
+</script>
+<style>
+.att-hero{border-radius:16px;padding:18px 20px;margin-bottom:14px;border:2px solid var(--line);background:var(--panel)}
+.att-hero.ok{border-color:#a9d8b8;background:#e9f6ee}.att-hero.bad{border-color:#f1b8b0;background:#fdecea}
+.att-hero h2{margin:0 0 4px;font-size:21px}.att-hero p{margin:0;color:var(--muted);font-size:13.5px}
+.att-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.att-b{border:none;border-radius:16px;padding:20px 10px;font:inherit;font-size:19px;font-weight:800;color:#fff;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.15)}
+.att-b.in{background:#2f7d55}.att-b.out{background:#b3261e}.att-b:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+.att-b small{display:block;font-size:12.5px;font-weight:500;opacity:.9;margin-top:4px}
+.att-loc{border:none;border-radius:14px;padding:16px;width:100%;font:inherit;font-size:18px;font-weight:800;background:#1d4f91;color:#fff;cursor:pointer}
+.att-today{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.att-k{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}.att-k b{display:block;font-size:20px}.att-k span{font-size:12.5px;color:var(--muted)}
+.att-t{width:100%;border-collapse:collapse;font-size:14px}.att-t th,.att-t td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:right}.att-t th{color:var(--muted);font-weight:600}
+@media(max-width:600px){.att-today{grid-template-columns:1fr 1fr}}
+</style>
+<script>
+/* =====================================================================
+   🕘 الحضور والانصراف — #/attendance (لكل الموظفين)
+   - الموظف بيفعّل اللوكيشن ← بنحسب بُعده عن المكتب (app_kv: att_cfg = { lat, lng, radius })
+   - جوه النطاق: "انت في نطاق العمل — حمد الله على السلامة" + زرار حضور / انصراف
+   - التسجيل في جدول attendance (الوقت من السيرفر) — ملف attendance.sql لازم يتشغّل مرة
+   - الأدمن: يحدد مكان المكتب (= مكانه دلوقتي) والمسافة المسموحة + يشوف حضور الكل
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isAT = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'attendance';
+  const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const tm = v => v ? new Date(v).toLocaleTimeString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' }) : '—';
+  const hrs = ms => { if(!(ms > 0)) return '—'; const m = Math.round(ms / 60000); return Math.floor(m / 60) + ' س ' + (m % 60) + ' د'; };
+  const S = { cfg:undefined, pos:null, posErr:'', locating:false, mine:null, missing:false, busy:false, msg:'', msgErr:false, all:null, month:cairoDay().slice(0, 7), month2:null };
+  const dist = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b.lat - a.lat), dLo = r(b.lng - a.lng);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const where = () => { if(!S.pos || !S.cfg || S.cfg.lat == null) return null; const d = dist(S.pos, S.cfg); return { d, ok: d <= (Number(S.cfg.radius) || 150) }; };
+
+  async function loadCfg(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'att_cfg').maybeSingle(); S.cfg = (data && data.value) || null; }catch(e){ S.cfg = null; } }
+  async function loadMine(){
+    const from = new Date(); from.setDate(from.getDate() - 40);
+    const { data, error } = await sb().from('attendance').select('*').eq('user_id', me().id).gte('day', cairoDay(from)).order('at', { ascending:true });
+    if(error){ S.missing = /does not exist|relation|schema cache|Could not find/i.test(error.message); S.mine = []; if(!S.missing){ S.msg = '⚠️ ' + error.message; S.msgErr = true; } return; }
+    S.mine = data || [];
+  }
+  async function loadAll(){
+    if(!me().is_admin) return;
+    const { data } = await sb().from('attendance').select('*').gte('day', S.month + '-01').lte('day', S.month + '-31').order('at', { ascending:true });
+    S.all = data || [];
+  }
+  async function load(){ await Promise.all([loadCfg(), loadMine(), loadAll()]); draw(); }
+
+  function locate(cb){
+    if(!navigator.geolocation){ S.posErr = 'الجهاز ده مش بيدعم تحديد المكان.'; draw(); return; }
+    S.locating = true; S.posErr = ''; draw();
+    navigator.geolocation.getCurrentPosition(p => {
+      S.locating = false; S.pos = { lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy, at:Date.now() }; draw(); if(cb) cb();
+    }, e => {
+      S.locating = false;
+      S.posErr = e.code === 1 ? 'اللوكيشن مقفول للموقع ده. افتح إعدادات المتصفح ← الموقع (Location) ← اسمح، أو دوس على 🔒 جنب اللينك فوق واختار Allow، وبعدين دوس "فعّل اللوكيشن" تاني.'
+        : e.code === 3 ? 'تحديد المكان أخد وقت طويل — اتأكد إن الـ GPS شغال وجرب تاني.' : 'مقدرناش نحدد مكانك — اتأكد إن الـ GPS شغال وجرب تاني.';
+      draw();
+    }, { enableHighAccuracy:true, timeout:20000, maximumAge:0 });
+  }
+  const today = () => (S.mine || []).filter(x => x.day === cairoDay());
+  const lastToday = () => { const t = today(); return t[t.length - 1] || null; };
+  async function punch(kind){
+    if(S.busy) return;
+    // 📍 لازم مكان جديد (آخر دقيقتين) وجوه النطاق
+    if(!S.pos || Date.now() - S.pos.at > 120000) return locate(() => punch(kind));
+    const w = where(); if(!w || !w.ok){ S.msg = '❌ لازم تكون في المكتب عشان تسجّل.'; S.msgErr = true; return draw(); }
+    S.busy = true; S.msg = ''; draw();
+    const m = me();
+    const { error } = await sb().from('attendance').insert({ user_id:m.id, user_name:m.full_name || m.username || '', kind, lat:S.pos.lat, lng:S.pos.lng, acc:Math.round(S.pos.acc || 0), dist_m:Math.round(w.d), in_range:true, device:String(navigator.userAgent || '').slice(0, 160) });
+    S.busy = false;
+    if(error){ S.msg = '❌ ماتسجلش: ' + error.message; S.msgErr = true; return draw(); }
+    S.msg = kind === 'in' ? '✅ اتسجل حضورك الساعة ' + tm(Date.now()) + ' — يوم موفق 💪' : '✅ اتسجل انصرافك الساعة ' + tm(Date.now()) + ' — تتعب وتروح بالسلامة 👋'; S.msgErr = false;
+    await loadMine(); if(me().is_admin) await loadAll(); draw();
+  }
+  async function saveOffice(){
+    if(!S.pos) return locate(saveOffice);
+    const r = Number((document.getElementById('attRad') || {}).value) || 150;
+    const v = { lat:S.pos.lat, lng:S.pos.lng, radius:r, at:new Date().toISOString(), by:me().full_name || me().username || '' };
+    const { error } = await sb().from('app_kv').upsert({ key:'att_cfg', value:v, updated_at:new Date().toISOString(), updated_by_name:v.by });
+    if(error){ S.msg = '❌ ' + error.message; S.msgErr = true; } else { S.cfg = v; S.msg = '✅ اتحفظ مكان المكتب (مكانك دلوقتي) والمسافة المسموحة ' + r + ' متر.'; S.msgErr = false; }
+    draw();
+  }
+  async function saveRadius(){
+    if(!S.cfg) return;
+    const r = Number((document.getElementById('attRad') || {}).value) || 150, v = { ...S.cfg, radius:r };
+    const { error } = await sb().from('app_kv').upsert({ key:'att_cfg', value:v, updated_at:new Date().toISOString(), updated_by_name:me().full_name || me().username || '' });
+    if(!error){ S.cfg = v; S.msg = '✅ المسافة المسموحة بقت ' + r + ' متر.'; S.msgErr = false; } else { S.msg = '❌ ' + error.message; S.msgErr = true; }
+    draw();
+  }
+  // 📅 يوم يوم: أول حضور وآخر انصراف والساعات
+  function byDay(L){
+    const D = {}; L.forEach(x => { const k = (x.user_id || '') + '|' + x.day, d = D[k] = D[k] || { user:x.user_id, name:x.user_name, day:x.day, in:null, out:null, n:0 };
+      d.n++; if(x.kind === 'in' && !d.in) d.in = x.at; if(x.kind === 'out') d.out = x.at; if(x.user_name) d.name = x.user_name; });
+    return Object.values(D).map(d => ({ ...d, ms: d.in && d.out && new Date(d.out) > new Date(d.in) ? new Date(d.out) - new Date(d.in) : 0 }));
+  }
+
+  function view(){
+    let h = `<div class="pagehead"><h1>🕘 الحضور والانصراف</h1><p>فعّل اللوكيشن وانت في المكتب، وبعدين سجّل حضورك أول ما توصل وانصرافك وانت ماشي.</p></div>`;
+    if(S.msg) h += `<div class="card" style="border:2px solid ${S.msgErr ? '#f1b8b0' : '#a9d8b8'};background:${S.msgErr ? '#fdecea' : '#e9f6ee'};font-weight:700">${esc(S.msg)}</div>`;
+    if(S.missing) return h + `<div class="card" style="border:2px dashed #e0a020"><b>⚙️ القسم لسه محتاج يتفعّل:</b> الأدمن يشغّل ملف <code>attendance.sql</code> مرة واحدة في Supabase ← SQL Editor.</div>`;
+    if(S.cfg === undefined || S.mine === null) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
+    const admin = !!me().is_admin, w = where(), L = lastToday(), t = today();
+    // 📍 الحالة
+    if(!S.cfg || S.cfg.lat == null) h += `<div class="att-hero bad"><h2>📍 لسه مكان المكتب مش متحدد</h2><p>${admin ? 'حدده من تحت (وانت واقف في المكتب).' : 'كلّم الأدمن يحدد مكان المكتب الأول.'}</p></div>`;
+    else if(!S.pos) h += `<div class="att-hero"><h2>📍 فعّل اللوكيشن الأول</h2><p>عشان نتأكد إنك في المكتب. المتصفح هيسألك — اختار "اسمح / Allow".</p>
+        <div style="margin-top:12px"><button class="att-loc" data-att="loc" ${S.locating ? 'disabled' : ''}>${S.locating ? '⏳ بيحدد مكانك...' : '📍 فعّل اللوكيشن'}</button></div>
+        ${S.posErr ? `<p style="color:#b3261e;margin-top:10px;font-weight:700">⚠️ ${esc(S.posErr)}</p>` : ''}</div>`;
+    else if(w && w.ok) h += `<div class="att-hero ok"><h2>✅ انت في نطاق العمل — حمد الله على السلامة 👋</h2><p>على بُعد ${Math.round(w.d)} متر من المكتب · دقة الموقع ±${Math.round(S.pos.acc || 0)} متر</p></div>`;
+    else h += `<div class="att-hero bad"><h2>❌ انت برا نطاق المكتب</h2><p>انت على بُعد <b>${w ? Math.round(w.d).toLocaleString('ar-EG') : '?'} متر</b> من المكتب (المسموح ${Number(S.cfg.radius) || 150} متر) · دقة الموقع ±${Math.round(S.pos.acc || 0)} متر</p>
+        <div style="margin-top:10px"><button class="att-loc" data-att="loc" style="font-size:15px;padding:10px">${S.locating ? '⏳...' : '🔄 حدّد مكاني تاني'}</button></div></div>`;
+    // 🟢🔴 الزراير
+    const canIn = w && w.ok && (!L || L.kind === 'out'), canOut = w && w.ok && L && L.kind === 'in';
+    h += `<div class="att-btns"><button class="att-b in" data-att="in" ${canIn && !S.busy ? '' : 'disabled'}>🟢 حضور<small>${L && L.kind === 'in' ? 'متسجل ' + tm(t.find(x => x.kind === 'in').at) : 'أول ما توصل'}</small></button>
+      <button class="att-b out" data-att="out" ${canOut && !S.busy ? '' : 'disabled'}>🔴 انصراف<small>${L && L.kind === 'out' ? 'متسجل ' + tm(L.at) : 'وانت ماشي'}</small></button></div>`;
+    // 📅 النهارده
+    const fi = t.find(x => x.kind === 'in'), lo = [...t].reverse().find(x => x.kind === 'out');
+    h += `<div class="card"><h3 style="margin-top:0">📅 النهارده</h3><div class="att-today">
+      <div class="att-k"><span>🟢 الحضور</span><b>${tm(fi && fi.at)}</b></div><div class="att-k"><span>🔴 الانصراف</span><b>${tm(lo && lo.at)}</b></div>
+      <div class="att-k"><span>⏱️ الساعات</span><b>${fi ? hrs((lo && new Date(lo.at) > new Date(fi.at) ? new Date(lo.at) : new Date()) - new Date(fi.at)) : '—'}</b></div></div></div>`;
+    // 🗓️ آخر الأيام
+    const M = byDay(S.mine || []).filter(d => d.day !== cairoDay()).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 30);
+    if(M.length) h += `<div class="card"><h3 style="margin-top:0">🗓️ آخر أيامي</h3><div style="overflow-x:auto"><table class="att-t"><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
+      ${M.map(d => `<tr><td>${esc(new Date(d.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${tm(d.in)}</td><td>${d.out ? tm(d.out) : '<span style="color:#b3261e">ماسجلش انصراف</span>'}</td><td>${hrs(d.ms)}</td></tr>`).join('')}</table></div></div>`;
+    // 🛠️ الأدمن
+    if(admin){
+      h += `<div class="card" style="border:2px solid var(--brass)"><h3 style="margin-top:0">🛠️ مكان المكتب (أدمن)</h3>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 8px">${S.cfg && S.cfg.lat != null ? `متحدد ${esc(new Date(S.cfg.at || Date.now()).toLocaleDateString('ar-EG'))}${S.cfg.by ? ' — ' + esc(S.cfg.by) : ''} · <a href="https://maps.google.com/?q=${S.cfg.lat},${S.cfg.lng}" target="_blank" rel="noopener">شوفه على الخريطة</a>` : 'لسه مش متحدد.'} — اقف في المكتب ودوس الزرار عشان مكانك دلوقتي يبقى مكان المكتب.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>المسافة المسموحة <input id="attRad" type="number" min="30" step="10" value="${Number(S.cfg && S.cfg.radius) || 150}" style="width:90px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"> متر</label>
+          <button class="mockbtn" data-att="office" style="background:#1f3d36;border-color:#1f3d36;color:#fff">📍 مكاني دلوقتي = مكان المكتب</button>${S.cfg && S.cfg.lat != null ? '<button class="mockbtn" data-att="rad">💾 احفظ المسافة بس</button>' : ''}</div></div>`;
+      const A = byDay(S.all || []), td = A.filter(d => d.day === cairoDay()).sort((a, b) => String(a.in || '').localeCompare(String(b.in || '')));
+      h += `<div class="card"><h3 style="margin-top:0">👥 حضور النهارده (${td.length})</h3>${td.length ? `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
+        ${td.map(d => `<tr><td><b>${esc(d.name || '—')}</b></td><td>${tm(d.in)}</td><td>${d.out ? tm(d.out) : '<span style="color:var(--muted)">لسه</span>'}</td><td>${d.in ? hrs((d.out && new Date(d.out) > new Date(d.in) ? new Date(d.out) : new Date()) - new Date(d.in)) : '—'}</td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">لسه محدش سجّل النهارده.</p>'}</div>`;
+      const P = {}; A.forEach(d => { const p = P[d.user] = P[d.user] || { name:d.name, days:0, ms:0, noOut:0 }; p.days++; p.ms += d.ms; if(!d.out) p.noOut++; if(d.name) p.name = d.name; });
+      const PL = Object.values(P).sort((a, b) => b.days - a.days);
+      h += `<div class="card"><h3 style="margin-top:0">📊 الشهر <input type="month" id="attMonth" value="${esc(S.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;margin-inline-start:8px"></h3>${PL.length ? `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظف</th><th>أيام حضور</th><th>إجمالي الساعات</th><th>متوسط اليوم</th><th>من غير انصراف</th></tr>
+        ${PL.map(p => `<tr><td><b>${esc(p.name || '—')}</b></td><td>${p.days}</td><td>${hrs(p.ms)}</td><td>${hrs(p.days - p.noOut > 0 ? p.ms / (p.days - p.noOut) : 0)}</td><td>${p.noOut ? '<span style="color:#b3261e">' + p.noOut + '</span>' : '—'}</td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">مفيش تسجيلات في الشهر ده.</p>'}</div>`;
+    }
+    return h;
+  }
+  function draw(){
+    if(!isAT()) return;
+    const main = document.getElementById('main'); if(!main) return;
+    main.innerHTML = view();
+    main.querySelectorAll('[data-att]').forEach(b => b.onclick = () => { const a = b.dataset.att;
+      if(a === 'loc') locate(); else if(a === 'in' || a === 'out') punch(a); else if(a === 'office') { S.pos = null; locate(saveOffice); } else if(a === 'rad') saveRadius(); });
+    const m = document.getElementById('attMonth'); if(m) m.onchange = async () => { if(m.value){ S.month = m.value; await loadAll(); draw(); } };
+  }
+  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/attendance')); S.msg = ''; draw(); load(); if(!S.pos && navigator.permissions){ navigator.permissions.query({ name:'geolocation' }).then(r => { if(r.state === 'granted' && isAT()) locate(); }).catch(() => {}); } }
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); if(isAT()) mount(); };
+  window.addEventListener('hashchange', () => { if(isAT()) setTimeout(mount, 0); });
+  const w0 = setInterval(() => { if(me().id && sb()){ clearInterval(w0); if(isAT()) mount(); } }, 700);
 })();
 </script>
 </body>
