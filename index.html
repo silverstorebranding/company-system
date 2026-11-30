@@ -972,7 +972,7 @@ function prPricePieces(){
     const g={}; (C.byBrand[b]||[]).forEach(r=>{ const p=Math.round(prNum(r[PR_priceCol-1])); if(!p) return; if(prLooksItaly(r)){ T['_it_'+b]=(T['_it_'+b]||0)+1; return; }
       const x=g[p]=g[p]||{p,n:0,del:0,cnt:{}}; x.n++; if(r[PR_statusCol-1]==="Delivered") x.del++;
       // العدّ من المحتوى بس (من غير ماب السعر) عشان نشوف التحليل بيقول إيه
-      const sv=window.PR_PRICE_PCS; window.PR_PRICE_PCS={}; let k=1; try{ k=prPiecesSmart(r[PR_contentsCol-1],p,b)||1; }catch(e){} window.PR_PRICE_PCS=sv;
+      let k=1; try{ k=prPiecesRaw(r[PR_contentsCol-1],p,b)||1; }catch(e){}
       const c=x.cnt[k]=x.cnt[k]||{n:0,del:0}; c.n++; if(r[PR_statusCol-1]==="Delivered") c.del++; });
     T[b]=Object.values(g).sort((a,b2)=>b2.n-a.n);
   });
@@ -1023,10 +1023,26 @@ function prPricePieces(){
   wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
   draw();
 }
+const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;   // 💵 سعر القطعة الطبيعي (Kidzzly / Bunny) — برا الرينج = العدّ غلط
 // عدد القطع: من تحليل المكونات لو متاح، وإلا الطريقة القديمة
 function prPiecesSmart(contents, price, brand){
   {const lk=cbLike(brand); if(lk) return prPiecesSmart(contents, price, lk);} // 🏷️ براند جديد = نفس عدّ قطع البراند اللي بيتعامل زيه
   {const pm=window.PR_PRICE_PCS&&window.PR_PRICE_PCS[brand], k=String(Math.round(prNum(price))); if(pm&&pm[k]!=null&&pm[k]!=='') return +pm[k];} // 💲 السعر متسجل جواه كام قطعة
+  const raw=prPiecesRaw(contents, price, brand);
+  // ✅ تصحيح تلقائي (Kidzzly و Bunny): لو العدّ من المحتوى مش منطقي ← نعدّ من السعر
+  //    مش منطقي = المحتوى فاضي، أو فيه جزء التحليل مافهموش، أو سعر القطعة (السعر ÷ العدد) برا 170–300 ج
+  //    العدّ من السعر = أسعار اللاندينج المعروفة (PR_PP_SUGG) وإلا السعر ÷ 240 · الماب اليدوي (💲 القطع حسب السعر) بيكسب على ده كله
+  if(!window.__ppRaw&&(brand==='kidzzly'||brand==='bunny')){
+    const p=Math.round(prNum(price)); if(p>0){
+      let unk=0; const OB=window.OrderBreakdown; if(brand==='kidzzly'&&OB&&OB.countPieces&&PR_BD_KEY[brand]){ try{ unk=OB.countPieces(contents, price, PR_BD_KEY[brand]).unknown||0; }catch(e){} }
+      const ppp=p/Math.max(1,raw), sane=String(contents||'').trim()&&!unk&&ppp>=PR_KB_LO&&ppp<=PR_KB_HI;
+      if(!sane){ const sg=(typeof PR_PP_SUGG!=='undefined'&&PR_PP_SUGG[brand]&&PR_PP_SUGG[brand][p])||Math.max(1,Math.round(p/PR_KB_AVG)); return sg; }
+    }
+  }
+  return raw;
+}
+// العدّ من المحتوى بس (من غير ماب السعر ولا التصحيح التلقائي)
+function prPiecesRaw(contents, price, brand){
   if(brand==="bunny") return prBunnyPieces(contents, price);
   const OB=window.OrderBreakdown;
   // ⚠️ لو المحتوى فاضي التحليل بيرجّع 0 قطع (يعني بضاعة ببلاش) — ساعتها بنعدّ من السعر بالطريقة القديمة
@@ -1673,7 +1689,6 @@ function prPiecesModal(b, onlyBad){
 /* ⚖️ مقارنة Bunny و Kidzzly: كل أوردر اتسلم ← سعره ÷ القطع اللي اتعدّت = سعر القطعة
    صح = سعر القطعة بين 170 و 300 ج (أسعارنا من 180 لـ 280 للقطعة) والمحتوى مفهوم
    مشتبه = المحتوى فاضي، أو فيه جزء مش مفهوم، أو سعر القطعة برا الرينج (يعني العدّ غالبًا غلط) */
-const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;
 function prCompareKB(){
   const C=window.__prCtx; if(!C) return;
   const OB=window.OrderBreakdown, esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1682,11 +1697,11 @@ function prCompareKB(){
   const D={}; BR.forEach(([b])=>{
     const rows=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered"&&!prLooksItaly(r));
     const cost=+PR_PIECE_COST[b]||110;
-    const L=rows.map(r=>{ const ct=String(r[PR_contentsCol-1]||'').trim(), p=prNum(r[PR_priceCol-1]), n=prPiecesSmart(ct,p,b)||1;
+    const L=rows.map(r=>{ const ct=String(r[PR_contentsCol-1]||'').trim(), p=prNum(r[PR_priceCol-1]), n=prPiecesRaw(ct,p,b)||1, fx=prPiecesSmart(ct,p,b)||1;
       let unk=0; if(OB&&OB.countPieces&&PR_BD_KEY[b]){ try{ unk=OB.countPieces(ct,p,PR_BD_KEY[b]).unknown||0; }catch(e){} }
       const ppp=p/n, why=[]; if(!ct) why.push('المحتوى فاضي'); if(unk) why.push('جزء مش مفهوم ('+unk+')');
       if(p>0&&ppp<PR_KB_LO) why.push('سعر القطعة قليل ('+f(ppp)+') ← غالبًا اتعدّ قطع زيادة'); if(ppp>PR_KB_HI) why.push('سعر القطعة عالي ('+f(ppp)+') ← غالبًا اتعدّ قطع أقل');
-      return { r, ct, p, n, ppp, why, est:Math.max(1,Math.round(p/PR_KB_AVG)) }; });
+      return { r, ct, p, n, ppp, why, est:fx }; });
     const ok=L.filter(o=>!o.why.length), bad=L.filter(o=>o.why.length), S=a=>a.reduce((s,o)=>s+o.p,0), N=a=>a.reduce((s,o)=>s+o.n,0);
     D[b]={ L, ok, bad, cost, rev:S(L), pcs:N(L), okRev:S(ok), okPcs:N(ok), badRev:S(bad), badPcs:N(bad), fixN:N(ok)+bad.reduce((s,o)=>s+o.est,0) };
   });
@@ -1706,7 +1721,7 @@ function prCompareKB(){
     ${row('عددها',d=>'<b style="color:#b3261e">'+f(d.bad.length)+'</b>'+` <small>(${pc(d.bad.length,d.L.length)})</small>`)}
     ${row('مبيعاتها',d=>f(d.badRev)+' ج')}
     ${row('اتعدّلها',d=>f(d.badPcs)+` قطعة <small>(${d.badPcs?f(d.badRev/d.badPcs):'—'} ج للقطعة)</small>`)}
-    ${row('🔮 لو اتعدّت صح (السعر ÷ '+PR_KB_AVG+')',d=>f(d.fixN)+' قطعة ← نسبة البضاعة <b>'+pc(d.fixN*d.cost,d.rev)+'</b>')}
+    ${row('✅ بعد التصحيح التلقائي (اللي في الأرباح دلوقتي)',d=>f(d.fixN)+' قطعة ← نسبة البضاعة <b>'+pc(d.fixN*d.cost,d.rev)+'</b>')}
   </table>`;
   const why=b=>{ const m={}; D[b].bad.forEach(o=>o.why.forEach(w=>{ const k=w.replace(/\s*\(.*?\)/,''); m[k]=(m[k]||0)+1; })); return Object.entries(m).map(([k,n])=>esc2(k)+': <b>'+n+'</b>').join(' · '); };
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
@@ -1718,7 +1733,7 @@ function prCompareKB(){
       لو نسبة البضاعة في "الصح بس" قريبة بين البراندين ← الفرق جاي من العدّ الغلط في المشتبه فيها. لو لسه مختلفة ← الأسعار فعلًا مختلفة.</p>
       <div class="gpm-f">${BR.map(([b,l])=>`<button class="${tab===b?'on':''}" data-kbt="${b}">${l} — 🔴 ${D[b].bad.length} مشتبه</button>`).join('')}
         <span style="font-size:12.5px;color:var(--muted)">${why(tab)}</span></div></div>
-      <div class="gpm-t"><table class="pr"><tr><th>#</th><th>السعر</th><th>المحتوى</th><th>اتعدّ</th><th>سعر القطعة</th><th>المفروض تقريبًا</th><th>ليه مشتبه</th></tr>
+      <div class="gpm-t"><table class="pr"><tr><th>#</th><th>السعر</th><th>المحتوى</th><th>المحتوى قال</th><th>سعر القطعة</th><th>✅ اتحسب في الأرباح</th><th>ليه مشتبه</th></tr>
       ${d.bad.slice(0,600).map((o,i)=>`<tr class="gWarn"><td>${i+1}</td><td>${f(o.p)}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${esc2(o.ct||'—')}</td><td><b>${o.n}</b></td><td>${f(o.ppp)}</td><td>${o.est}</td><td style="white-space:normal;font-size:12.5px;color:#b3261e">${o.why.map(esc2).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="7" class="none">مفيش أوردرات مشتبه فيها 👌</td></tr>'}
       </table></div>
       <p class="gpm-n">لو العدّ غلط في Kidzzly: افتح "X قطعة 🔍" في الدليل ← 📋 انسخ المش مفهوم وابعتهولي، أو اعمل قاعدة في 🧩 تحليل المكونات.</p></div>`;
