@@ -1920,8 +1920,14 @@ function prFilterItems(q){
 }
 
 /* 💵 الأوردرات حسب السعر: كام أوردر بكل سعر ونسبة تسليمه (بفلتر سعر + براند) */
+/* 🧸 / 💍 الجدول بيعرض الأطفال أو الإيطالي بس (مش الاتنين مع بعض) — الإيطالي = Dream و Cara و MSG و إرسال صفحة ... */
+let PR_PRICE_GRP='kids'; try{ PR_PRICE_GRP=localStorage.getItem('pr_price_grp')||'kids'; }catch(e){}
+const PR_ITALY_BRANDS=['dream','dream wa','dream msg site','msg','fastplt','cara silver','cara silver un','cara wa','lo gel nails','ersal','squad'];
+function prPriceIsItaly(r){ const b=prGetBrand(r[PR_notesCol-1]); return PR_ITALY_BRANDS.includes(b)||(!b&&/طقم|انسيال|إنسيال|اسور|سلسل|حلق|خاتم/.test(String(r[PR_contentsCol-1]||''))); }
+function prPriceGrp(g){ PR_PRICE_GRP=g; try{ localStorage.setItem('pr_price_grp',g); }catch(e){} prBuildPriceTable(); }
 function prBuildPriceTable(){
   const wrap=document.getElementById('prPriceWrap'); if(!wrap) return;
+  document.querySelectorAll('#prPriceGrp [data-pg]').forEach(b=>{ const on=b.dataset.pg===PR_PRICE_GRP; b.style.background=on?'#1f3d36':''; b.style.color=on?'#fff':''; b.style.borderColor=on?'#1f3d36':''; });
   const rows=window.__prLastRows||[];
   const bSel=document.getElementById('prPriceBrand');
   if(bSel&&!bSel.dataset.ready){ bSel.dataset.ready='1';
@@ -1933,6 +1939,7 @@ function prBuildPriceTable(){
   rows.forEach(r=>{
     const p=prNum(r[PR_priceCol-1]); if(!(p>0)) return;
     if(fb&&prGetBrand(r[PR_notesCol-1])!==fb) return;
+    if(!fb&&prPriceIsItaly(r)!==(PR_PRICE_GRP==='italy')) return;   // 🧸 أطفال / 💍 إيطالي — كل واحد لوحده
     const st=r[PR_statusCol-1], m=map[p]||(map[p]={n:0,d:0,o:0,h:0,u:0,pc:{}});
     // 📦 جواه كام قطعة (براندات القطع: Kidzzly / Bunny ...) — نفس العدّ اللي في حسبة البضاعة
     { let b=prGetBrand(r[PR_notesCol-1]); if(b==='squad') b=null; if(b&&typeof prIsPieceB==='function'&&prIsPieceB(b)){ let k=0; try{ k=prPiecesSmart(r[PR_contentsCol-1],p,b)||1; }catch(e){} if(k) m.pc[k]=(m.pc[k]||0)+1; } }
@@ -2353,6 +2360,7 @@ function viewProfits(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input id="prPriceQ" oninput="prBuildPriceTable()" inputmode="numeric" placeholder="🔍 السعر… مثلاً: 625" style="flex:1;min-width:160px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)">
         <select id="prPriceBrand" onchange="prBuildPriceTable()" style="padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)"></select>
+        <span id="prPriceGrp" style="display:inline-flex;gap:6px"><button type="button" class="mockbtn" data-pg="kids" onclick="prPriceGrp('kids')">🧸 أطفال</button><button type="button" class="mockbtn" data-pg="italy" onclick="prPriceGrp('italy')">💍 إيطالي</button></span>
       </div>
       <div class="tablewrap" id="prPriceWrap" style="max-height:480px;overflow-y:auto"></div>
     </div>
