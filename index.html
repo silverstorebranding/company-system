@@ -2320,6 +2320,8 @@ function viewProfits(){
       <div class="tablewrap"><table class="pr" id="prPkgTable"></table></div>
     </div>
     <div class="card"><h3>9) 💵 الأوردرات حسب السعر — العدد ونسبة التسليم</h3>
+      <div style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="mockbtn" style="background:#1f3d36;border-color:#1f3d36;color:#fff" onclick="window.__prCtx?prPricePieces():alert('احسب الأرباح الأول (من فوق) وبعدين افتح الجدول.')">💲 القطع حسب السعر — 🧸 Kidzzly قصاد 🐰 Bunny</button>
+        <button type="button" class="mockbtn" onclick="window.__prCtx?prCompareKB():alert('احسب الأرباح الأول (من فوق) وبعدين افتح المقارنة.')">⚖️ قارن أوردرات Bunny و Kidzzly (صح ومشتبه فيها)</button></div>
       <p style="font-size:13px;color:var(--muted)">اكتب سعر (أو كذا سعر بفاصلة، مثلاً: 625, 950) واختار براند لو عايز. نسبة التسليم = اتسلم ÷ كل الأوردرات بالسعر ده · "تسليم من اللي خلص" = اتسلم ÷ (اتسلم + Undelivered).</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input id="prPriceQ" oninput="prBuildPriceTable()" inputmode="numeric" placeholder="🔍 السعر… مثلاً: 625" style="flex:1;min-width:160px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)">
