@@ -15875,6 +15875,14 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(!window.QP.api.hasCreds()){ H.qpErr = 'سجّل دخول QP من قسم 🚚 QP على الجهاز ده عشان تشوف أرقامه هنا.'; return; }
     try{ H.qp = await window.QP.getSummary(); H.qpErr = H.qp && H.qp.err ? H.qp.err : ''; }catch(e){ H.qpErr = e.message; }
     try{ await trackWallet(); }catch(e){}
+    // 🚚 تحت التسليم: من أوردرات QP نفسها (آخر 60 يوم) — مع المندوب / Pending / هولد
+    try{
+      const A = window.QP.api, t = new Date(), f = new Date(); f.setDate(f.getDate() - 60);
+      const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      const L = await A.fetchRange(d(f), d(t)), C = { ofd:0, pending:0, hold:0 };
+      L.forEach(o => { const c = A.category(o); if(c in C) C[c]++; });
+      H.way = C;
+    }catch(e){ H.way = null; }
   }
   /* 💸 متابعة تحويلات QP: QP بتحوّل فلوس المحفظة وبتصفّرها — فبنفتكر أعلى رقم من آخر تحويل،
      ولو المحفظة نزلت فجأة (أقل من 40% منه) يبقى QP حوّلت الرقم ده → بيتسجل في payouts (app_kv: qp_wallet_track) */
@@ -15962,14 +15970,13 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     // صف الأرقام السريعة
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
     const k = [];
-    if(can('squad')) k.push(`<a class="hm-kpi" href="#/squad" style="--bc:#2f7d55"><div class="l">🧾 أوردرات النهارده</div><div class="n">${H.today ? fmt(H.today.n) : '⏳'}</div><div class="s">${H.today ? fmt(H.today.v) + ' ج' : ''}</div></a>`);
     if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div></a>`);
     if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : '⏳')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
       const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('')
         + (D.walletBy.other && D.walletBy.other.names ? `<span style="flex-basis:100%;font-size:11.5px;opacity:.85">❔ غيره = ${Object.entries(D.walletBy.other.names).sort((a, b) => b[1].v - a[1].v).map(([nm, x]) => esc(nm) + ' (' + fmt(x.n) + ')').join('، ')}</span>` : '');
       const pr = walletProfit(D);
       return `<div class="hm-wsplit">${parts}</div>${pr ? `<div class="hm-wprof">📈 الربح: ${profitBreak(D)} = <b>${fmt(pr.p)} ج</b></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
-    if(can('qp')){ const C = H.qp && H.qp.cats, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
+    if(can('qp')){ const C = H.way, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
       k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : '⏳')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
     k.push(`<a class="hm-kpi" href="#/inbox" style="--bc:${ib ? '#c0392b' : '#888'}"><div class="l">📥 الرسايل والمهام</div><div class="n">${fmt(ib)}</div><div class="s">${ib ? 'جديد مستنيك' : 'مفيش جديد'}</div></a>`);
     h += `<div class="hm-kpis">${k.join('')}</div>`;
