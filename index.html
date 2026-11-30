@@ -14484,11 +14484,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(!E.ptrLoaded) await loadPtr();
     let rows = [], errs = [];
     await loadDone();
+    const RAW = {};   // 📍 كام أوردر جه بعد "وقفنا فين" لكل مصدر (قبل ما نشيل اللي اترفع أو اتشال قبل كده)
     for(const src of SOURCES){
-      try{ rows = rows.concat(await sourceRows(src.key)); }catch(e){ errs.push(src.label + ': ' + e.message); }
+      try{ const L = await sourceRows(src.key); RAW[src.label] = { n:L.length, last:L.length ? L[L.length - 1].orderAt : null }; rows = rows.concat(L); }catch(e){ errs.push(src.label + ': ' + e.message); }
     }
     let sqN = 0;
-    try{ const sq = await squadRows(); rows = sq.concat(rows); }catch(e){ errs.push('Squad: ' + e.message); }
+    try{ const sq = await squadRows(); RAW['🏆 Squad'] = { n:sq.length, last:sq.length ? sq[sq.length - 1].sqAt : null }; rows = sq.concat(rows); }catch(e){ errs.push('Squad: ' + e.message); }
     E.loading = false;
     rows = notDone(rows);
     if(errs.length){ easyErr(new Error(errs.join(' | '))); }
@@ -14503,6 +14504,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(ts.length){ const f = d => d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
       const today = new Date(); today.setHours(0, 0, 0, 0); const oldN = ts.filter(d => d < today).length;
       S.msg += ` — 🕒 من ${f(ts[0])} لـ ${f(ts[ts.length - 1])}${oldN ? ` (منهم ${oldN} من قبل النهارده ولسه ماترفعوش)` : ''}`; }
+    // 📍 وقفنا فين: لكل مصدر كام أوردر جه بعد آخر علامة، وكام منهم كان اترفع أو اتشال قبل كده
+    { const fT = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
+      const P2 = Object.entries(RAW).map(([k, x]) => { const shown = per[k] || 0, gone = x.n - shown;
+        return `${k}: ${x.n ? `${x.n} بعد العلامة${gone > 0 ? ` (${gone} اترفعوا أو اتشالوا قبل كده)` : ''}${x.last ? ' — آخرهم ' + fT(x.last) : ''}` : 'مفيش جديد'}`; });
+      if(P2.length) S.msg += ` ‖ 📍 وقفنا فين: ${P2.join(' · ')}`; }
     draw();
   }
   async function readExcel(file){
