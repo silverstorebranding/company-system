@@ -12905,6 +12905,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   // 📍 الرفع ماشي على "وقفنا فين" (آخر أوردر اتاخد من كل مصدر) — مفيش تاريخ بداية.
   //    الـ 45 يوم دول بس حد أمان: لما نقارن باللي اترفع على QP، ولما تدوس "هات القديم كمان"
   const LOOKBACK_DAYS = 45;
+  const QP_CMP_DAYS = 10;   // 🔁 المقارنة باللي اترفع على QP: آخر 10 أيام
   const cutIso = () => { const d = new Date(); d.setDate(d.getDate() - LOOKBACK_DAYS); d.setHours(0, 0, 0, 0); return d.toISOString(); };
   async function sourceRows(src){
     await loadCutoff();
@@ -14324,8 +14325,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const api = window.QP && window.QP.api; if(!api || !api.hasCreds()) return null;
     if(QPIDX.idx && Date.now() - QPIDX.at < 180000) return QPIDX.idx;
     await loadCutoff();
-    const from = new Date(cutIso()); from.setDate(from.getDate() - 1);   // 🔁 بنقارن بكل اللي اترفع على QP من "ابدأ من"
-    const d3 = new Date(); d3.setDate(d3.getDate() - DUP_DAYS); if(d3 < from) from.setTime(d3.getTime());
+    const from = new Date(); from.setDate(from.getDate() - QP_CMP_DAYS); from.setHours(0, 0, 0, 0);   // 🔁 بنقارن باللي اترفع على QP في آخر 10 أيام بس
     const list = await (api.fetchRangeAll || api.fetchRange)(ymd(from), ymd(new Date()));
     const idx = {};
     list.forEach(q => [q.phone, q.phone2, q.customer_phone].forEach(ph => { const k = phoneOf(ph); if(k && k.length >= 10){ (idx[k] = idx[k] || []); if(!idx[k].includes(q)) idx[k].push(q); } }));
