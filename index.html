@@ -977,12 +977,24 @@ function prPricePieces(){
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
   const tbl=b=>{ const L=T[b], tot=L.reduce((s,x)=>s+x.n,0), sug=PR_PP_SUGG[b]||{}, m=M[b]=M[b]||{};
     return `<div style="flex:1;min-width:330px"><h3 style="margin:0 0 6px">${PR_PP_BRANDS.find(x=>x[0]===b)[1]} <small style="font-weight:400;color:var(--muted)">${f(tot)} أوردر · ${L.length} سعر</small></h3>
-      <div class="gpm-t" style="max-height:62vh"><table class="pr"><tr><th>السعر</th><th>اتكرر</th><th>اتسلم</th><th>التحليل عدّه</th><th>📦 جواه كام قطعة</th></tr>
+      <div class="gpm-t" style="max-height:62vh"><table class="pr"><tr><th>السعر</th><th>اتكرر</th><th>اتسلم</th><th>التحليل عدّه</th><th>📦 جواه كام قطعة</th><th>إجمالي القطع</th><th>✅ قطع اتسلمت</th></tr>
       ${L.map(x=>{ const top=Object.entries(x.cnt).sort((a,c)=>c[1]-a[1]), mode=+top[0][0], v=m[x.p]!=null?m[x.p]:'', ph=sug[x.p]||mode;
         const mixed=top.length>1; return `<tr${mixed?' class="gWarn"':''}><td><b>${f(x.p)}</b></td><td>${f(x.n)} <small>(${(x.n/tot*100).toFixed(1)}%)</small></td><td>${f(x.del)}</td>
         <td style="font-size:12px;white-space:normal">${top.map(([k,n])=>`<b>${k}</b>×${n}`).join(' · ')}</td>
-        <td><input type="number" min="0" step="1" data-ppb="${b}" data-ppp="${x.p}" value="${v}" placeholder="${ph}" style="width:70px;padding:5px;border:1.5px solid ${v!==''?'#2f7d55':'var(--line)'};border-radius:8px;font-family:inherit"></td></tr>`; }).join('')}
-      </table></div></div>`; };
+        <td><input type="number" min="0" step="1" data-ppb="${b}" data-ppp="${x.p}" value="${v}" placeholder="${ph}" style="width:70px;padding:5px;border:1.5px solid ${v!==''?'#2f7d55':'var(--line)'};border-radius:8px;font-family:inherit"></td>
+        <td data-ppt="${b}|${x.p}"></td><td data-ppd="${b}|${x.p}"></td></tr>`; }).join('')}
+      <tr class="total"><td>الإجمالي</td><td>${f(tot)}</td><td>${f(L.reduce((s,x)=>s+x.del,0))}</td><td></td><td></td><td data-pptot="${b}"></td><td data-ppdel="${b}"></td></tr>
+      </table></div><div data-ppsum="${b}" style="font-size:13px;margin-top:6px"></div></div>`; };
+  // 🧮 كام قطعة: لكل سعر = اتكرر × القطع (اللي كتبتها أو الاقتراح) — وبيتحدّث وانت بتكتب
+  const recount=()=>PR_PP_BRANDS.forEach(([b])=>{ let tp=0,dp=0,dv=0; const sug=PR_PP_SUGG[b]||{};
+    T[b].forEach(x=>{ const i=wrap.querySelector(`[data-ppb="${b}"][data-ppp="${x.p}"]`); const k=i&&i.value!==''?+i.value:(+((i&&i.placeholder)||1));
+      const t=wrap.querySelector(`[data-ppt="${b}|${x.p}"]`), d=wrap.querySelector(`[data-ppd="${b}|${x.p}"]`);
+      if(t) t.innerHTML=f(x.n*k)+(i&&i.value===''?' <small style="color:var(--muted)">(اقتراح)</small>':''); if(d) d.textContent=f(x.del*k);
+      tp+=x.n*k; dp+=x.del*k; dv+=x.del*x.p; });
+    const a=wrap.querySelector(`[data-pptot="${b}"]`), c=wrap.querySelector(`[data-ppdel="${b}"]`), sm=wrap.querySelector(`[data-ppsum="${b}"]`);
+    if(a) a.innerHTML='<b>'+f(tp)+'</b>'; if(c) c.innerHTML='<b>'+f(dp)+'</b>';
+    const cost=+PR_PIECE_COST[b]||110;
+    if(sm) sm.innerHTML=`📦 <b>${f(tp)}</b> قطعة في كل الأوردرات · ✅ <b>${f(dp)}</b> قطعة اتسلمت · 💵 سعر القطعة المتسلمة ≈ <b>${dp?f(dv/dp):'—'} ج</b> · 🏷️ نسبة البضاعة ≈ <b>${dv?(dp*cost/dv*100).toFixed(1)+'%':'—'}</b> (${f(dp)} × ${cost} ÷ ${f(dv)})`; });
   const draw=()=>{
     wrap.innerHTML=`<div class="gpm-box" style="max-width:1100px"><div class="gpm-h"><b>💲 القطع حسب السعر — Kidzzly و Bunny</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
       <p class="gpm-n" style="padding:10px 16px 0">كل سعر اتكرر كام مرة في الفترة دي، والتحليل عدّه كام قطعة (الصف الأحمر = نفس السعر اتعدّ بأكتر من رقم). اكتب في <b>📦 جواه كام قطعة</b> العدد الصح —
@@ -991,7 +1003,8 @@ function prPricePieces(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 14px">
         <button class="mockbtn" data-ppfill style="background:#fff">✨ املا الفاضي بالاقتراحات</button>
         <button class="mockbtn" data-ppsave style="background:#1f3d36;border-color:#1f3d36;color:#fff">💾 احفظ واحسب الأرباح تاني</button><span data-ppmsg style="font-size:13px"></span></div></div>`;
-    wrap.querySelectorAll('[data-ppb]').forEach(i=>i.oninput=()=>{ const b=i.dataset.ppb,p=i.dataset.ppp; M[b]=M[b]||{}; if(i.value==='') delete M[b][p]; else M[b][p]=Math.max(0,parseInt(i.value,10)||0); i.style.borderColor=i.value!==''?'#2f7d55':''; });
+    wrap.querySelectorAll('[data-ppb]').forEach(i=>i.oninput=()=>{ const b=i.dataset.ppb,p=i.dataset.ppp; M[b]=M[b]||{}; if(i.value==='') delete M[b][p]; else M[b][p]=Math.max(0,parseInt(i.value,10)||0); i.style.borderColor=i.value!==''?'#2f7d55':''; recount(); });
+    recount();
     wrap.querySelector('[data-ppfill]').onclick=()=>{ wrap.querySelectorAll('[data-ppb]').forEach(i=>{ if(i.value===''&&i.placeholder){ i.value=i.placeholder; i.oninput(); } }); };
     wrap.querySelector('[data-ppsave]').onclick=async()=>{
       const msg=wrap.querySelector('[data-ppmsg]'); msg.textContent='⏳ بيحفظ...';
