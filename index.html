@@ -16151,6 +16151,55 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     S.modal = null; S.modalErr = '';
     flash((d.id ? '✅ اتعدّل.' : '✅ الموظف اتضاف.') + (dropped.length ? ` (⚠️ اتحفظ من غير: ${dropped.join('، ')} — شغّل ملفات SQL الرواتب في Supabase)` : '')); load();
   }
+  /* 🖨️ إذن قبض لكل موظف في ورقة لوحدها: الأساسي (والأيام لو مكملش شهر) + العمولة + الإضافات + الخصومات + السلف = الصافي − اللي اتصرف */
+  function printSlips(){
+    const act = (S.emps || []).filter(e => e.active || calc(e).L.length);
+    if(!act.length) return flash('مفيش موظفين للشهر ده.', true);
+    const M = monthLabel(S.month), today = new Date().toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' });
+    const f = n => Math.round(Number(n || 0)).toLocaleString('ar-EG');
+    const lines = (c, k) => c.L.filter(x => x.kind === k && okE(x));
+    const det = L => L.length ? `<div class="det">${L.map(x => `<span>${esc(x.reason || KINDS[x.kind].l)}${x.note ? ' — ' + esc(x.note) : ''} <small>${esc(x.entry_date || '')}</small> <b>${f(x.amount)}</b></span>`).join('')}</div>` : '';
+    const pages = act.map((e, i) => { const c = calc(e), no = S.month.replace('-', '') + '-' + String(i + 1).padStart(3, '0');
+      const B = lines(c, 'bonus'), D = lines(c, 'deduction'), A = lines(c, 'advance'), P = lines(c, 'payment');
+      const row = (l, v, sign, cls, extra) => `<tr class="${cls || ''}"><td>${l}${extra || ''}</td><td class="v">${v ? (sign || '') + f(v) : '—'}</td></tr>`;
+      return `<section class="slip">
+        <header><div><div class="co">Silver Premium</div><div class="sub">إذن صرف مرتب</div></div><div class="meta">رقم: <b>${no}</b><br>عن شهر: <b>${esc(M)}</b><br>تاريخ الطباعة: <b>${esc(today)}</b></div></header>
+        <div class="emp"><div><small>الاسم</small><b>${esc(e.name)}</b></div><div><small>الوظيفة</small><b>${esc(e.job || '—')}</b></div><div><small>القسم</small><b>${esc(e.dept || '—')}</b></div>${e.start_date ? `<div><small>بدأ الشغل</small><b>${esc(e.start_date)}</b></div>` : ''}</div>
+        <table>
+          <tr class="h"><th>البند</th><th class="v">المبلغ (ج)</th></tr>
+          ${row('الراتب الأساسي', c.base, '', '', c.PB && c.PB.days != null ? `<div class="note">${c.PB.days} يوم من ${f(c.PB.full)} (بدأ ${esc(c.PB.sd)}) = ${f(c.PB.full)} ÷ 30 × ${c.PB.days}</div>` : '')}
+          ${row('🏆 عمولة Squad', c.comm, '+ ', 'pos', c.cm ? `<div class="note">${f(c.cm.orders)} أوردر · نسبة تسليم ${Math.round((c.cm.delRate || 0) * 100)}%</div>` : '')}
+          ${row('الإضافات والمكافآت', c.bonus, '+ ', 'pos', det(B))}
+          ${row('الخصومات', c.ded, '− ', 'neg', det(D))}
+          ${row('السلف', c.adv, '− ', 'neg', det(A))}
+          <tr class="tot"><td>💰 صافي المستحق</td><td class="v">${f(c.net)}</td></tr>
+          ${c.paid ? row('اتصرف قبل كده', c.paid, '− ', '', det(P)) + `<tr class="tot2"><td>المتبقي يتصرف</td><td class="v">${f(c.left)}</td></tr>` : ''}
+        </table>
+        <div class="words">استلمت أنا / <b>${esc(e.name)}</b> مبلغ وقدره <b>${f(c.paid ? c.left : c.net)} جنيه</b> مصري، وذلك قيمة مرتب شهر ${esc(M)}، وده آخر حساب بيني وبين الشركة عن الشهر ده.</div>
+        <div class="sign"><div>توقيع المستلم<span></span></div><div>المحاسب<span></span></div><div>المدير<span></span></div></div>
+      </section>`; }).join('');
+    const w = window.open('', '_blank'); if(!w) return flash('المتصفح منع فتح نافذة الطباعة — اسمح بالـ popups.', true);
+    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إذونات قبض ${esc(M)}</title><style>
+      @page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c2321;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .slip{page-break-after:always;break-after:page;border:2px solid #1f3d36;border-radius:14px;padding:22px 26px;min-height:250mm;display:flex;flex-direction:column;gap:14px}
+      .slip:last-child{page-break-after:auto;break-after:auto}
+      header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px double #1f3d36;padding-bottom:12px}
+      .co{font-size:26px;font-weight:800;color:#1f3d36}.sub{font-size:17px;font-weight:700;color:#8a6d3b;margin-top:2px}
+      .meta{font-size:13px;line-height:1.8;text-align:left}
+      .emp{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;background:#f3f7f5;border-radius:10px;padding:10px 14px}
+      .emp small{display:block;color:#6b6659;font-size:11.5px}.emp b{font-size:16px}
+      table{width:100%;border-collapse:collapse;font-size:14.5px}th,td{padding:9px 10px;border-bottom:1px solid #dcd6c9;text-align:right;vertical-align:top}
+      tr.h th{background:#1f3d36;color:#fff}td.v,th.v{text-align:left;white-space:nowrap;font-weight:700;width:140px}
+      tr.pos td.v{color:#2f7d55}tr.neg td.v{color:#b3261e}
+      tr.tot td{background:#e6f1ec;font-size:17px;font-weight:800;border-top:2px solid #1f3d36}tr.tot2 td{background:#fdf6e8;font-size:16px;font-weight:800}
+      .note{font-size:11.5px;color:#6b6659;margin-top:2px}.det{display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:12px;color:#444}
+      .det span{display:flex;justify-content:space-between;gap:8px;border-right:2px solid #dcd6c9;padding-right:6px}.det small{color:#888}
+      .words{border:1px dashed #8a6d3b;border-radius:10px;padding:12px 14px;line-height:1.9;font-size:14.5px;margin-top:auto}
+      .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px;font-size:13.5px;font-weight:700;text-align:center}
+      .sign span{display:block;border-bottom:1.5px solid #1c2321;height:44px;margin-top:6px}
+    </style></head><body>${pages}<script>window.onload=function(){setTimeout(function(){window.print();},300);}<\/script></body></html>`);
+    w.document.close();
+  }
   function exportMonth(){
     if(!window.XLSX) return;
     const act = (S.emps || []).filter(e => e.active || calc(e).L.length);
@@ -16177,6 +16226,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       <button class="pr-btn" id="prPrev">◀ الشهر اللي فات</button>
       ${admin ? `<button class="pr-btn pri" id="prAddEmp">➕ موظف جديد</button>` : ''}
       <button class="pr-btn" id="prExport">⬇️ نزّل كشف ${esc(monthLabel(S.month))}</button>
+      <button class="pr-btn pri" id="prSlips">🖨️ اطبع إذونات القبض</button>
       ${admin ? `<button class="pr-btn" id="prLink" style="border-color:#2b6cb0;color:#2b6cb0">🔗 اربط الموظفين بالأكونتات</button>` : ''}</div>
       ${!admin && S.emps && !S.emps.length ? `<div class="pr-msg err">الكشف فاضي عندك — لو فيه موظفين متسجلين، الأدمن لازم يشغّل كود SQL صلاحية الرواتب في Supabase مرة واحدة.</div>` : ''}
       ${S.needCol && admin ? `<div class="pr-msg err">عشان الربط بالأكونتات يشتغل، شغّل السطر ده مرة واحدة في Supabase → SQL Editor:<br><code style="direction:ltr;display:inline-block">alter table public.payroll_employees add column if not exists profile_id uuid;</code></div>` : ''}
@@ -16356,6 +16406,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if($('prPrev')) $('prPrev').onclick = () => { const d = new Date(S.month + '-15'); d.setMonth(d.getMonth() - 1); S.month = ymd(d).slice(0, 7); load(); };
     if($('prAddEmp')) $('prAddEmp').onclick = async () => { S.modalErr = ''; if(!S.profiles){ const { data } = await sb().from('profiles').select('id, username, full_name'); S.profiles = data || []; } S.modal = { type:'emp', d:{ active:true } }; draw(); };
     if($('prExport')) $('prExport').onclick = exportMonth;
+    if($('prSlips')) $('prSlips').onclick = printSlips;
     if($('prLink')) $('prLink').onclick = async () => {
       if(S.needCol) return flash('شغّل سطر الـ SQL اللي فوق الأول.', true);
       if(!S.profiles){ const { data } = await sb().from('profiles').select('id, username, full_name'); S.profiles = data || []; }
