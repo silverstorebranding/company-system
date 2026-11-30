@@ -1933,7 +1933,9 @@ function prBuildPriceTable(){
   rows.forEach(r=>{
     const p=prNum(r[PR_priceCol-1]); if(!(p>0)) return;
     if(fb&&prGetBrand(r[PR_notesCol-1])!==fb) return;
-    const st=r[PR_statusCol-1], m=map[p]||(map[p]={n:0,d:0,o:0,h:0,u:0});
+    const st=r[PR_statusCol-1], m=map[p]||(map[p]={n:0,d:0,o:0,h:0,u:0,pc:{}});
+    // 📦 جواه كام قطعة (براندات القطع: Kidzzly / Bunny ...) — نفس العدّ اللي في حسبة البضاعة
+    { let b=prGetBrand(r[PR_notesCol-1]); if(b==='squad') b=null; if(b&&typeof prIsPieceB==='function'&&prIsPieceB(b)){ let k=0; try{ k=prPiecesSmart(r[PR_contentsCol-1],p,b)||1; }catch(e){} if(k) m.pc[k]=(m.pc[k]||0)+1; } }
     m.n++; if(st==='Delivered')m.d++; else if(st==='Out for Delivery')m.o++; else if(st==='Hold')m.h++; else if(st==='Undelivered')m.u++;
   });
   let list=Object.entries(map).map(([p,m])=>[+p,m]);
@@ -1941,8 +1943,10 @@ function prBuildPriceTable(){
   list.sort((a,b)=>b[1].n-a[1].n||a[0]-b[0]);
   const pct=(d,n)=>n?((d/n)*100).toFixed(1)+'%':'—';
   const tot=list.reduce((t,[,m])=>{['n','d','o','h','u'].forEach(k=>t[k]+=m[k]);return t;},{n:0,d:0,o:0,h:0,u:0});
-  const row=(lbl,m,cls)=>`<tr${cls?` class="${cls}"`:''}><td class="lbl">${lbl}</td><td>${m.n}</td><td>${m.d}</td><td><b>${pct(m.d,m.n)}</b></td><td>${m.o}</td><td>${m.h}</td><td>${m.u}</td><td>${pct(m.d,m.d+m.u)}</td></tr>`;
-  wrap.innerHTML=list.length?'<table class="pr"><tr><th>السعر</th><th>عدد الأوردرات</th><th>اتسلم</th><th>نسبة التسليم</th><th>🚚 OFD</th><th>⏸️ Hold</th><th>↩️ Undelivered</th><th>تسليم من اللي خلص</th></tr>'
+  const pcTxt=m=>{ const E=Object.entries(m.pc||{}).sort((a,b)=>b[1]-a[1]); if(!E.length) return '<span style="color:var(--muted)">—</span>';
+    return E.length===1?`<b>${E[0][0]}</b> قطعة`:`<b>${E[0][0]}</b> قطعة <small style="color:#b3261e">(${E.map(([k,n])=>k+'×'+n).join(' · ')})</small>`; };
+  const row=(lbl,m,cls)=>`<tr${cls?` class="${cls}"`:''}><td class="lbl">${lbl}</td><td>${cls==='total'?'':pcTxt(m)}</td><td>${m.n}</td><td>${m.d}</td><td><b>${pct(m.d,m.n)}</b></td><td>${m.o}</td><td>${m.h}</td><td>${m.u}</td><td>${pct(m.d,m.d+m.u)}</td></tr>`;
+  wrap.innerHTML=list.length?'<table class="pr"><tr><th>السعر</th><th>📦 جواه كام قطعة</th><th>عدد الأوردرات</th><th>اتسلم</th><th>نسبة التسليم</th><th>🚚 OFD</th><th>⏸️ Hold</th><th>↩️ Undelivered</th><th>تسليم من اللي خلص</th></tr>'
     +row(qs.length?'الإجمالي (الأسعار المختارة)':'الإجمالي',tot,'total')+list.map(([p,m])=>row(prFmt(p)+' ج',m)).join('')+'</table>'
     :'<p style="color:var(--muted)">مفيش أوردرات بالسعر ده.</p>';
 }
