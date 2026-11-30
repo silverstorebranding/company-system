@@ -2007,6 +2007,14 @@ function render(){
   const main = document.getElementById('main');
   const hash = location.hash.replace('#/','') || 'home';
   const [route, param] = hash.split('/');
+  // 💰 الأرباح: مابتتحسبش تاني لما تطلع وترجع — الصفحة بتتحفظ زي ما هي (بآخر تحديث) لحد ما تدوس ⚙️ احسب
+  const prShown = () => { const r = main.querySelector('#prResults'); return r && r.style.display === 'block'; };
+  if(route === 'profits' && prShown()){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/profits')); return; }
+  if(route !== 'profits' && prShown()){ const fr = document.createDocumentFragment(); while(main.firstChild) fr.appendChild(main.firstChild); window.__prKeep = fr; }
+  if(route === 'profits' && window.__prKeep){
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/profits'));
+    main.innerHTML = ''; main.appendChild(window.__prKeep); window.__prKeep = null; wireCommon(); return;
+  }
   document.querySelectorAll('#sidebar a.navlink').forEach(a=>a.classList.toggle('active', a.getAttribute('href')==='#/'+route || a.getAttribute('href')==='#/'+route+'/'+param));
   let html = '';
   if(route==='home') html = '';
@@ -6726,7 +6734,8 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
           qpEnsureAdsBox();
           if(window.Ads && typeof window.Ads.fill === 'function'){ const txt = await window.Ads.fill(true); adsMsg = txt ? '<br>📢 الإعلانات اتجابت لوحدها من الشيت لنفس المدة واتحطت في الجدول: <b>' + txt + '</b>' : ''; }
         }catch(e){ adsMsg = '<br>⚠️ مقدرناش نجيب الإعلانات من الشيت: ' + (e.message || '') + ' — دوس 🔄 "احسب" تاني أو املأها من صف "📢 إعلانات"'; }
-        if(st) st.innerHTML = '✅ تم الحساب من <b>' + list.length + '</b> أوردر QP للمدة من ' + from + ' لـ ' + to + '.' + adsMsg;
+        const atTxt = new Date().toLocaleString('ar-EG', { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
+        if(st) st.innerHTML = '<div style="font-size:14px;font-weight:800;color:var(--ink);margin-bottom:4px">🕒 آخر تحديث: ' + atTxt + ' <span style="font-weight:500;color:var(--muted)">— الأرقام دي مش بتتحدّث لوحدها، دوس ⚙️ احسب عشان تحدّثها</span></div>✅ تم الحساب من <b>' + list.length + '</b> أوردر QP للمدة من ' + from + ' لـ ' + to + '.' + adsMsg;
         if(res && res.scrollIntoView) res.scrollIntoView({ behavior:'smooth', block:'start' });
       }catch(e){
         if(st) st.textContent = /Failed to fetch|NetworkError/i.test(e.message)
