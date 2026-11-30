@@ -6701,7 +6701,10 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     dashCities(){ dAllCities = !dAllCities; qpRerender(); },
     pickDay(v){ dPickDay = v; qpRerender(); },
     // 🏠 الصفحة الرئيسية بتاخد أرقام لوحة QP من هنا
-    async getSummary(){ await qpDashSummary(); return dSum ? { ...dSum, err: dSumErr } : { err: dSumErr }; },
+    async getSummary(){ await qpDashSummary();
+      // 🚚 عدد الأوردرات في كل حالة (من لوحة QP): pending / ofd (تحت التسليم) / hold / undelivered / delivered
+      let cats = null; if(dSum && dSum.status && dSum.status.length){ cats = {}; dSum.status.forEach(([lab, n]) => { const c = statusCode(lab), k = c ? (qpMap[c] || null) : null; if(k) cats[k] = (cats[k] || 0) + (Number(n) || 0); }); }
+      return dSum ? { ...dSum, cats, err: dSumErr } : { err: dSumErr }; },
     retFetch(){ qpRetFetch(); },
     retSet(k, v){ if(k === 'basis') rBasis = v; else if(v){ if(k === 'from') rFrom = v; else rTo = v; } qpRerender(); },
     retPreset(p){
@@ -15966,6 +15969,8 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
         + (D.walletBy.other && D.walletBy.other.names ? `<span style="flex-basis:100%;font-size:11.5px;opacity:.85">❔ غيره = ${Object.entries(D.walletBy.other.names).sort((a, b) => b[1].v - a[1].v).map(([nm, x]) => esc(nm) + ' (' + fmt(x.n) + ')').join('، ')}</span>` : '');
       const pr = walletProfit(D);
       return `<div class="hm-wsplit">${parts}</div>${pr ? `<div class="hm-wprof">📈 الربح: ${profitBreak(D)} = <b>${fmt(pr.p)} ج</b></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
+    if(can('qp')){ const C = H.qp && H.qp.cats, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
+      k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : '⏳')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
     k.push(`<a class="hm-kpi" href="#/inbox" style="--bc:${ib ? '#c0392b' : '#888'}"><div class="l">📥 الرسايل والمهام</div><div class="n">${fmt(ib)}</div><div class="s">${ib ? 'جديد مستنيك' : 'مفيش جديد'}</div></a>`);
     h += `<div class="hm-kpis">${k.join('')}</div>`;
     if(can('qp-upload')) h += shopsCard();
