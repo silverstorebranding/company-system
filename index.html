@@ -16152,9 +16152,14 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     flash((d.id ? '✅ اتعدّل.' : '✅ الموظف اتضاف.') + (dropped.length ? ` (⚠️ اتحفظ من غير: ${dropped.join('، ')} — شغّل ملفات SQL الرواتب في Supabase)` : '')); load();
   }
   /* 🖨️ إذن قبض لكل موظف في ورقة لوحدها: الأساسي (والأيام لو مكملش شهر) + العمولة + الإضافات + الخصومات + السلف = الصافي − اللي اتصرف */
-  function printSlips(){
+  async function printSlips(){
     const act = (S.emps || []).filter(e => e.active || calc(e).L.length);
     if(!act.length) return flash('مفيش موظفين للشهر ده.', true);
+    // النافذة بتتفتح الأول (عشان المتصفح مايمنعهاش) وبعدين نستنى عمولة Squad لو لسه بتتحسب
+    const w = window.open('', '_blank'); if(!w) return flash('المتصفح منع فتح نافذة الطباعة — اسمح بالـ popups.', true);
+    w.document.write('<p dir="rtl" style="font-family:Tahoma;padding:30px;font-size:18px">⏳ بيجهّز إذونات القبض وبيحسب عمولة Squad...</p>');
+    const need = act.filter(e => e.profile_id && !S.comm[e.id]);
+    if(need.length && window.SquadAPI) await Promise.all(need.map(e => window.SquadAPI.monthCommission(e.profile_id, S.month).then(c => { S.comm[e.id] = c; }).catch(() => {})));
     const M = monthLabel(S.month), today = new Date().toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' });
     const f = n => Math.round(Number(n || 0)).toLocaleString('ar-EG');
     const lines = (c, k) => c.L.filter(x => x.kind === k && okE(x));
@@ -16178,8 +16183,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
         <div class="words">استلمت أنا / <b>${esc(e.name)}</b> مبلغ وقدره <b>${f(c.paid ? c.left : c.net)} جنيه</b> مصري، وذلك قيمة مرتب شهر ${esc(M)}، وده آخر حساب بيني وبين الشركة عن الشهر ده.</div>
         <div class="sign"><div>توقيع المستلم<span></span></div><div>المحاسب<span></span></div><div>المدير<span></span></div></div>
       </section>`; }).join('');
-    const w = window.open('', '_blank'); if(!w) return flash('المتصفح منع فتح نافذة الطباعة — اسمح بالـ popups.', true);
-    w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إذونات قبض ${esc(M)}</title><style>
+    w.document.open(); w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>إذونات قبض ${esc(M)}</title><style>
       @page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1c2321;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .slip{page-break-after:always;break-after:page;border:2px solid #1f3d36;border-radius:14px;padding:22px 26px;min-height:250mm;display:flex;flex-direction:column;gap:14px}
       .slip:last-child{page-break-after:auto;break-after:auto}
