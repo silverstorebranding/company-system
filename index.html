@@ -973,19 +973,20 @@ function prPricePieces(){
       const x=g[p]=g[p]||{p,n:0,del:0,cnt:{}}; x.n++; if(r[PR_statusCol-1]==="Delivered") x.del++;
       // العدّ من المحتوى بس (من غير ماب السعر) عشان نشوف التحليل بيقول إيه
       const sv=window.PR_PRICE_PCS; window.PR_PRICE_PCS={}; let k=1; try{ k=prPiecesSmart(r[PR_contentsCol-1],p,b)||1; }catch(e){} window.PR_PRICE_PCS=sv;
-      x.cnt[k]=(x.cnt[k]||0)+1; });
+      const c=x.cnt[k]=x.cnt[k]||{n:0,del:0}; c.n++; if(r[PR_statusCol-1]==="Delivered") c.del++; });
     T[b]=Object.values(g).sort((a,b2)=>b2.n-a.n);
   });
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
   const tbl=b=>{ const L=T[b], tot=L.reduce((s,x)=>s+x.n,0), sug=PR_PP_SUGG[b]||{}, m=M[b]=M[b]||{};
-    return `<div style="flex:1;min-width:330px"><h3 style="margin:0 0 6px">${PR_PP_BRANDS.find(x=>x[0]===b)[1]} <small style="font-weight:400;color:var(--muted)">${f(tot)} أوردر · ${L.length} سعر${T['_it_'+b]?` · اتشال ${f(T['_it_'+b])} أوردر شكله إيطالي`:''}</small></h3>
-      <div class="gpm-t" style="max-height:62vh"><table class="pr"><tr><th>السعر</th><th>اتكرر</th><th>اتسلم</th><th>التحليل عدّه</th><th>📦 جواه كام قطعة</th><th>إجمالي القطع</th><th>✅ قطع اتسلمت</th></tr>
-      ${L.map(x=>{ const top=Object.entries(x.cnt).sort((a,c)=>c[1]-a[1]), mode=+top[0][0], v=m[x.p]!=null?m[x.p]:'', ph=sug[x.p]||mode;
-        const mixed=top.length>1; return `<tr${mixed?' class="gWarn"':''}><td><b>${f(x.p)}</b></td><td>${f(x.n)} <small>(${(x.n/tot*100).toFixed(1)}%)</small></td><td>${f(x.del)}</td>
-        <td style="font-size:12px;white-space:normal">${top.map(([k,n])=>`<b>${k}</b>×${n}`).join(' · ')}</td>
-        <td><input type="number" min="0" step="1" data-ppb="${b}" data-ppp="${x.p}" value="${v}" placeholder="${ph}" style="width:70px;padding:5px;border:1.5px solid ${v!==''?'#2f7d55':'var(--line)'};border-radius:8px;font-family:inherit"></td>
-        <td data-ppt="${b}|${x.p}"></td><td data-ppd="${b}|${x.p}"></td></tr>`; }).join('')}
-      <tr class="total"><td>الإجمالي</td><td>${f(tot)}</td><td>${f(L.reduce((s,x)=>s+x.del,0))}</td><td></td><td></td><td data-pptot="${b}"></td><td data-ppdel="${b}"></td></tr>
+    return `<div style="min-width:0"><h3 style="margin:0 0 6px">${PR_PP_BRANDS.find(x=>x[0]===b)[1]} <small style="font-weight:400;color:var(--muted)">${f(tot)} أوردر · ${L.length} سعر${T['_it_'+b]?` · اتشال ${f(T['_it_'+b])} أوردر شكله إيطالي`:''}</small></h3>
+      <div class="gpm-t" style="max-height:62vh"><table class="pr"><tr><th>💵 السعر</th><th>📦 عدد القطع جواه</th><th>🔁 اتكرر</th><th>✅ اتسلم</th><th>✍️ الصح كام قطعة</th><th>إجمالي القطع</th><th>قطع اتسلمت</th></tr>
+      ${L.map(x=>{ const top=Object.entries(x.cnt).sort((a,c)=>c[1].n-a[1].n), v=m[x.p]!=null?m[x.p]:'', ph=sug[x.p]||+top[0][0], mixed=top.length>1, rs=top.length;
+        return top.map(([k,c],j)=>`<tr${mixed?' class="gWarn"':''}${j===0?' style="border-top:2px solid var(--line)"':''}>
+          ${j===0?`<td rowspan="${rs}"><b style="font-size:15px">${f(x.p)}</b>${mixed?'<div style="font-size:11px;color:#b3261e">⚠️ '+rs+' أعداد مختلفة</div>':''}</td>`:''}
+          <td><b style="font-size:15px">${k}</b> قطعة</td><td>${f(c.n)} <small>(${(c.n/tot*100).toFixed(1)}%)</small></td><td>${f(c.del)}</td>
+          ${j===0?`<td rowspan="${rs}"><input type="number" min="0" step="1" data-ppb="${b}" data-ppp="${x.p}" value="${v}" placeholder="${ph}" style="width:64px;padding:5px;border:1.5px solid ${v!==''?'#2f7d55':'var(--line)'};border-radius:8px;font-family:inherit"></td>
+          <td rowspan="${rs}" data-ppt="${b}|${x.p}"></td><td rowspan="${rs}" data-ppd="${b}|${x.p}"></td>`:''}</tr>`).join(''); }).join('')}
+      <tr class="total"><td>الإجمالي</td><td></td><td>${f(tot)}</td><td>${f(L.reduce((s,x)=>s+x.del,0))}</td><td></td><td data-pptot="${b}"></td><td data-ppdel="${b}"></td></tr>
       </table></div><div data-ppsum="${b}" style="font-size:13px;margin-top:6px"></div></div>`; };
   // 🧮 كام قطعة: لكل سعر = اتكرر × القطع (اللي كتبتها أو الاقتراح) — وبيتحدّث وانت بتكتب
   const recount=()=>PR_PP_BRANDS.forEach(([b])=>{ let tp=0,dp=0,dv=0; const sug=PR_PP_SUGG[b]||{};
@@ -998,10 +999,11 @@ function prPricePieces(){
     const cost=+PR_PIECE_COST[b]||110;
     if(sm) sm.innerHTML=`📦 <b>${f(tp)}</b> قطعة في كل الأوردرات · ✅ <b>${f(dp)}</b> قطعة اتسلمت · 💵 سعر القطعة المتسلمة ≈ <b>${dp?f(dv/dp):'—'} ج</b> · 🏷️ نسبة البضاعة ≈ <b>${dv?(dp*cost/dv*100).toFixed(1)+'%':'—'}</b> (${f(dp)} × ${cost} ÷ ${f(dv)})`; });
   const draw=()=>{
-    wrap.innerHTML=`<div class="gpm-box" style="max-width:1100px"><div class="gpm-h"><b>💲 القطع حسب السعر — Kidzzly و Bunny</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
-      <p class="gpm-n" style="padding:10px 16px 0">كل سعر اتكرر كام مرة في الفترة دي، والتحليل عدّه كام قطعة (الصف الأحمر = نفس السعر اتعدّ بأكتر من رقم). اكتب في <b>📦 جواه كام قطعة</b> العدد الصح —
+    wrap.innerHTML=`<style>.pp-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:10px 16px}@media(max-width:900px){.pp-two{grid-template-columns:1fr}}.pp-two table td,.pp-two table th{padding:5px 6px;font-size:13px}</style>
+      <div class="gpm-box" style="width:min(1400px,96vw)"><div class="gpm-h"><b>💲 القطع حسب السعر — 🧸 Kidzzly قصاد 🐰 Bunny</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
+      <p class="gpm-n" style="padding:10px 16px 0">كل سعر وجواه كام قطعة واتكرر كام مرة — لو نفس السعر اتعدّ بأكتر من عدد قطع، كل عدد في سطر لوحده تحت نفس السعر (أحمر). اكتب في <b>✍️ الصح كام قطعة</b> العدد الصح للسعر ده —
         الرقم الباهت جوه الخانة اقتراح (من أسعار اللاندينج أو أكتر عدّ متكرر). الخانة الفاضية = يفضل يتعدّ من المحتوى زي ما هو.</p>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;padding:10px 16px">${PR_PP_BRANDS.map(([b])=>tbl(b)).join('')}</div>
+      <div class="pp-two">${PR_PP_BRANDS.map(([b])=>tbl(b)).join('')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:0 16px 14px">
         <button class="mockbtn" data-ppfill style="background:#fff">✨ املا الفاضي بالاقتراحات</button>
         <button class="mockbtn" data-ppsave style="background:#1f3d36;border-color:#1f3d36;color:#fff">💾 احفظ واحسب الأرباح تاني</button><span data-ppmsg style="font-size:13px"></span></div></div>`;
