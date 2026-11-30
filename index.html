@@ -1025,6 +1025,9 @@ function prPricePieces(){
 }
 const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;
 // 📦 "عدد القطع: 6" — اللاندينج (Bunny) بيكتبه أول المحتوى ← ده العدد بالظبط وبيكسب على أي حسبة
+// الشكل الموحّد: "عدد القطع 8 : التفاصيل"
+window.piecesStrip = c => String(c||'').replace(/^\s*عدد\s*القطع\s*[:：]?\s*[0-9٠-٩]+\s*[:：]?\s*(\+\s*)?/, '').trim();
+window.piecesLine = (n, c) => { const d = window.piecesStrip(c); return n > 0 ? ('عدد القطع ' + n + ' : ' + d).trim() : d; };
 window.piecesTag = c => { const m=/عدد\s*القطع\s*[:：]?\s*([0-9٠-٩]+)/.exec(String(c||'')); return m ? parseInt(m[1].replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10)||0 : 0; };   // 💵 سعر القطعة الطبيعي (Kidzzly / Bunny) — برا الرينج = العدّ غلط
 // عدد القطع: من تحليل المكونات لو متاح، وإلا الطريقة القديمة
 function prPiecesSmart(contents, price, brand){
@@ -3554,8 +3557,10 @@ const Squad = (function(){
         ${sourceSelect(prefix + '-c-page-name', o.page_name || '', !isClothes(newOrderType), false, cloSrcBrand(newOrderType))}</div>
       <div class="sq-field"><label for="${prefix}-c-size">المقاس</label>
         <input type="text" id="${prefix}-c-size" value="${esc(o.size || '')}" placeholder="اكتب المقاس" autocomplete="off"></div>
+      <div class="sq-field"><label for="${prefix}-c-pcs">📦 عدد القطع الإجمالي <span class="sq-hint">كل القطع اللي في الأوردر — بيتكتب أول حاجة في الطلب</span></label>
+        <input type="number" id="${prefix}-c-pcs" min="1" step="1" inputmode="numeric" value="${esc(window.piecesTag(o.order_details) || '')}" placeholder="مثلاً 4" style="max-width:160px"></div>
       <div class="sq-field"><label for="${prefix}-c-order">الطلب</label>
-        <textarea id="${prefix}-c-order" placeholder="اكتب الطلب">${esc(o.order_details || '')}</textarea></div>`;
+        <textarea id="${prefix}-c-order" placeholder="اكتب الطلب">${esc(window.piecesStrip(o.order_details || ''))}</textarea></div>`;
   }
   function setOrderType(prefix, t){
     newOrderType = t;
@@ -3617,7 +3622,8 @@ const Squad = (function(){
         customer_address: v('customer-address'),
         page_name: v('c-page-name'),
         amount: v('amount'),
-        order_details: v('c-order').trim(),
+        pieces: parseInt(String(v('c-pcs') || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), 10) || 0,
+        order_details: window.piecesLine(parseInt(String(v('c-pcs') || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), 10) || 0, v('c-order').trim()),
         size: v('c-size').trim(),
       };
     }
@@ -4743,6 +4749,8 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
       const p = readFields('sq-new');
       if(!isSource(p.page_name)){ showToast(newOrderType === 'ersal' ? 'اختار البيدج من ليستة صفحات إرسال الأول.' : 'اختار المصدر من الليستة الأول.', 'error'); return; }
       if(isAccLike(newOrderType) && !p.order_details){ showToast('اختار الطلب من الليستة الأول.', 'error'); return; }
+      if(isClothes(newOrderType) && !(p.pieces > 0)){ showToast('اكتب عدد القطع الإجمالي للأوردر.', 'error'); const x = $('sq-new-c-pcs'); if(x) x.focus(); return; }
+      delete p.pieces;
       createOrder(p);
     };
 
@@ -12844,10 +12852,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       return `${nm}${props ? ' (' + props + ')' : ''}${q > 1 ? ' × ' + q : ''}`.trim();
     }).filter(Boolean);
     // 🧸 Kidzzly: أول حاجة في الطلب = عدد القطع بالظبط (مجموع الكميات Quantity من EasyOrders)
-    if(isKidSrc(src) && items.length && !items.some(t => /^عدد القطع/.test(t))){ const qn = (o.cart_items || []).reduce((t, it) => t + (Number(it.quantity) || 1), 0); if(qn > 0) items.unshift('عدد القطع: ' + qn); }
+    const kidQ = isKidSrc(src) && items.length && !items.some(t => /^عدد القطع/.test(t)) ? (o.cart_items || []).reduce((t, it) => t + (Number(it.quantity) || 1), 0) : 0;
     const gov = String(o.government || '').trim(), addr = String(o.address || '').trim();
     const r = { name:o.full_name || '', phone:o.phone || '', phone2:o.phone2 || o.second_phone || o.alt_phone || o.other_phone || '', address: gov && !addr.includes(gov) ? `${addr} - ${gov}` : addr, amount:String(o.total_cost ?? o.cost ?? ''),
-      agent:'', contents: items.join(' + '), source:'', size:'', note:'', city:'', easy:true, seq, srcKey:src, ref: String(o.id || '').slice(0, 8), estatus: o.status || '' };
+      agent:'', contents: kidQ > 0 ? window.piecesLine(kidQ, items.join(' + ')) : items.join(' + '), source:'', size:'', note:'', city:'', easy:true, seq, srcKey:src, ref: String(o.id || '').slice(0, 8), estatus: o.status || '' };
     r.city = guessCity(gov + ' ' + addr);
     // ✏️ لو خدمة العملاء عدّلت الأوردر من "تعديل أوردر موجود" بيتاخد التعديل
     if(o.__edit){ ['name', 'phone', 'address', 'city', 'contents', 'amount'].forEach(k => { if(o.__edit[k] !== undefined && o.__edit[k] !== '') r[k] = String(o.__edit[k]); }); r.edited = o.__edit; }
@@ -12869,8 +12877,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         address: city && !addr.includes(city) ? `${addr} - ${city}` : addr, amount:String(key(row, 'total cost', 'total')), items: item ? [item] : [], qty:qn, city });
     });
     return [...by.values()].sort((a, b) => a.id - b.id).map(x => {
-      const its = isKidSrc(src) && x.items.length ? ['عدد القطع: ' + x.qty].concat(x.items) : x.items;   // 🧸 Kidzzly: عدد القطع (عمود Quantity) أول حاجة
-      const r = { name:x.name, phone:x.phone, address:x.address, amount:x.amount, agent:'', contents:its.join(' + '), source:'', size:'', note:'', city:'',
+      const cts = isKidSrc(src) && x.items.length ? window.piecesLine(x.qty, x.items.join(' + ')) : x.items.join(' + ');   // 🧸 Kidzzly: "عدد القطع N : ..." (عمود Quantity)
+      const r = { name:x.name, phone:x.phone, address:x.address, amount:x.amount, agent:'', contents:cts, source:'', size:'', note:'', city:'',
         easy:true, xid:x.id, srcKey:src, ref:'#' + x.id, estatus:x.status, orderAt:x.at };
       r.city = guessCity(x.city + ' ' + x.address);
       return check(r);
