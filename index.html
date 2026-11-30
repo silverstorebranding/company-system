@@ -2440,7 +2440,7 @@ const Squad = (function(){
         </select>`;
   }
   // ♻️ مصدر الأوردرات المتجددة من "🎯 أيام تحت الهدف" — بيتحط لوحده لما تدوسي "جدّدي" (البراند في الاسم عشان الـ notes في الرفع)
-  const RENEW_SOURCES = { acc:'تجديد من اندلفرد - دريم', kidzzly:'تجديد من اندلفرد - كيدزلي' };
+  const RENEW_SOURCES = { acc:'تجديد من اندلفرد - دريم', kidzzly:'تجديد من اندلفرد - كيدزلي', bunny:'تجديد من اندلفرد - bunny' };
   const isRenewSrc = x => Object.values(RENEW_SOURCES).includes(x);
   const isSource = x => ORDER_SOURCES.includes(x) || isRenewSrc(x) || isErsalPage(x);
   function sourceSelect(id, val, disabled, dreamForm, brand){
@@ -18716,8 +18716,8 @@ table.gs tr.wk td.day{color:#c5221f}
   const BR = {
     kid:   { name:'Kidzzly', icon:'🧸', target:0.60, kv:'kid_days_assign',   squad:'kidzzly', test:q => brandOf(q) === 'kidzzly' || /كيدز/.test(String(q.notes || '')) },
     dream: { name:'Dream',   icon:'💍', target:0.40, kv:'dream_days_assign', squad:'acc',     test:q => ['dream', 'dream msg site', 'dream wa'].includes(brandOf(q)) },
-    // 🐰 Bunny و ☁️ Fluffy — من غير تجديد من Squad (Squad بيعمل أوردرات Dream وKidzzly بس)
-    bunny:  { name:'Bunny',  icon:'🐰', target:0.60, kv:'bunny_days_assign',  squad:null, test:q => brandOf(q) === 'bunny' || /^\s*(bunny|باني)/i.test(String(q.notes || '')) },
+    // 🐰 Bunny: التجديد بيفتح فورم Bunny في Squad (مصدر "تجديد من اندلفرد - bunny") · ☁️ Fluffy لسه من غير تجديد
+    bunny:  { name:'Bunny',  icon:'🐰', target:0.60, kv:'bunny_days_assign',  squad:'bunny', test:q => brandOf(q) === 'bunny' || /^\s*(bunny|باني)/i.test(String(q.notes || '')) },
     fluffy: { name:'Fluffy', icon:'☁️', target:0.60, kv:'fluffy_days_assign', squad:null, test:q => /^\s*(fluffy|فلافي)/i.test(String(q.notes || '')) },
   };
   // 🏷️ البراندات الجديدة (custom_brands) بتتضاف هنا أوتوماتيك بهدف البراند اللي بتتعامل زيه
