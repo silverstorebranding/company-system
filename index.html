@@ -1023,10 +1023,13 @@ function prPricePieces(){
   wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
   draw();
 }
-const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;   // 💵 سعر القطعة الطبيعي (Kidzzly / Bunny) — برا الرينج = العدّ غلط
+const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;
+// 📦 "عدد القطع: 6" — اللاندينج (Bunny) بيكتبه أول المحتوى ← ده العدد بالظبط وبيكسب على أي حسبة
+window.piecesTag = c => { const m=/عدد\s*القطع\s*[:：]?\s*([0-9٠-٩]+)/.exec(String(c||'')); return m ? parseInt(m[1].replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10)||0 : 0; };   // 💵 سعر القطعة الطبيعي (Kidzzly / Bunny) — برا الرينج = العدّ غلط
 // عدد القطع: من تحليل المكونات لو متاح، وإلا الطريقة القديمة
 function prPiecesSmart(contents, price, brand){
   {const lk=cbLike(brand); if(lk) return prPiecesSmart(contents, price, lk);} // 🏷️ براند جديد = نفس عدّ قطع البراند اللي بيتعامل زيه
+  {const t=window.piecesTag(contents); if(t>0) return t;} // 📦 "عدد القطع: N" مكتوب في الأوردر
   {const pm=window.PR_PRICE_PCS&&window.PR_PRICE_PCS[brand], k=String(Math.round(prNum(price))); if(pm&&pm[k]!=null&&pm[k]!=='') return +pm[k];} // 💲 السعر متسجل جواه كام قطعة
   const raw=prPiecesRaw(contents, price, brand);
   // ✅ تصحيح تلقائي (Kidzzly و Bunny): لو العدّ من المحتوى مش منطقي ← نعدّ من السعر
@@ -1043,6 +1046,7 @@ function prPiecesSmart(contents, price, brand){
 }
 // العدّ من المحتوى بس (من غير ماب السعر ولا التصحيح التلقائي)
 function prPiecesRaw(contents, price, brand){
+  {const t=window.piecesTag(contents); if(t>0) return t;}
   if(brand==="bunny") return prBunnyPieces(contents, price);
   const OB=window.OrderBreakdown;
   // ⚠️ لو المحتوى فاضي التحليل بيرجّع 0 قطع (يعني بضاعة ببلاش) — ساعتها بنعدّ من السعر بالطريقة القديمة
@@ -14425,8 +14429,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     S.rows = rows.filter(r => !isCancel(r.estatus));
     S.skipped = new Set(cancelled.map(skipKey)); // الملغي بيتعدّى عادي
     dupCheck();
+    const pcN = S.rows.reduce((t, r) => t + (window.piecesTag ? window.piecesTag(r.contents) : 0), 0), pcO = S.rows.filter(r => window.piecesTag && window.piecesTag(r.contents) > 0).length;
     S.msg = !rows.length ? `مفيش أوردرات جديدة ${label} بعد آخر أوردر اتاخد 👌`
-      : `جالك ${S.rows.length} أوردر جديد ${label}${cancelled.length ? ` (واتشال ${cancelled.length} ملغي)` : ''}.`;
+      : `جالك ${S.rows.length} أوردر جديد ${label}${pcN ? ` · 📦 ${pcN} قطعة${pcO < S.rows.length ? ` (في ${pcO} أوردر مكتوب فيهم عدد القطع)` : ''}` : ''}${cancelled.length ? ` (واتشال ${cancelled.length} ملغي)` : ''}.`;
     S.msgErr = false;
     D.done = false; D.msg = '';
     draw();
