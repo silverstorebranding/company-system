@@ -16163,11 +16163,11 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       const B = lines(c, 'bonus'), D = lines(c, 'deduction'), A = lines(c, 'advance'), P = lines(c, 'payment');
       const row = (l, v, sign, cls, extra) => `<tr class="${cls || ''}"><td>${l}${extra || ''}</td><td class="v">${v ? (sign || '') + f(v) : '—'}</td></tr>`;
       return `<section class="slip">
-        <header><div><div class="co">Silver Premium</div><div class="sub">إذن صرف مرتب</div></div><div class="meta">رقم: <b>${no}</b><br>عن شهر: <b>${esc(M)}</b><br>تاريخ الطباعة: <b>${esc(today)}</b></div></header>
+        <header><div><div class="co">Silver Premium</div><div class="sub">إذن صرف مرتب</div></div><div class="meta">رقم: <b dir="ltr">${no}</b><br>عن شهر: <b>${esc(M)}</b><br>تاريخ الطباعة: <b>${esc(today)}</b></div></header>
         <div class="emp"><div><small>الاسم</small><b>${esc(e.name)}</b></div><div><small>الوظيفة</small><b>${esc(e.job || '—')}</b></div><div><small>القسم</small><b>${esc(e.dept || '—')}</b></div>${e.start_date ? `<div><small>بدأ الشغل</small><b>${esc(e.start_date)}</b></div>` : ''}</div>
         <table>
           <tr class="h"><th>البند</th><th class="v">المبلغ (ج)</th></tr>
-          ${row('الراتب الأساسي', c.base, '', '', c.PB && c.PB.days != null ? `<div class="note">${c.PB.days} يوم من ${f(c.PB.full)} (بدأ ${esc(c.PB.sd)}) = ${f(c.PB.full)} ÷ 30 × ${c.PB.days}</div>` : '')}
+          ${row('الراتب الأساسي', c.base, '', '', c.PB && c.PB.days != null ? `<div class="note">${c.PB.days} يوم من ${f(c.PB.full)} (بدأ ${esc(c.PB.sd)}) · يعني ${f(c.PB.full)} ÷ ٣٠ × ${f(c.PB.days)}</div>` : '')}
           ${row('🏆 عمولة Squad', c.comm, '+ ', 'pos', c.cm ? `<div class="note">${f(c.cm.orders)} أوردر · نسبة تسليم ${Math.round((c.cm.delRate || 0) * 100)}%</div>` : '')}
           ${row('الإضافات والمكافآت', c.bonus, '+ ', 'pos', det(B))}
           ${row('الخصومات', c.ded, '− ', 'neg', det(D))}
