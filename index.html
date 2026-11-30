@@ -1595,6 +1595,63 @@ function prPiecesModal(b, onlyBad){
   wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
   draw();
 }
+/* ⚖️ مقارنة Bunny و Kidzzly: كل أوردر اتسلم ← سعره ÷ القطع اللي اتعدّت = سعر القطعة
+   صح = سعر القطعة بين 170 و 300 ج (أسعارنا من 180 لـ 280 للقطعة) والمحتوى مفهوم
+   مشتبه = المحتوى فاضي، أو فيه جزء مش مفهوم، أو سعر القطعة برا الرينج (يعني العدّ غالبًا غلط) */
+const PR_KB_LO=170, PR_KB_HI=300, PR_KB_AVG=240;
+function prCompareKB(){
+  const C=window.__prCtx; if(!C) return;
+  const OB=window.OrderBreakdown, esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const f=n=>prFmt(Math.round(n)), pc=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
+  const BR=[['bunny','🐰 Bunny'],['kidzzly','🧸 Kidzzly']];
+  const D={}; BR.forEach(([b])=>{
+    const rows=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered");
+    const cost=+PR_PIECE_COST[b]||110;
+    const L=rows.map(r=>{ const ct=String(r[PR_contentsCol-1]||'').trim(), p=prNum(r[PR_priceCol-1]), n=prPiecesSmart(ct,p,b)||1;
+      let unk=0; if(OB&&OB.countPieces&&PR_BD_KEY[b]){ try{ unk=OB.countPieces(ct,p,PR_BD_KEY[b]).unknown||0; }catch(e){} }
+      const ppp=p/n, why=[]; if(!ct) why.push('المحتوى فاضي'); if(unk) why.push('جزء مش مفهوم ('+unk+')');
+      if(p>0&&ppp<PR_KB_LO) why.push('سعر القطعة قليل ('+f(ppp)+') ← غالبًا اتعدّ قطع زيادة'); if(ppp>PR_KB_HI) why.push('سعر القطعة عالي ('+f(ppp)+') ← غالبًا اتعدّ قطع أقل');
+      return { r, ct, p, n, ppp, why, est:Math.max(1,Math.round(p/PR_KB_AVG)) }; });
+    const ok=L.filter(o=>!o.why.length), bad=L.filter(o=>o.why.length), S=a=>a.reduce((s,o)=>s+o.p,0), N=a=>a.reduce((s,o)=>s+o.n,0);
+    D[b]={ L, ok, bad, cost, rev:S(L), pcs:N(L), okRev:S(ok), okPcs:N(ok), badRev:S(bad), badPcs:N(bad), fixN:N(ok)+bad.reduce((s,o)=>s+o.est,0) };
+  });
+  const row=(l,fn)=>`<tr><td class="lbl">${l}</td>${BR.map(([b])=>`<td>${fn(D[b])}</td>`).join('')}</tr>`;
+  const band=(t,bg)=>`<tr><td colspan="${BR.length+1}" style="background:${bg};font-weight:800;text-align:right">${t}</td></tr>`;
+  const sumT=`<table class="pr"><tr><th>البند</th>${BR.map(([,l])=>`<th>${l}</th>`).join('')}</tr>
+    ${row('✅ أوردرات اتسلمت',d=>f(d.L.length))}
+    ${row('📥 المبيعات',d=>f(d.rev)+' ج')}
+    ${row('📦 القطع اللي اتعدّت',d=>f(d.pcs)+` <small>(${d.L.length?(d.pcs/d.L.length).toFixed(2):0} للأوردر)</small>`)}
+    ${row('💵 متوسط سعر القطعة',d=>'<b>'+(d.pcs?f(d.rev/d.pcs):'—')+' ج</b>')}
+    ${row('🏷️ نسبة البضاعة من المبيعات',d=>'<b>'+pc(d.pcs*d.cost,d.rev)+'</b> <small>('+f(d.pcs)+' × '+d.cost+')</small>')}
+    ${band('🟢 الأوردرات الصح بس','var(--chip)')}
+    ${row('عددها',d=>f(d.ok.length)+` <small>(${pc(d.ok.length,d.L.length)})</small>`)}
+    ${row('متوسط سعر القطعة',d=>d.okPcs?f(d.okRev/d.okPcs)+' ج':'—')}
+    ${row('نسبة البضاعة',d=>'<b>'+pc(d.okPcs*d.cost,d.okRev)+'</b>')}
+    ${band('🔴 الأوردرات المشتبه فيها','#fdecea')}
+    ${row('عددها',d=>'<b style="color:#b3261e">'+f(d.bad.length)+'</b>'+` <small>(${pc(d.bad.length,d.L.length)})</small>`)}
+    ${row('مبيعاتها',d=>f(d.badRev)+' ج')}
+    ${row('اتعدّلها',d=>f(d.badPcs)+` قطعة <small>(${d.badPcs?f(d.badRev/d.badPcs):'—'} ج للقطعة)</small>`)}
+    ${row('🔮 لو اتعدّت صح (السعر ÷ '+PR_KB_AVG+')',d=>f(d.fixN)+' قطعة ← نسبة البضاعة <b>'+pc(d.fixN*d.cost,d.rev)+'</b>')}
+  </table>`;
+  const why=b=>{ const m={}; D[b].bad.forEach(o=>o.why.forEach(w=>{ const k=w.replace(/\s*\(.*?\)/,''); m[k]=(m[k]||0)+1; })); return Object.entries(m).map(([k,n])=>esc2(k)+': <b>'+n+'</b>').join(' · '); };
+  const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
+  let tab='kidzzly';
+  const draw=()=>{ const d=D[tab];
+    wrap.innerHTML=`<div class="gpm-box"><div class="gpm-h"><b>⚖️ مقارنة Bunny و Kidzzly — الأوردرات اللي اتسلمت</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
+      <div style="padding:12px 16px">${sumT}
+      <p class="gpm-n" style="padding:8px 0">🟢 <b>صح</b> = المحتوى مفهوم وسعر القطعة بين ${PR_KB_LO} و ${PR_KB_HI} ج · 🔴 <b>مشتبه</b> = محتوى فاضي، أو جزء مش مفهوم، أو سعر القطعة برا الرينج (العدّ غالبًا غلط).<br>
+      لو نسبة البضاعة في "الصح بس" قريبة بين البراندين ← الفرق جاي من العدّ الغلط في المشتبه فيها. لو لسه مختلفة ← الأسعار فعلًا مختلفة.</p>
+      <div class="gpm-f">${BR.map(([b,l])=>`<button class="${tab===b?'on':''}" data-kbt="${b}">${l} — 🔴 ${D[b].bad.length} مشتبه</button>`).join('')}
+        <span style="font-size:12.5px;color:var(--muted)">${why(tab)}</span></div></div>
+      <div class="gpm-t"><table class="pr"><tr><th>#</th><th>السعر</th><th>المحتوى</th><th>اتعدّ</th><th>سعر القطعة</th><th>المفروض تقريبًا</th><th>ليه مشتبه</th></tr>
+      ${d.bad.slice(0,600).map((o,i)=>`<tr class="gWarn"><td>${i+1}</td><td>${f(o.p)}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${esc2(o.ct||'—')}</td><td><b>${o.n}</b></td><td>${f(o.ppp)}</td><td>${o.est}</td><td style="white-space:normal;font-size:12.5px;color:#b3261e">${o.why.map(esc2).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="7" class="none">مفيش أوردرات مشتبه فيها 👌</td></tr>'}
+      </table></div>
+      <p class="gpm-n">لو العدّ غلط في Kidzzly: افتح "X قطعة 🔍" في الدليل ← 📋 انسخ المش مفهوم وابعتهولي، أو اعمل قاعدة في 🧩 تحليل المكونات.</p></div>`;
+    wrap.querySelectorAll('[data-kbt]').forEach(x=>x.onclick=()=>{tab=x.dataset.kbt;draw();});
+  };
+  wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
+  draw();
+}
 function prBuildGuide(){
   const box=document.getElementById('prGuide'); const C=window.__prCtx; if(!box||!C) return;
   const keys=['n','delivered','pend','ofd','hold','undel','returned','pieces','revenue','shipDel','shipUndel','shipRet'];
@@ -1646,7 +1703,8 @@ function prBuildGuide(){
   let sel=''; try{ sel=localStorage.getItem('pr_guide_tab')||''; }catch(e){}
   if(!tabs.some(x=>x.k===sel)) sel=(tabs[0]||{}).k||'';
   const bar=tabs.length?`<div class="gTabs">${tabs.map(x=>`<button type="button" class="gTab${x.k===sel?' on':''}" data-gtab="${x.k}">${x.l} <small>${x.n}</small></button>`).join('')}</div>`:'';
-  box.innerHTML=(bar+h)||'<p class="none">مفيش براندات في الملف.</p>';
+  const cmpBtn=`<div style="margin:0 0 10px"><button type="button" class="mockbtn" onclick="prCompareKB()">⚖️ قارن أوردرات Bunny و Kidzzly (صح ومشتبه فيها)</button></div>`;
+  box.innerHTML=(bar||h)?(cmpBtn+bar+h):'<p class="none">مفيش براندات في الملف.</p>';
   const showTab=k=>{ box.querySelectorAll('[data-gsec]').forEach(d=>{ const on=d.dataset.gsec===k; d.style.display=on?'':'none'; if(on) d.open=true; });
     box.querySelectorAll('.gTab').forEach(b=>b.classList.toggle('on',b.dataset.gtab===k)); try{ localStorage.setItem('pr_guide_tab',k); }catch(e){} };
   box.querySelectorAll('.gTab').forEach(b=>b.onclick=()=>showTab(b.dataset.gtab));
