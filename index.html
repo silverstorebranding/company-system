@@ -4479,7 +4479,9 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
     const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
-    root.innerHTML = Bar() + teamBox + daily + body;
+    const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
+    root.innerHTML = Bar() + daySum + teamBox + daily + body;
+    if(daySum && window.SqDaySum) window.SqDaySum.mount();
     wireAppEvents();
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
@@ -9219,7 +9221,9 @@ textarea.eod-in{resize:vertical;min-height:70px}
     const nm = id => { const p = (pr || []).find(x => x.id === id); return p ? (p.full_name || p.username || '—') : '—'; };
     const skip = n => /peter|بيتر|جوليا|julia|jolia|fady|فادي|فادى/i.test(n);
     const by = {}, A = id => by[id] = by[id] || { name:nm(id), n:0, v:0, wa:0, page:0, ersal:0, renew:0, other:0, cancel:0, fuH:new Set(), fuU:new Set(), ren:0 };
-    L.forEach(o => { if(!o.agent_id) return; const a = A(o.agent_id); if(o.status === 'cancelled'){ a.cancel++; return; } a.n++; a.v += Number(o.amount) || 0; a[srcKind(o.page_name)]++; });
+    const SRC = {};
+    L.forEach(o => { if(!o.agent_id) return; const a = A(o.agent_id); if(o.status === 'cancelled'){ a.cancel++; return; } a.n++; a.v += Number(o.amount) || 0; a[srcKind(o.page_name)]++;
+      if(!skip(a.name)){ const k = String(o.page_name || 'بدون مصدر').trim() || 'بدون مصدر'; SRC[k] = (SRC[k] || 0) + 1; } });
     // 📞 المتابعة (من سجل 🎯 أيام تحت الهدف): كل بنت تابعت كام أوردر هولد واندلفرد مختلف اليوم ده
     try{ const { data: K } = await sb().from('app_kv').select('key, value').like('key', 'recov_%_' + day.slice(0, 7));
       (K || []).forEach(r => { const m = /^recov_(.+)_\d{4}-\d{2}$/.exec(r.key); if(!m) return; const uid = m[1];
@@ -9229,6 +9233,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     // 🏆 الكفاءة = (أوردرات × 2) + (تجديدات × 2) + (كل أوردر هولد أو اندلفرد اتابع × 1)
     G.forEach(a => a.score = a.n * 2 + a.ren * 2 + a.fh + a.fu);
     G.sort((x, y) => y.score - x.score);
+    G.src = SRC;
     return G;
   }
   function dailyText(day, G){
@@ -21017,5 +21022,59 @@ table.cs tr.cs-open td{background:#fff7dd}
 #sq-root .sq-logout{border-color:var(--side-line);color:var(--side-ink)}
 #sq-root .sq-logout:hover{border-color:var(--side-act-ink)}
 </style>
+<script>
+/* 🗓️ Squad ← ملخص امبارح والنهارده (أو الأسبوع كله): الأوردرات وتقسيمتها على المصادر + المتابعة (هولد / اندلفرد) والتجديد
+   نفس أرقام التقرير اليومي (CSDaily.build): أوردرات البنات من غير الأدمن · المتابعة من سجل 🎯 أيام تحت الهدف */
+(function(){
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = n => Math.round(Number(n || 0)).toLocaleString('ar-EG');
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const C = {}, busy = {};   // كاش لكل يوم: { at, G }
+  let week = false; try{ week = localStorage.getItem('sq_daysum_week') === '1'; }catch(e){}
+  const days = () => { const out = [], n = week ? 7 : 2; for(let i = n - 1; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); out.push(ymd(d)); } return out; };
+  const today = () => ymd(new Date());
+  const label = d => { const t = today(), y = new Date(); y.setDate(y.getDate() - 1);
+    const dn = new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'numeric' });
+    return d === t ? 'النهارده<br><small>' + dn + '</small>' : d === ymd(y) ? 'امبارح<br><small>' + dn + '</small>' : dn; };
+  async function get(d){
+    const c = C[d], fresh = c && (d !== today() || Date.now() - c.at < 3 * 60 * 1000);
+    if(fresh || busy[d] || !window.CSDaily) return;
+    busy[d] = true;
+    try{ const G = await window.CSDaily.build(d); C[d] = { at:Date.now(), G }; }catch(e){ C[d] = { at:Date.now(), err:e.message || String(e) }; }
+    busy[d] = false; draw();
+  }
+  function agg(G){
+    const T = { n:0, v:0, fh:0, fu:0, ren:0, cancel:0 };
+    (G || []).forEach(a => { T.n += a.n; T.v += a.v; T.fh += a.fh; T.fu += a.fu; T.ren += a.ren; T.cancel += a.cancel; });
+    T.src = (G && G.src) || {}; return T;
+  }
+  function draw(){
+    const el = document.getElementById('sq-daysum'); if(!el) return;
+    const D = days(), A = D.map(d => C[d] && C[d].G ? agg(C[d].G) : null);
+    const srcs = {}; A.forEach(t => t && Object.entries(t.src).forEach(([k, n]) => srcs[k] = (srcs[k] || 0) + n));
+    const S = Object.keys(srcs).sort((a, b) => srcs[b] - srcs[a]);
+    const cell = (t, fn) => t ? fn(t) : '<span style="color:var(--muted)">⏳</span>';
+    const sum = fn => A.every(Boolean) ? fmt(A.reduce((s, t) => s + fn(t), 0)) : '';
+    const row = (l, fn, st, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td class="lbl"${st ? ` style="${st}"` : ''}>${l}</td>${A.map(t => `<td>${cell(t, x => fmt(fn(x)) === '٠' ? '<span style="color:var(--muted)">—</span>' : fmt(fn(x)))}</td>`).join('')}${week ? `<td><b>${sum(fn)}</b></td>` : ''}</tr>`;
+    el.innerHTML = `<div class="sq-tablecard sq-daysum" style="margin:0 0 12px;padding:10px 12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px">🗓️ ملخص ${week ? 'الأسبوع' : 'امبارح والنهارده'}</b>
+        <span style="display:flex;gap:6px"><button type="button" class="sq-btn ${week ? '' : 'pri'}" data-ds="0" style="padding:5px 12px;font-size:13px">امبارح والنهارده</button><button type="button" class="sq-btn ${week ? 'pri' : ''}" data-ds="1" style="padding:5px 12px;font-size:13px">📅 الأسبوع كله</button></span></div>
+      <div style="overflow-x:auto"><table class="sq-table" style="font-size:13.5px;text-align:center"><thead><tr><th style="text-align:right"></th>${D.map(d => `<th>${label(d)}</th>`).join('')}${week ? '<th>الإجمالي</th>' : ''}</tr></thead><tbody>
+        ${row('🛒 <b>الأوردرات</b>', t => t.n, 'font-weight:800', 'sq-ds-main')}
+        <tr><td class="lbl" style="color:var(--muted);font-size:12.5px">💰 قيمتها</td>${A.map(t => `<td style="color:var(--muted);font-size:12.5px">${cell(t, x => fmt(x.v) + ' ج')}</td>`).join('')}${week ? `<td style="font-size:12.5px"><b>${sum(t => t.v)}${A.every(Boolean) ? ' ج' : ''}</b></td>` : ''}</tr>
+        ${S.map(k => row('&nbsp;&nbsp;↳ ' + esc(k), t => t.src[k] || 0, 'font-size:12.5px')).join('')}
+        ${row('📞 تابعوا هولد', t => t.fh)}
+        ${row('📞 تابعوا اندلفرد', t => t.fu)}
+        ${row('♻️ جددوا', t => t.ren)}
+        ${row('🚫 اتلغى', t => t.cancel, 'color:#b3261e')}
+      </tbody></table></div>
+      ${D.some(d => C[d] && C[d].err) ? `<div style="font-size:12px;color:#b3261e;margin-top:4px">⚠️ ${esc(D.map(d => C[d] && C[d].err).filter(Boolean)[0])}</div>` : ''}
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">أوردرات البنات (من غير الأدمن) · المتابعة والتجديد من سجل 🎯 أيام تحت الهدف — نفس أرقام التقرير اليومي.</div></div>`;
+    el.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { week = b.dataset.ds === '1'; try{ localStorage.setItem('sq_daysum_week', week ? '1' : ''); }catch(e){} draw(); days().forEach(get); });
+  }
+  function mount(){ draw(); days().forEach(get); }
+  window.SqDaySum = { mount };
+})();
+</script>
 </body>
 </html>
