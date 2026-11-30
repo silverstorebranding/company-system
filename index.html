@@ -16184,12 +16184,13 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(!S.emps) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
     const act = S.emps.filter(e => e.active || calc(e).L.length);
     const C = act.map(e => ({ e, c:calc(e) }));
-    const T = C.reduce((a, x) => ({ base:a.base + x.c.base, bonus:a.bonus + x.c.bonus + x.c.comm, comm:a.comm + x.c.comm, ded:a.ded + x.c.ded + x.c.adv, net:a.net + x.c.net, paid:a.paid + x.c.paid }), { base:0, bonus:0, comm:0, ded:0, net:0, paid:0 });
+    const T = C.reduce((a, x) => ({ base:a.base + x.c.base, bonus:a.bonus + x.c.bonus + x.c.comm, comm:a.comm + x.c.comm, ded:a.ded + x.c.ded + x.c.adv, dd:a.dd + x.c.ded, adv:a.adv + x.c.adv, net:a.net + x.c.net, paid:a.paid + x.c.paid }), { base:0, bonus:0, comm:0, ded:0, dd:0, adv:0, net:0, paid:0 });
     h += `<div class="pr-kpis">
       <div class="pr-kpi"><div class="n">${act.filter(e => e.active).length}</div><div class="l">👥 موظف شغّال</div></div>
       <div class="pr-kpi"><div class="n">${fmt(T.base)} ج</div><div class="l">المرتبات الأساسية</div></div>
       <div class="pr-kpi"><div class="n pos" style="color:#2f7d55">+ ${fmt(T.bonus)} ج</div><div class="l">الإضافات${T.comm ? ' (منها عمولة Squad ' + fmt(T.comm) + ')' : ''}</div></div>
-      <div class="pr-kpi"><div class="n" style="color:#b3261e">− ${fmt(T.ded)} ج</div><div class="l">الخصومات والسلف</div></div>
+      <div class="pr-kpi"><div class="n" style="color:#b3261e">− ${fmt(T.dd)} ج</div><div class="l">الخصومات</div></div>
+      <div class="pr-kpi"><div class="n" style="color:#b3261e">− ${fmt(T.adv)} ج</div><div class="l">السلف</div></div>
       <div class="pr-kpi" style="border-top:4px solid var(--brass)"><div class="n">${fmt(T.net)} ج</div><div class="l">💰 الصافي المستحق</div></div>
       <div class="pr-kpi"><div class="n">${fmt(T.paid)} ج</div><div class="l">✅ اتصرف — باقي ${fmt(T.net - T.paid)} ج</div></div></div>`;
 
@@ -16215,7 +16216,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
           if(S.open === String(e.id) && c.cm) r += `<tr class="sub"><td colspan="12">🏆 عمولة Squad (تلقائي): 🧾 أوردرات عمومًا ${c.cm.active ? fmt(c.cm.pend) : '0 (التسليم تحت 50%)'} · ✅ مسلّمة ${fmt(c.cm.del)} · 🏢 مكتب ${fmt(c.cm.off)} = <b>${fmt(c.comm)} ج</b>${c.eod != null ? ` · 📝 EOD اتسجل ${fmt(c.eod)} يوم` : ''}</td></tr>`;
           if(S.open === String(e.id)) r += c.L.length ? c.L.map(x => `<tr class="sub"><td colspan="3">${esc(x.entry_date || '')} · ${esc(KINDS[x.kind] ? KINDS[x.kind].l : x.kind)}: ${esc(x.reason || '')}${x.note ? ' — ' + esc(x.note) : ''}</td><td colspan="6" class="${x.kind === 'bonus' ? 'pos' : x.kind === 'payment' ? '' : 'neg'}">${x.kind === 'bonus' ? '+' : x.kind === 'payment' ? 'اتصرف ' : '−'}${fmt(x.amount)} ج</td><td colspan="2" style="font-size:12px">${esc(x.created_by_name || '')}</td><td>${admin ? `<button class="pr-btn sm red" data-prdel="${x.id}">🗑️</button>` : ''}</td></tr>`).join('') : `<tr class="sub"><td colspan="12">مفيش خصومات ولا إضافات الشهر ده.</td></tr>`;
           return r; }).join('')}
-        <tr><td colspan="3"><b>الإجمالي</b></td><td><b>${fmt(T.base)}</b></td><td class="pos"><b>${fmt(T.comm)}</b></td><td class="pos"><b>${fmt(T.bonus - T.comm)}</b></td><td colspan="2" class="neg"><b>${fmt(T.ded)}</b></td><td class="net">${fmt(T.net)}</td><td><b>${fmt(T.paid)}</b></td><td colspan="2"></td></tr>
+        <tr><td colspan="3"><b>الإجمالي</b></td><td><b>${fmt(T.base)}</b></td><td class="pos"><b>${fmt(T.comm)}</b></td><td class="pos"><b>${fmt(T.bonus - T.comm)}</b></td><td class="neg"><b>${T.dd ? '−' + fmt(T.dd) : '—'}</b></td><td class="neg"><b>${T.adv ? '−' + fmt(T.adv) : '—'}</b></td><td class="net">${fmt(T.net)}</td><td><b>${fmt(T.paid)}</b></td><td colspan="2"></td></tr>
         </tbody></table></div>` : '<p style="color:var(--muted)">لسه مفيش موظفين — دوس "➕ موظف جديد".</p>'}</div>`;
     }
     if(S.tab === 'entries'){
