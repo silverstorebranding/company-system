@@ -7050,7 +7050,7 @@ async function exportToSheet(btn) {
     const { r, p } = parse(hash);
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
-    if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
+    if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
     const al = allowedSet();
     if(r === 'dept') return al.has('dept:' + p);
