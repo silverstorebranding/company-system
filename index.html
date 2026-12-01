@@ -4603,7 +4603,9 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
-    root.innerHTML = Bar() + daySum + teamBox + daily + body;
+    const srch = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-search"></div>' : '';   // 🔎 بحث في كل أوردرات Squad برقم العميل
+    root.innerHTML = Bar() + srch + daySum + teamBox + daily + body;
+    if(srch && window.SqSearch) window.SqSearch.mount();
     if(daySum && window.SqDaySum) window.SqDaySum.mount();
     wireAppEvents();
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
@@ -21562,6 +21564,54 @@ table.cs tr.cs-open td{background:#fff7dd}
     start();
   }
   window.BarScan = { open, close };
+})();
+</script>
+<script>
+/* 🔎 Squad ← بحث برقم العميل في كل أوردرات Squad (أي بنت · أي تاريخ) وتفاصيل كل أوردر */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const dig = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+  const ST = { pending:'⏳ قيد التنفيذ', delivered:'✅ اتسلم', undelivered:'↩️ ماتسلمش', cancelled:'🚫 ملغي' };
+  const R = { q:'', busy:false, list:null, err:'', names:null, open:{} };
+  async function names(){ if(R.names) return R.names; const { data } = await sb().from('profiles').select('id, full_name, username'); R.names = {}; (data || []).forEach(p => R.names[p.id] = p.full_name || p.username || '—'); return R.names; }
+  async function search(){
+    const d = dig(R.q); if(d.length < 6){ R.err = 'اكتب 6 أرقام على الأقل من رقم العميل.'; R.list = null; return draw(); }
+    const k = d.slice(-10); R.busy = true; R.err = ''; draw();
+    try{
+      const [N, r] = await Promise.all([names(), sb().from('orders').select('*').ilike('customer_phone', '%' + k + '%').order('created_at', { ascending:false }).limit(100)]);
+      if(r.error) throw r.error; R.list = r.data || []; R.open = {}; if(R.list.length === 1) R.open[R.list[0].id] = true;
+    }catch(e){ R.err = e.message; R.list = null; }
+    R.busy = false; draw();
+  }
+  function draw(){
+    const el = document.getElementById('sq-search'); if(!el) return;
+    const N = R.names || {}, L = R.list;
+    const dt = v => v ? new Date(v).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
+    const f = (l, v) => v != null && v !== '' ? `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line,#ddd)"><span style="min-width:110px;color:var(--muted,#777)">${l}</span><b style="white-space:pre-wrap;word-break:break-word">${v}</b></div>` : '';
+    el.innerHTML = `<div class="sq-tablecard" style="margin:0 0 12px;padding:10px 12px">
+      <form id="sqsF" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:15px">🔎 دوّر برقم العميل</b>
+        <input id="sqsQ" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(R.q)}" style="flex:1;min-width:180px;padding:9px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit;direction:ltr;text-align:right">
+        <button type="submit" class="sq-btn pri" style="padding:8px 16px" ${R.busy ? 'disabled' : ''}>${R.busy ? '⏳' : 'دوّر'}</button>${L ? '<button type="button" class="sq-btn" id="sqsX" style="padding:8px 12px">✕</button>' : ''}</form>
+      ${R.err ? `<div style="color:#b3261e;font-size:13px;margin-top:6px">⚠️ ${esc(R.err)}</div>` : ''}
+      ${L ? (L.length ? `<div style="font-size:13px;color:var(--muted,#777);margin:8px 0 4px">${L.length} أوردر بالرقم ده${L.length >= 100 ? ' (أحدث 100)' : ''} — دوس على الأوردر تشوف تفاصيله</div>` + L.map(o => {
+        const op = R.open[o.id];
+        return `<div style="border:1px solid var(--line,#ddd);border-radius:10px;margin-top:6px;overflow:hidden">
+          <div data-sqs="${o.id}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 10px;cursor:pointer;background:${op ? 'var(--chip,#f3ede0)' : 'transparent'}">
+            <b>${op ? '🔽' : '◀️'} ${esc(o.customer_name || '—')}</b><span dir="ltr">${esc(o.customer_phone || '')}</span><span>💰 ${Number(o.amount || 0).toLocaleString('ar-EG')} ج</span>
+            <span>${esc(ST[o.status] || o.status || '⏳ قيد التنفيذ')}</span><span style="color:var(--muted,#777);font-size:12.5px;margin-inline-start:auto">${esc(dt(o.created_at))} · 👩‍💼 ${esc(N[o.agent_id] || '—')}</span></div>
+          ${op ? `<div style="padding:6px 12px 10px;font-size:14px">
+            ${f('👤 العميل', esc(o.customer_name))}${f('📞 الموبايل', `<span dir="ltr">${esc(o.customer_phone)}</span>`)}${f('📍 العنوان', esc(o.customer_address))}
+            ${f('🏷️ البراند', esc(o.order_type))}${f('🧭 المصدر', esc(o.page_name))}${f('🛒 الطلب', esc(o.order_details))}${f('📏 المقاس', esc(o.size))}
+            ${f('💰 السعر', Number(o.amount || 0).toLocaleString('ar-EG') + ' ج')}${f('📌 الحالة', esc(ST[o.status] || o.status || 'قيد التنفيذ'))}
+            ${f('👩‍💼 سجّلته', esc(N[o.agent_id] || '—'))}${f('🕒 اتسجل', esc(dt(o.created_at)))}${o.notes ? f('📝 ملاحظات', esc(o.notes)) : ''}</div>` : ''}</div>`; }).join('')
+        : '<div style="margin-top:8px;color:var(--muted,#777)">مفيش أوردرات في Squad بالرقم ده.</div>') : ''}
+    </div>`;
+    el.querySelector('#sqsF').onsubmit = e => { e.preventDefault(); R.q = el.querySelector('#sqsQ').value; search(); };
+    const x = el.querySelector('#sqsX'); if(x) x.onclick = () => { R.q = ''; R.list = null; R.err = ''; draw(); };
+    el.querySelectorAll('[data-sqs]').forEach(b => b.onclick = () => { R.open[b.dataset.sqs] = !R.open[b.dataset.sqs]; draw(); });
+  }
+  window.SqSearch = { mount: draw };
 })();
 </script>
 </body>
