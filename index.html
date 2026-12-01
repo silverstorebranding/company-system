@@ -7604,7 +7604,7 @@ table.pr tr.out td{background:#fff5f4}
       S.err = /does not exist|relation|schema cache|Could not find/i.test(e.message)
         ? 'جداول المخزن لسه مش موجودة في Supabase — لازم كود الـ SQL يتشغّل الأول.'
         : 'مقدرناش نجيب بيانات المخزن: ' + e.message;
-    } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; if(S.tab === 'day') setTimeout(loadDay, 0); }
+    } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; if(S.tab === 'day') setTimeout(loadDay, 0); try{ U.cnt = null; }catch(e){} }
     draw();
     if(!e && S.brand === 'kidzzly' && !(S.items || []).length && !S.seedTried){ S.seedTried = true; seedKid(); }
     // 💰 سعر القطعة الافتراضي لـ Kidzzly (110 ج) للأصناف اللي مالهاش سعر
@@ -8297,59 +8297,88 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     </div>`;
   }
 
-  /* 🏷️ الباركود: كل صنف (منتج + مقاس) بيتربط باستيكر برقمه — الرقم بيتحفظ في خانة الكود (sku) بتاعة الصنف
-     وبعد كده في ➖ إخراج: 📷 امسح ← الصنف بيتعرف لوحده وكل مسحة = قطعة */
+  /* 🏷️ الباركود — استيكر مختلف على كل قطعة (جدول inv_units: رقم الاستيكر ← الصنف + في المخزن / خرجت)
+     - تسجيل: تختار الصنف (المنتج + المقاس) وتمسح كل استيكرات قطعه ورا بعض
+     - إخراج (➖ إخراج ← 📷): كل استيكر بيتمسح = قطعة من صنفه، ولما تسجّل الإخراج الاستيكرات بتتعلّم إنها خرجت */
+  const U = { cnt:null, missing:false, err:'' };   // cnt[item_id] = عدد الاستيكرات اللي لسه في المخزن
+  async function loadUnits(){
+    try{
+      const ids = (S.items || []).map(i => i.id); if(!ids.length){ U.cnt = {}; return; }
+      let all = [], off = 0;
+      for(;;){ const r = await sb().from('inv_units').select('item_id').eq('status', 'in').in('item_id', ids).range(off, off + 999);
+        if(r.error) throw r.error; all = all.concat(r.data || []); if(!r.data || r.data.length < 1000) break; off += 1000; }
+      U.cnt = {}; all.forEach(x => U.cnt[x.item_id] = (U.cnt[x.item_id] || 0) + 1); U.missing = false;
+    }catch(e){ U.missing = /inv_units|relation|schema cache|does not exist/i.test(e.message || ''); U.err = U.missing ? '' : e.message; U.cnt = {}; }
+    if(S.tab === 'barcode') draw();
+  }
   function vBarcode(){
-    const L = active().slice().sort((a, b) => (a.sku ? 1 : 0) - (b.sku ? 1 : 0) || String(a.name).localeCompare(String(b.name), 'ar'));
-    const n = L.filter(i => i.sku).length, q = (S.bq || '').trim();
-    const R = q ? L.filter(i => [i.name, i.sku].some(v => String(v || '').includes(q))) : L;
+    if(U.cnt === null){ loadUnits(); return '<div class="card"><p class="none">⏳ بيحمّل الاستيكرات...</p></div>'; }
+    if(U.missing) return `<div class="card" style="border:2px dashed #e0a020"><b>⚙️ الباركود محتاج يتفعّل:</b> الأدمن يشغّل ملف <code>inv_units.sql</code> مرة واحدة في Supabase ← SQL Editor.</div>`;
+    const L = active().slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    const tagged = L.reduce((t, i) => t + (U.cnt[i.id] || 0), 0), total = L.reduce((t, i) => t + Number(i.qty || 0), 0);
     return `<div class="card">
-      <h3 style="margin-top:0">🏷️ ربط الباركود بالأصناف</h3>
-      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">دوس <b>📷 اربط</b> جنب الصنف وامسح الاستيكر اللي هيتلزق عليه بكاميرا الموبايل (أو اكتب رقمه). كل صنف (منتج + مقاس) ليه استيكر لوحده.</p>
+      <h3 style="margin-top:0">🏷️ استيكر على كل قطعة</h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">لزّق استيكر على كل قطعة، ودوس <b>📷 سجّل قطع</b> جنب المقاس بتاعها وامسح استيكراتها ورا بعض. كل استيكر بيتسجل قطعة من المقاس ده. ولما تخرّج من ➖ إخراج بتمسحهم تاني ويخرجوا من المقاس.</p>
+      ${U.err ? `<p style="color:#b3261e">⚠️ ${esc(U.err)}</p>` : ''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        <span style="font-weight:800;font-size:15px">✅ ${n} من ${L.length} صنف مربوطين</span>
-        <button class="inv-btn" data-act="bc-check" style="margin-inline-start:auto">📷 امسح استيكر وشوف مربوط بإيه</button></div>
-      <input type="search" class="inv-in" id="invBQ" placeholder="🔍 دوّر باسم الصنف أو رقم الباركود" value="${esc(S.bq || '')}" style="margin-bottom:10px">
-      <div class="tablewrap"><table class="pr"><tr><th>الصنف</th><th>الباركود</th><th>الرصيد</th><th></th></tr>
-      ${R.map(i => `<tr${i.sku ? '' : ' style="background:#fdf6e8"'}><td class="lbl">${esc(i.name)}</td><td dir="ltr" style="font-weight:700">${i.sku ? esc(i.sku) : '<span style="color:#b3261e">لسه</span>'}</td><td class="num">${fmtN(i.qty)}</td>
-        <td style="white-space:nowrap"><button class="inv-btn sm ${i.sku ? '' : 'green'}" data-bc-link="${i.id}">📷 ${i.sku ? 'غيّر' : 'اربط'}</button>${i.sku ? ` <button class="inv-btn sm" data-bc-del="${i.id}" title="شيل الباركود">✕</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="none">مفيش أصناف.</td></tr>'}
+        <span style="font-weight:800;font-size:15px">🏷️ ${fmtN(tagged)} قطعة عليها استيكر من ${fmtN(total)} في المخزن</span>
+        <button class="inv-btn" data-act="bc-check" style="margin-inline-start:auto">📷 امسح استيكر وشوف تبع إيه</button></div>
+      <div class="tablewrap"><table class="pr"><tr><th>الصنف</th><th>في المخزن</th><th>🏷️ عليها استيكر</th><th>من غير استيكر</th><th></th></tr>
+      ${L.map(i => { const t = U.cnt[i.id] || 0, q = Number(i.qty || 0), left = q - t;
+        return `<tr><td class="lbl">${esc(i.name)}</td><td class="num">${fmtN(q)}</td><td class="num"><b style="color:var(--ok)">${fmtN(t)}</b></td>
+        <td class="num">${left > 0 ? `<b style="color:#b3261e">${fmtN(left)}</b>` : left < 0 ? `<span style="color:#b3261e" title="استيكرات أكتر من الرصيد">⚠️ ${fmtN(-left)} زيادة</span>` : '✅'}</td>
+        <td><button class="inv-btn sm green" data-bc-reg="${i.id}">📷 سجّل قطع</button></td></tr>`; }).join('') || '<tr><td colspan="5" class="none">مفيش أصناف.</td></tr>'}
       </table></div></div>`;
   }
-  async function bcLink(id){
+  // 📷 تسجيل استيكرات قطع صنف معيّن (مسح متواصل)
+  function bcRegister(id){
     const it = itemById(id); if(!it || !window.BarScan) return;
-    window.BarScan.open({ title:'📷 امسح استيكر: ' + it.name, hint: it.sku ? 'مربوط دلوقتي بـ ' + it.sku + ' — المسح هيغيّره' : '', onCode: async code => {
-      const dupL = (S.items || []).find(x => String(x.sku || '').trim() === code && String(x.id) !== String(id));
-      if(dupL) return '❌ الاستيكر ده مربوط بـ "' + dupL.name + '" — شيله منه الأول';
-      const { data: dupD } = await sb().from('inv_items').select('id, name').eq('sku', code).neq('id', id).limit(1);
-      if(dupD && dupD.length) return '❌ الاستيكر ده مربوط بـ "' + dupD[0].name + '" (في مخزن تاني)';
-      const { error } = await sb().from('inv_items').update({ sku:code }).eq('id', id);
+    let n = 0;
+    window.BarScan.open({ continuous:true, title:'📷 سجّل قطع: ' + it.name, hint:'امسح استيكر كل قطعة من المقاس ده ورا بعض — لما تخلص دوس ✅ خلصت', onClose: () => { if(n){ S.msg = `✅ اتسجل ${n} استيكر على "${it.name}".`; S.msgErr = false; } loadUnits(); }, onCode: async code => {
+      const { data: ex } = await sb().from('inv_units').select('code, item_id, status').eq('code', code).maybeSingle();
+      if(ex){ const o = itemById(ex.item_id); return String(ex.item_id) === String(id) ? '⚠️ الاستيكر ده متسجل خلاص على نفس المقاس' : '❌ الاستيكر ده متسجل على "' + (o ? o.name : 'صنف تاني') + '"'; }
+      const { error } = await sb().from('inv_units').insert({ code, item_id:Number(id), status:'in', in_by:myName() });
       if(error) return '❌ ' + error.message;
-      it.sku = code; S.msg = '✅ "' + it.name + '" اتربط بالباركود ' + code; S.msgErr = false; draw();
-      return '✅ اتربط';
+      n++; U.cnt[id] = (U.cnt[id] || 0) + 1;
+      return `✅ اتسجل (${n}) — ${it.name}: ${fmtN(U.cnt[id])} من ${fmtN(it.qty)} عليهم استيكر`;
     } });
   }
-  async function bcDel(id){
-    const it = itemById(id); if(!it || !confirm('تشيل الباركود ' + it.sku + ' من "' + it.name + '"؟')) return;
-    const { error } = await sb().from('inv_items').update({ sku:null }).eq('id', id);
-    if(error) return flash('❌ ' + error.message, true);
-    it.sku = null; S.msg = '✅ اتشال الباركود.'; S.msgErr = false; draw();
-  }
-  const bySku = code => active().find(i => String(i.sku || '').trim() === String(code).trim());
   function bcCheck(){
     if(!window.BarScan) return;
-    window.BarScan.open({ continuous:true, title:'📷 امسح أي استيكر', onCode: code => { const it = bySku(code); return it ? '✅ ' + it.name + ' — الرصيد ' + fmtN(it.qty) : '❌ ' + code + ' مش مربوط بأي صنف'; } });
+    window.BarScan.open({ continuous:true, title:'📷 امسح أي استيكر', onCode: async code => {
+      const { data: ex } = await sb().from('inv_units').select('item_id, status, in_at, out_at').eq('code', code).maybeSingle();
+      if(!ex) return '❌ ' + code + ' مش متسجل على أي صنف';
+      const it = (S.items || []).find(i => String(i.id) === String(ex.item_id));
+      return (ex.status === 'out' ? '⚠️ خرجت من المخزن — ' : '✅ في المخزن — ') + (it ? it.name : 'صنف من مخزن تاني');
+    } });
   }
-  // ➖ إخراج بالمسح: كل مسحة = قطعة من الصنف ده
+  // ➖ إخراج بالمسح: كل استيكر = قطعة من صنفه (والاستيكرات بتتعلّم إنها خرجت لما تسجّل الإخراج)
+  S.outCodes = S.outCodes || [];
   function scanOut(){
     if(!window.BarScan) return;
-    window.BarScan.open({ continuous:true, title:'📷 إخراج — امسح كل قطعة', hint:'كل مسحة بتزوّد قطعة. لما تخلص دوس ✅ خلصت وبعدين "سجّل الإخراج".', onClose: () => draw(), onCode: code => {
-      const it = bySku(code); if(!it) return '❌ الباركود ' + code + ' مش مربوط بصنف — اربطه من 🏷️ الباركود';
+    window.BarScan.open({ continuous:true, title:'📷 إخراج — امسح استيكر كل قطعة', hint:'لما تخلص دوس ✅ خلصت وبعدين "سجّل الإخراج".', onClose: () => draw(), onCode: async code => {
+      if(S.outCodes.some(x => x.code === code)) return '⚠️ القطعة دي اتمسحت خلاص';
+      const { data: ex, error } = await sb().from('inv_units').select('code, item_id, status').eq('code', code).maybeSingle();
+      if(error) return '❌ ' + (/inv_units|relation|does not exist/i.test(error.message) ? 'شغّل ملف inv_units.sql الأول' : error.message);
+      if(!ex) return '❌ الاستيكر ' + code + ' مش متسجل — سجّله من 🏷️ الباركود';
+      if(ex.status === 'out') return '❌ القطعة دي خرجت من المخزن قبل كده';
+      const it = itemById(ex.item_id); if(!it) return '❌ القطعة دي تبع مخزن تاني';
+      S.outCodes.push({ code, item:String(it.id) });
       let ln = S.lines.find(l => String(l.item) === String(it.id));
       if(!ln){ const empty = S.lines.find(l => !l.item); if(empty){ empty.item = String(it.id); empty.qty = ''; ln = empty; } else { ln = { item:String(it.id), qty:'' }; S.lines.push(ln); } }
       ln.qty = String((Number(ln.qty) || 0) + 1);
-      const tot = S.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
-      return '✅ ' + it.name + ' × ' + ln.qty + (Number(ln.qty) > Number(it.qty || 0) ? ' ⚠️ أكتر من الرصيد (' + fmtN(it.qty) + ')' : '') + ' · الإجمالي ' + tot + ' قطعة';
+      return '✅ ' + it.name + ' × ' + ln.qty + ' · الإجمالي ' + S.outCodes.length + ' قطعة';
     } });
+  }
+  // بعد ما الإخراج يتسجّل: الاستيكرات اللي اتمسحت بتتعلّم إنها خرجت
+  async function markOutCodes(note, lines){
+    if(!S.outCodes.length) return;
+    // بس الاستيكرات اللي أصنافها لسه في الإخراج، وبحد أقصى الكمية اللي اتسجلت لكل صنف
+    const left = {}; (lines || []).forEach(l => left[String(l.item)] = (left[String(l.item)] || 0) + (Number(l.qty) || 0));
+    const codes = S.outCodes.filter(x => left[x.item] > 0 && left[x.item]-- > 0).map(x => x.code); S.outCodes = [];
+    if(!codes.length) return;
+    try{ await sb().from('inv_units').update({ status:'out', out_at:new Date().toISOString(), out_by:myName(), out_note:note || null }).in('code', codes); }catch(e){}
+    U.cnt = null;
   }
 
   function vCount(){
@@ -8750,9 +8779,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const sk = root.querySelector('[data-act=save-kid]'); if(sk) sk.onclick = saveKid;
     const so = root.querySelector('[data-act=scan-out]'); if(so) so.onclick = scanOut;
     const bck = root.querySelector('[data-act=bc-check]'); if(bck) bck.onclick = bcCheck;
-    root.querySelectorAll('[data-bc-link]').forEach(b => b.onclick = () => bcLink(b.dataset.bcLink));
-    root.querySelectorAll('[data-bc-del]').forEach(b => b.onclick = () => bcDel(b.dataset.bcDel));
-    const bq = root.querySelector('#invBQ'); if(bq) bq.oninput = () => { S.bq = bq.value; const p = bq.selectionStart; draw(); const n = document.getElementById('invBQ'); if(n){ n.focus(); try{ n.setSelectionRange(p, p); }catch(e){} } };
+    root.querySelectorAll('[data-bc-reg]').forEach(b => b.onclick = () => bcRegister(b.dataset.bcReg));
     const kq = root.querySelector('[data-act=kqp]'); if(kq) kq.onclick = loadKidQP;
     if(S.brand === 'kidzzly' && S.tab === 'stock' && !S.kqp) setTimeout(loadKidQP, 0);
     const qh = root.querySelector('[data-act=qp-hide]'); if(qh) qh.onclick = () => { S.qpHide = true; try{ localStorage.setItem('inv_qp_hide', '1'); }catch(e){} draw(); };
@@ -8836,6 +8863,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       for(const l of lines) if(l.cost != null) await sb().from('inv_items').update({ cost: l.cost }).eq('id', l.item);
     }
     S.buy = null;
+    if(kind === 'out') await markOutCodes(S.note.trim(), lines);   // 🏷️ الاستيكرات اللي اتمسحت = خرجت
     const n = rows.length;
     S.lines = [{ item:'', qty:'' }]; S.note = '';
     S.msg = `✅ اتسجّل ${kind === 'out' ? 'إخراج' : 'إدخال'} ${n} صنف.`; S.msgErr = false;
