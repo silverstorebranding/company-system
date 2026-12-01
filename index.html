@@ -7531,7 +7531,7 @@ table.pr tr.out td{background:#fff5f4}
   const myName = () => me().full_name || me().username || '';
 
   const TABS = [
-    ['stock', '📦 المخزون'], ['in', '➕ إدخال'], ['out', '➖ إخراج'],
+    ['stock', '📦 المخزون'], ['in', '➕ إدخال'], ['out', '➖ إخراج'], ['barcode', '🏷️ الباركود'],
     ['count', '📋 جرد'], ['moves', '🕘 الحركات'], ['day', '🗓️ ملخص اليوم'], ['buy', '📊 المشتريات'], ['rep', '🖨️ تقارير الطباعة'], ['items', '🏷️ الأصناف']
   ];
   const KIND = { in: ['إدخال', 'in'], out: ['إخراج', 'out'], adjust: ['تسوية جرد', 'adj'] };
@@ -7653,7 +7653,7 @@ table.pr tr.out td{background:#fff5f4}
     if(!S.items.length && S.tab !== 'items' && S.tab !== 'admin' && S.tab !== 'rep')
       return h + `<div class="card"><p class="none" style="margin-bottom:10px">لسه مفيش أصناف. ابدأ بإضافة الأصناف ورصيدها الحالي.</p><button class="inv-btn pri" data-tab="items">🏷️ ضيف أول صنف</button></div>`;
     if(S.tab === 'stock' && S.brand === 'kidzzly') return h + (S.qpHide ? `<div style="margin:0 0 10px"><button class="inv-btn sm" data-act="qp-show">👁️ اظهر قطع QP</button></div>` : vKidQP()) + vStock();   // 🚚 قطع Kidzzly عند QP فوق المخزون
-    return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin }[S.tab])();
+    return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin, barcode:vBarcode }[S.tab])();
   }
 
   function vStock(){
@@ -8272,6 +8272,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const isOut = kind === 'out';
     return (isOut ? pkHtml() : '') + `<div class="card inv-form">
       <h3 style="margin-top:0">${isOut ? '➖ إخراج أصناف من المخزن' : '➕ إدخال أصناف للمخزن'}</h3>
+      ${isOut ? `<button class="inv-btn green" data-act="scan-out" style="width:100%;font-size:17px;padding:14px;margin-bottom:12px">📷 امسح الباركود — كل مسحة = قطعة</button>` : ''}
       <p class="none" style="margin:0 0 12px">${isOut ? 'مثلاً: تجهيز أوردرات، تالف، تحويل.' : 'اختار نوع الإدخال — "المشتريات" بس هي اللي بتتحسب في تقرير المشتريات.'} تقدر تضيف كذا صنف في نفس المرة.</p>
       ${isOut ? '' : `<div class="inv-tabs" style="margin-bottom:12px">${Object.entries(SRC).map(([k, l]) => `<button class="inv-tab ${S.src === k ? 'on' : ''}" data-src="${k}">${l}</button>`).join('')}</div>`}
       ${S.lines.map((l, idx) => { const it = itemById(l.item); const buy = !isOut && S.src === 'purchase';
@@ -8294,6 +8295,61 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       ${!isOut && S.src === 'purchase' ? '<p class="none" style="margin:8px 0 0">سعر القطعة لو سبته فاضي هيتحسب بسعر التكلفة المسجّل للصنف. ولو كتبته، هيتحفظ كآخر سعر شراء للصنف.</p>' : ''}
       <div style="margin-top:14px"><button class="inv-btn ${isOut ? 'red' : 'green'}" data-act="save-move" data-kind="${kind}" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳ بيسجّل...' : isOut ? 'سجّل الإخراج' : 'سجّل الإدخال'}</button></div>
     </div>`;
+  }
+
+  /* 🏷️ الباركود: كل صنف (منتج + مقاس) بيتربط باستيكر برقمه — الرقم بيتحفظ في خانة الكود (sku) بتاعة الصنف
+     وبعد كده في ➖ إخراج: 📷 امسح ← الصنف بيتعرف لوحده وكل مسحة = قطعة */
+  function vBarcode(){
+    const L = active().slice().sort((a, b) => (a.sku ? 1 : 0) - (b.sku ? 1 : 0) || String(a.name).localeCompare(String(b.name), 'ar'));
+    const n = L.filter(i => i.sku).length, q = (S.bq || '').trim();
+    const R = q ? L.filter(i => [i.name, i.sku].some(v => String(v || '').includes(q))) : L;
+    return `<div class="card">
+      <h3 style="margin-top:0">🏷️ ربط الباركود بالأصناف</h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">دوس <b>📷 اربط</b> جنب الصنف وامسح الاستيكر اللي هيتلزق عليه بكاميرا الموبايل (أو اكتب رقمه). كل صنف (منتج + مقاس) ليه استيكر لوحده.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <span style="font-weight:800;font-size:15px">✅ ${n} من ${L.length} صنف مربوطين</span>
+        <button class="inv-btn" data-act="bc-check" style="margin-inline-start:auto">📷 امسح استيكر وشوف مربوط بإيه</button></div>
+      <input type="search" class="inv-in" id="invBQ" placeholder="🔍 دوّر باسم الصنف أو رقم الباركود" value="${esc(S.bq || '')}" style="margin-bottom:10px">
+      <div class="tablewrap"><table class="pr"><tr><th>الصنف</th><th>الباركود</th><th>الرصيد</th><th></th></tr>
+      ${R.map(i => `<tr${i.sku ? '' : ' style="background:#fdf6e8"'}><td class="lbl">${esc(i.name)}</td><td dir="ltr" style="font-weight:700">${i.sku ? esc(i.sku) : '<span style="color:#b3261e">لسه</span>'}</td><td class="num">${fmtN(i.qty)}</td>
+        <td style="white-space:nowrap"><button class="inv-btn sm ${i.sku ? '' : 'green'}" data-bc-link="${i.id}">📷 ${i.sku ? 'غيّر' : 'اربط'}</button>${i.sku ? ` <button class="inv-btn sm" data-bc-del="${i.id}" title="شيل الباركود">✕</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="none">مفيش أصناف.</td></tr>'}
+      </table></div></div>`;
+  }
+  async function bcLink(id){
+    const it = itemById(id); if(!it || !window.BarScan) return;
+    window.BarScan.open({ title:'📷 امسح استيكر: ' + it.name, hint: it.sku ? 'مربوط دلوقتي بـ ' + it.sku + ' — المسح هيغيّره' : '', onCode: async code => {
+      const dupL = (S.items || []).find(x => String(x.sku || '').trim() === code && String(x.id) !== String(id));
+      if(dupL) return '❌ الاستيكر ده مربوط بـ "' + dupL.name + '" — شيله منه الأول';
+      const { data: dupD } = await sb().from('inv_items').select('id, name').eq('sku', code).neq('id', id).limit(1);
+      if(dupD && dupD.length) return '❌ الاستيكر ده مربوط بـ "' + dupD[0].name + '" (في مخزن تاني)';
+      const { error } = await sb().from('inv_items').update({ sku:code }).eq('id', id);
+      if(error) return '❌ ' + error.message;
+      it.sku = code; S.msg = '✅ "' + it.name + '" اتربط بالباركود ' + code; S.msgErr = false; draw();
+      return '✅ اتربط';
+    } });
+  }
+  async function bcDel(id){
+    const it = itemById(id); if(!it || !confirm('تشيل الباركود ' + it.sku + ' من "' + it.name + '"؟')) return;
+    const { error } = await sb().from('inv_items').update({ sku:null }).eq('id', id);
+    if(error) return flash('❌ ' + error.message, true);
+    it.sku = null; S.msg = '✅ اتشال الباركود.'; S.msgErr = false; draw();
+  }
+  const bySku = code => active().find(i => String(i.sku || '').trim() === String(code).trim());
+  function bcCheck(){
+    if(!window.BarScan) return;
+    window.BarScan.open({ continuous:true, title:'📷 امسح أي استيكر', onCode: code => { const it = bySku(code); return it ? '✅ ' + it.name + ' — الرصيد ' + fmtN(it.qty) : '❌ ' + code + ' مش مربوط بأي صنف'; } });
+  }
+  // ➖ إخراج بالمسح: كل مسحة = قطعة من الصنف ده
+  function scanOut(){
+    if(!window.BarScan) return;
+    window.BarScan.open({ continuous:true, title:'📷 إخراج — امسح كل قطعة', hint:'كل مسحة بتزوّد قطعة. لما تخلص دوس ✅ خلصت وبعدين "سجّل الإخراج".', onClose: () => draw(), onCode: code => {
+      const it = bySku(code); if(!it) return '❌ الباركود ' + code + ' مش مربوط بصنف — اربطه من 🏷️ الباركود';
+      let ln = S.lines.find(l => String(l.item) === String(it.id));
+      if(!ln){ const empty = S.lines.find(l => !l.item); if(empty){ empty.item = String(it.id); empty.qty = ''; ln = empty; } else { ln = { item:String(it.id), qty:'' }; S.lines.push(ln); } }
+      ln.qty = String((Number(ln.qty) || 0) + 1);
+      const tot = S.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0);
+      return '✅ ' + it.name + ' × ' + ln.qty + (Number(ln.qty) > Number(it.qty || 0) ? ' ⚠️ أكتر من الرصيد (' + fmtN(it.qty) + ')' : '') + ' · الإجمالي ' + tot + ' قطعة';
+    } });
   }
 
   function vCount(){
@@ -8692,6 +8748,11 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     root.querySelectorAll('[data-del-move]').forEach(b => b.onclick = () => delMove(b.dataset.delMove));
     const si = root.querySelector('[data-act=save-item]'); if(si) si.onclick = saveItem;
     const sk = root.querySelector('[data-act=save-kid]'); if(sk) sk.onclick = saveKid;
+    const so = root.querySelector('[data-act=scan-out]'); if(so) so.onclick = scanOut;
+    const bck = root.querySelector('[data-act=bc-check]'); if(bck) bck.onclick = bcCheck;
+    root.querySelectorAll('[data-bc-link]').forEach(b => b.onclick = () => bcLink(b.dataset.bcLink));
+    root.querySelectorAll('[data-bc-del]').forEach(b => b.onclick = () => bcDel(b.dataset.bcDel));
+    const bq = root.querySelector('#invBQ'); if(bq) bq.oninput = () => { S.bq = bq.value; const p = bq.selectionStart; draw(); const n = document.getElementById('invBQ'); if(n){ n.focus(); try{ n.setSelectionRange(p, p); }catch(e){} } };
     const kq = root.querySelector('[data-act=kqp]'); if(kq) kq.onclick = loadKidQP;
     if(S.brand === 'kidzzly' && S.tab === 'stock' && !S.kqp) setTimeout(loadKidQP, 0);
     const qh = root.querySelector('[data-act=qp-hide]'); if(qh) qh.onclick = () => { S.qpHide = true; try{ localStorage.setItem('inv_qp_hide', '1'); }catch(e){} draw(); };
@@ -21404,6 +21465,73 @@ table.cs tr.cs-open td{background:#fff7dd}
   render = function(){ _render.apply(this, arguments); if(isAT()) mount(); };
   window.addEventListener('hashchange', () => { if(isAT()) setTimeout(mount, 0); });
   const w0 = setInterval(() => { if(me().id && sb()){ clearInterval(w0); if(isAT()) mount(); } }, 700);
+})();
+</script>
+<style>
+.bs-wrap{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:10px;color:#fff;font-family:inherit}
+.bs-wrap h3{margin:0;font-size:18px;text-align:center}
+.bs-cam{width:min(460px,100%);aspect-ratio:4/3;background:#000;border-radius:14px;overflow:hidden;position:relative}
+.bs-cam video{width:100%;height:100%;object-fit:cover}
+.bs-cam:after{content:'';position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff3b30;box-shadow:0 0 8px #ff3b30}
+#bsH5{width:100%}
+.bs-msg{min-height:22px;font-weight:700;text-align:center;font-size:15px}
+.bs-row{display:flex;gap:8px;width:min(460px,100%)}
+.bs-row input{flex:1;padding:10px;border-radius:10px;border:none;font:inherit;font-size:16px;direction:ltr}
+.bs-row button,.bs-close{padding:10px 16px;border-radius:10px;border:none;font:inherit;font-weight:800;cursor:pointer}
+.bs-close{background:#fff;color:#111;width:min(460px,100%)}
+</style>
+<script>
+/* 📷 قارئ باركود بالكاميرا (للمخزن): window.BarScan.open({ title, continuous, onCode(code) → رسالة | false })
+   - BarcodeDetector اللي في المتصفح (أندرويد) ولو مش موجود html5-qrcode (آيفون) — وخانة تكتب فيها الرقم بإيدك
+   - continuous: الكاميرا بتفضل مفتوحة وكل مسحة بتتبعت (ونفس الكود مايتقريش تاني قبل 1.5 ثانية) */
+(function(){
+  let W = null, stream = null, timer = null, h5 = null, last = '', lastAt = 0, opts = {};
+  const beep = ok => { try{ const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = ok ? 1200 : 300; g.gain.value = .15; o.connect(g); g.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, ok ? 120 : 300); }catch(e){} try{ navigator.vibrate && navigator.vibrate(ok ? 60 : [80, 60, 80]); }catch(e){} };
+  const setMsg = (t, bad) => { const m = W && W.querySelector('.bs-msg'); if(m){ m.textContent = t || ''; m.style.color = bad ? '#ffb4ab' : '#a8f0c0'; } };
+  async function hit(code){
+    code = String(code || '').trim(); if(!code) return;
+    const now = Date.now(); if(code === last && now - lastAt < 1500) return; last = code; lastAt = now;
+    let r; try{ r = await (opts.onCode ? opts.onCode(code) : null); }catch(e){ r = '⚠️ ' + e.message; }
+    const bad = r === false || (typeof r === 'string' && /^(❌|⚠️)/.test(r));
+    beep(!bad); setMsg(typeof r === 'string' ? r : bad ? '❌ ' + code : '✅ ' + code, bad);
+    if(!opts.continuous && !bad) close();
+  }
+  async function stop(){ clearInterval(timer); timer = null; if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; } if(h5){ try{ await h5.stop(); }catch(e){} try{ h5.clear(); }catch(e){} h5 = null; } }
+  async function close(){ await stop(); if(W){ W.remove(); W = null; } if(opts.onClose) try{ opts.onClose(); }catch(e){} }
+  async function start(){
+    const cam = W.querySelector('.bs-cam');
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ setMsg('⚠️ المتصفح ده مش بيدعم الكاميرا — اكتب الرقم تحت، أو افتح في Chrome / Safari.', true); return; }
+    try{
+      if('BarcodeDetector' in window){
+        const f = await window.BarcodeDetector.getSupportedFormats().catch(() => []), det = new window.BarcodeDetector(f.length ? { formats:f } : undefined);
+        try{ stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'environment' } }); }catch(e){ stream = await navigator.mediaDevices.getUserMedia({ video:true }); }
+        const v = document.createElement('video'); v.setAttribute('playsinline', ''); v.muted = true; v.srcObject = stream; cam.appendChild(v); await v.play();
+        timer = setInterval(async () => { if(!W || v.readyState < 2) return; try{ const r = await det.detect(v); if(r && r[0]) hit(r[0].rawValue); }catch(e){} }, 250);
+        return;
+      }
+      if(!window.Html5Qrcode) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('مكتبة الكاميرا مااتحملتش')); document.head.appendChild(sc); });
+      cam.innerHTML = '<div id="bsH5"></div>'; cam.style.aspectRatio = 'auto';
+      h5 = new window.Html5Qrcode('bsH5');
+      await h5.start({ facingMode:'environment' }, { fps:10, qrbox:(w, h) => ({ width:Math.round(w * .85), height:Math.round(Math.min(h, w) * .45) }) }, t => hit(t), () => {});
+    }catch(e){
+      const n = e && e.name;
+      setMsg(n === 'NotAllowedError' ? '⚠️ الكاميرا ممنوعة — اسمح للموقع بالكاميرا من إعدادات المتصفح (🔒 جنب اللينك) واعمل Refresh. أو اكتب الرقم تحت.' : '⚠️ الكاميرا مااشتغلتش (' + ((e && e.message) || n || e) + ') — اكتب الرقم تحت.', true);
+    }
+  }
+  function open(o){
+    if(W) close(); opts = o || {}; last = '';
+    W = document.createElement('div'); W.className = 'bs-wrap';
+    W.innerHTML = `<h3>${opts.title || '📷 امسح الباركود'}</h3><div class="bs-cam"></div><div class="bs-msg"></div>
+      <div class="bs-row"><input inputmode="numeric" placeholder="أو اكتب رقم الاستيكر" id="bsIn"><button id="bsOk" style="background:#2f7d55;color:#fff">تمام</button></div>
+      <button class="bs-close">${opts.continuous ? '✅ خلصت' : '✕ إلغاء'}</button>`;
+    document.body.appendChild(W);
+    W.querySelector('.bs-close').onclick = close;
+    const inp = W.querySelector('#bsIn'), ok = () => { const v = inp.value; inp.value = ''; hit(v); last = ''; };
+    W.querySelector('#bsOk').onclick = ok; inp.onkeydown = e => { if(e.key === 'Enter') ok(); };
+    if(opts.hint) setMsg(opts.hint);
+    start();
+  }
+  window.BarScan = { open, close };
 })();
 </script>
 </body>
