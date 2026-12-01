@@ -11389,16 +11389,19 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     if(isInbox()) draw();
   }
 
+  // 🐰 أوردرات bunny lost (من بانل Bunny / رسالة 9 الصبح) ليها تاب لوحدها — مش في المحادثات
+  const isLost = x => String((x && x.body) || '').includes('#LEADS#');
   function counts(){
-    const m = me() || {}, L = S.items || [];
+    const m = me() || {}, A = S.items || [], L = A.filter(x => !isLost(x));
     return {
+      lost: A.filter(x => isLost(x) && x.to_id === m.id && !x.read_at).length,
       unread: L.filter(x => x.to_id === m.id && x.kind === 'message' && !x.read_at).length,
       openTasks: L.filter(x => x.to_id === m.id && x.kind === 'task' && x.status !== 'done').length,
       doneUnseen: L.filter(x => x.from_id === m.id && x.kind === 'task' && x.status === 'done' && !x.sender_seen).length,
     };
   }
   function badge(){
-    const c = counts(), n = c.unread + c.openTasks + c.doneUnseen;
+    const c = counts(), n = c.unread + c.openTasks + c.doneUnseen + (c.lost || 0);
     const b = document.getElementById('ibBadge');
     if(b){ b.textContent = n > 99 ? '99+' : n; b.classList.toggle('on', n > 0); }
     // 📥 الزرار اللي فوق في القايمة
@@ -11422,7 +11425,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     if(seenBusy || document.hidden) return;
     const m = me(), L = S.items || [];
     const pidOf = x => x.to_id === m.id ? x.from_id : x.to_id;
-    const unread = L.filter(x => x.to_id === m.id && x.kind === 'message' && !x.read_at && S.view === 'chats' && S.peer && pidOf(x) === S.peer).map(x => x.id);
+    const unread = L.filter(x => x.to_id === m.id && !x.read_at && ((x.kind === 'message' && !isLost(x) && S.view === 'chats' && S.peer && pidOf(x) === S.peer) || (isLost(x) && S.view === 'lost'))).map(x => x.id);
     const done = L.filter(x => x.from_id === m.id && x.kind === 'task' && x.status === 'done' && !x.sender_seen && (S.view === 'sent' || (S.view === 'chats' && S.peer && pidOf(x) === S.peer))).map(x => x.id);
     if(!unread.length && !done.length) return;
     seenBusy = true;
@@ -11599,7 +11602,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     const x = (L || S.items || []).find(x => x.from_id === id || x.to_id === id); return x ? (x.from_id === id ? x.from_name : x.to_name) : 'حد'; };
   function convs(){
     const m = me(), by = {};
-    (S.items || []).forEach(x => { const pid = peerOf(x); const c = by[pid] = by[pid] || { id:pid, items:[], last:null, unread:0, tasks:0, done:0 };
+    (S.items || []).filter(x => !isLost(x)).forEach(x => { const pid = peerOf(x); const c = by[pid] = by[pid] || { id:pid, items:[], last:null, unread:0, tasks:0, done:0 };
       c.items.push(x); if(!c.last || new Date(x.created_at) > new Date(c.last.created_at)) c.last = x;
       if(x.to_id === m.id && x.kind === 'message' && !x.read_at) c.unread++;
       if(x.to_id === m.id && x.kind === 'task' && x.status !== 'done') c.tasks++;
@@ -11631,7 +11634,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
       <div class="cm-t">${t}</div></div></div>`;
   }
   function thread(pid){
-    const L = (S.items || []).filter(x => peerOf(x) === pid).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const L = (S.items || []).filter(x => peerOf(x) === pid && !isLost(x)).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     const reps = {}; L.forEach(x => { if(x.parent_id) (reps[x.parent_id] = reps[x.parent_id] || []).push(x); });
     let h = '', lastDay = '';
     L.filter(x => !x.parent_id || !L.some(p => p.id === x.parent_id)).forEach(x => {
@@ -11652,9 +11655,20 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     h += `<div class="ib-tabs" style="margin-top:0"><button class="${S.view === 'chats' ? 'on' : ''}" data-cm-view="chats">💬 المحادثات${c.unread ? `<b>${c.unread}</b>` : ''}</button>
       <button class="${S.view === 'tasks' ? 'on' : ''}" data-cm-view="tasks">✅ مهامي اللي لسه${c.openTasks ? `<b>${c.openTasks}</b>` : ''}</button>
       <button class="${S.view === 'sent' ? 'on' : ''}" data-cm-view="sent">📤 مهام بعتها${c.doneUnseen ? `<b>${c.doneUnseen}</b>` : ''}</button>
+      <button class="${S.view === 'lost' ? 'on' : ''}" data-cm-view="lost">🐰 bunny lost${c.lost ? `<b>${c.lost}</b>` : ''}</button>
       <button data-cm-new style="margin-inline-start:auto">✉️ رسالة / مهمة جديدة (لحد أو للكل)</button></div>`;
     if(S.showNew) h += newBox();
     if(!S.items) return h + `<div class="ib-empty">بيحمّل...</div></div>`;
+    if(S.view === 'lost'){
+      const L = S.items.filter(x => isLost(x) && (x.to_id === m.id || x.from_id === m.id) && !x.parent_id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      h += `<p class="ib-note" style="margin:0 0 10px">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب — كلّمهم، واللي يوافق دوس <b>➕ أوردر جديد Bunny</b> (المصدر bunny lost).</p>`;
+      h += L.map(x => `<div class="card" style="margin-bottom:12px${x.to_id === m.id && !x.read_at ? ';border:2px solid #c0392b' : ''}">
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)"><span>${x.to_id === m.id ? 'من <b>' + esc(x.from_name || '—') + '</b>' : 'لـ <b>' + esc(x.to_name || '—') + '</b>'}</span><span>${when(x.created_at)}</span></div>
+        ${x.title ? `<div style="font-weight:800;font-size:16px;margin:4px 0">${esc(x.title)}</div>` : ''}
+        ${bodyText(x) ? `<div style="font-size:13.5px;color:var(--muted)">${esc(bodyText(x))}</div>` : ''}
+        ${leadCards(x)}</div>`).join('') || '<div class="ib-empty">مفيش أوردرات bunny lost لسه 👌</div>';
+      return h + '</div>';
+    }
     if(S.view === 'tasks' || S.view === 'sent'){
       const L = S.view === 'tasks' ? S.items.filter(x => x.to_id === m.id && x.kind === 'task' && x.status !== 'done') : S.items.filter(x => x.from_id === m.id && x.kind === 'task');
       if(S.view === 'sent' && L.length) h += `<p class="ib-note" style="margin:0 0 10px">المهام اللي بعتها: <b>${L.filter(x => x.status === 'done').length}</b> خلصت من <b>${L.length}</b>. دوس على أي مهمة تفتح المحادثة.</p>`;
