@@ -21294,7 +21294,9 @@ table.cs tr.cs-open td{background:#fff7dd}
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const C = {}, busy = {};   // كاش لكل يوم: { at, G }
   let week = false; try{ week = localStorage.getItem('sq_daysum_week') === '1'; }catch(e){}
-  const days = () => { const out = [], n = week ? 7 : 2; for(let i = n - 1; i >= 0; i--){ const d = new Date(); d.setDate(d.getDate() - i); out.push(ymd(d)); } return out; };
+  // النهارده الأول، وبعده امبارح، وبعده باقي الأسبوع
+  const days = () => { const out = [], n = week ? 7 : 2; for(let i = 0; i < n; i++){ const d = new Date(); d.setDate(d.getDate() - i); out.push(ymd(d)); } return out; };
+  const TD = 'background:#fff4dc;font-weight:800;font-size:16px;color:#8a4b00';   // 🌟 عمود النهارده
   const today = () => ymd(new Date());
   const label = d => { const t = today(), y = new Date(); y.setDate(y.getDate() - 1);
     const dn = new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'numeric' });
@@ -21318,13 +21320,13 @@ table.cs tr.cs-open td{background:#fff7dd}
     const S = Object.keys(srcs).sort((a, b) => srcs[b] - srcs[a]);
     const cell = (t, fn) => t ? fn(t) : '<span style="color:var(--muted)">⏳</span>';
     const sum = fn => A.every(Boolean) ? fmt(A.reduce((s, t) => s + fn(t), 0)) : '';
-    const row = (l, fn, st, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td class="lbl"${st ? ` style="${st}"` : ''}>${l}</td>${A.map(t => `<td>${cell(t, x => fmt(fn(x)) === '٠' ? '<span style="color:var(--muted)">—</span>' : fmt(fn(x)))}</td>`).join('')}${week ? `<td><b>${sum(fn)}</b></td>` : ''}</tr>`;
+    const row = (l, fn, st, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td class="lbl"${st ? ` style="${st}"` : ''}>${l}</td>${A.map((t, j) => `<td${j === 0 ? ` style="${TD}"` : ''}>${cell(t, x => fmt(fn(x)) === '٠' ? '<span style="color:var(--muted)">—</span>' : fmt(fn(x)))}</td>`).join('')}${week ? `<td><b>${sum(fn)}</b></td>` : ''}</tr>`;
     el.innerHTML = `<div class="sq-tablecard sq-daysum" style="margin:0 0 12px;padding:10px 12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:15px">🗓️ ملخص ${week ? 'الأسبوع' : 'امبارح والنهارده'}</b>
         <span style="display:flex;gap:6px"><button type="button" class="sq-btn ${week ? '' : 'pri'}" data-ds="0" style="padding:5px 12px;font-size:13px">امبارح والنهارده</button><button type="button" class="sq-btn ${week ? 'pri' : ''}" data-ds="1" style="padding:5px 12px;font-size:13px">📅 الأسبوع كله</button></span></div>
-      <div style="overflow-x:auto"><table class="sq-table" style="font-size:13.5px;text-align:center"><thead><tr><th style="text-align:right"></th>${D.map(d => `<th>${label(d)}</th>`).join('')}${week ? '<th>الإجمالي</th>' : ''}</tr></thead><tbody>
+      <div style="overflow-x:auto"><table class="sq-table" style="font-size:13.5px;text-align:center"><thead><tr><th style="text-align:right"></th>${D.map((d, j) => `<th${j === 0 ? ' style="background:#f0a020;color:#fff;font-size:16px"' : ''}>${label(d)}</th>`).join('')}${week ? '<th>الإجمالي</th>' : ''}</tr></thead><tbody>
         ${row('🛒 <b>الأوردرات</b>', t => t.n, 'font-weight:800', 'sq-ds-main')}
-        <tr><td class="lbl" style="color:var(--muted);font-size:12.5px">💰 قيمتها</td>${A.map(t => `<td style="color:var(--muted);font-size:12.5px">${cell(t, x => fmt(x.v) + ' ج')}</td>`).join('')}${week ? `<td style="font-size:12.5px"><b>${sum(t => t.v)}${A.every(Boolean) ? ' ج' : ''}</b></td>` : ''}</tr>
+        <tr><td class="lbl" style="color:var(--muted);font-size:12.5px">💰 قيمتها</td>${A.map((t, j) => `<td style="${j === 0 ? TD + ';font-size:14px' : 'color:var(--muted);font-size:12.5px'}">${cell(t, x => fmt(x.v) + ' ج')}</td>`).join('')}${week ? `<td style="font-size:12.5px"><b>${sum(t => t.v)}${A.every(Boolean) ? ' ج' : ''}</b></td>` : ''}</tr>
         ${S.map(k => row('&nbsp;&nbsp;↳ ' + esc(k), t => t.src[k] || 0, 'font-size:12.5px')).join('')}
         ${row('📞 تابعوا هولد', t => t.fh)}
         ${row('📞 تابعوا اندلفرد', t => t.fu)}
