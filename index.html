@@ -3336,6 +3336,7 @@ const Squad = (function(){
       { key:'dashboard', label:'لوحتي' },
       { key:'new-order', label:'أوردر جديد' },
       { key:'leaderboard', label:'ترتيب الـSquad' },
+      { key:'search', label:'🔎 دوّر برقم العميل' },
       { key:'office', label:'🏢 عمولة المكتب' },
       { key:'go:order-edit', label:'✏️ تعديل أوردر موجود' },
       { key:'go:order-issues', label:'🧩 مشاكل الأوردرات' },
@@ -4598,14 +4599,14 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'office') body = OfficeView();
     else if(state.view === 'ersal') body = '<div id="ef-cs"><div class="sq-loading">بنجيب الصفحات...</div></div>';
     else if(state.view === 'followbonus') body = '<div id="sq-fb"><div class="sq-loading">بنجيب مكافأة المتابعة...</div></div>';
+    else if(state.view === 'search') body = '<div id="sq-search"></div>';   // 🔎 بحث برقم العميل
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'search'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
-    const srch = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-search"></div>' : '';   // 🔎 بحث في كل أوردرات Squad برقم العميل
-    root.innerHTML = Bar() + srch + daySum + teamBox + daily + body;
-    if(srch && window.SqSearch) window.SqSearch.mount();
+    root.innerHTML = Bar() + daySum + teamBox + daily + body;
+    if(state.view === 'search' && window.SqSearch){ window.SqSearch.mount(); const q = document.getElementById('sqsQ'); if(q) q.focus(); }
     if(daySum && window.SqDaySum) window.SqDaySum.mount();
     wireAppEvents();
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
