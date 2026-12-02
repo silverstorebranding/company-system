@@ -1178,6 +1178,7 @@ const prIsPending=r=>String(r[PR_statusCol-1]||'').trim().toLowerCase()==='pendi
 const PR_ADS_TAX=0.14;
 const PR_MANUAL=[
   {id:"ads",  lbl:"📢 إعلانات"},
+  {id:"easy", lbl:"🚚 شحن إيزي أوردر"},
   {id:"other",lbl:"🧾 أخرى (يدوي)"}
 ];
 let prManualVals={}; // prManualVals[id][brand]
@@ -1543,9 +1544,9 @@ const PR_GUIDE_GROUPS=[
 const PR_GUIDE_ROWS=[
   ['cogs','📦 تكلفة البضاعة'],['shipDel','🚚 شحن التسليمات'],['shipUndel','💔 شحن بايظ'],['shipRet','↩️ شحن المرتجعات'],
   ['ads','📢 الإعلانات'],['adsTax','🧾 ضرايب الإعلانات (14%)'],['salaries','👥 الرواتب'],['comm','🏆 عمولة البنات'],['rent','🏢 الإيجار'],['software','💻 برامج'],
-  ['ops','🧾 نثريات وتشغيل مكتب'],['utils','💡 كهربا ونت وباقات'],['waste','💔 هوالك'],['other','🧾 أخرى (يدوي)']];
+  ['ops','🧾 نثريات وتشغيل مكتب'],['utils','💡 كهربا ونت وباقات'],['waste','💔 هوالك'],['easy','🚚 شحن إيزي أوردر'],['other','🧾 أخرى (يدوي)']];
 window.__gCalc={};
-const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||k==='other') return prMan(k,b); if(k==='adsTax') return prMan('ads',b)*PR_ADS_TAX; return +col[k]||0;};
+const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||k==='other'||k==='easy') return prMan(k,b); if(k==='adsTax') return prMan('ads',b)*PR_ADS_TAX; return +col[k]||0;};
 const prGSum=(m,f)=>m.reduce((s,b)=>s+(f(b)||0),0);
 const prIsPieceB=b=>(b in PR_PIECE_COST)&&+PR_PIECE_COST[b]>0;
 // تكلفة بضاعة أوردر واحد حسب براند الأوردر
@@ -1586,6 +1587,7 @@ function prGuideHow(G,k,c,C){
     case 'comm': return inFx.length?`إجمالي عمولة البنات في الفترة ${f(C.COMM)} ج × نصيب ${pct}`+(prCommTotal==null?' (⏳ لسه بتتجاب)':''):'Bloom مش بيشيل من العمولة';
     case 'waste': return `0.25% × المبيعات ${f(c.revenue)}`;
     case 'other': return 'اللي اتكتب يدوي في الجدول الأساسي';
+    case 'easy': return 'اللي اتكتب في صف 🚚 شحن إيزي أوردر في الجدول الأساسي';
   }
   return '';
 }
