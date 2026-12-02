@@ -11601,7 +11601,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
         ${l.g ? `<div class="ld-r">📍 ${esc(l.g)}</div>` : ''}
         ${l.c ? `<div class="ld-r">🛒 ${esc(l.c)}</div>` : ''}
         <div class="ld-r ld-m">${Number(l.t) ? '💰 ' + Number(l.t).toLocaleString('ar-EG') + ' ج · ' : ''}${l.lp ? '🧭 ' + esc(l.lp) + ' · ' : ''}${l.ts ? '🕒 ' + esc(new Date(l.ts).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })) : ''}</div>
-        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}" data-fu="${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-fu="${esc(ph)}">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button></div></div>`; }).join('')}</div>`;
+        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}" data-fu="${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-fu="${esc(ph)}">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button>${(S.lostFu || {})[ph10(l.p)] ? '<span class="ib-btn sm" style="background:#e3f3e8;color:#2f7d55;cursor:default">☎️ اتتابع</span>' : `<button class="ib-btn sm" data-fudone="${esc(ph)}" style="background:#fff7d6;color:#7a5600">✅ تم المتابعة</button>`}</div></div>`; }).join('')}</div>`;
   };
   /* 📊 bunny lost يوم بيوم: كام اتبعت يتكلّم (من الرسايل) وكام اتجدد (أوردرات Squad بمصدر bunny lost) */
   const dKey = v => new Date(v).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
@@ -11894,6 +11894,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     document.querySelectorAll('[data-ib-done]').forEach(b => b.onclick = e => { e.stopPropagation(); done(b.getAttribute('data-ib-done')); });
     document.querySelectorAll('[data-ib-print]').forEach(b => b.onclick = e => { e.stopPropagation(); doPrint(b.getAttribute('data-ib-print')); });
     document.querySelectorAll('[data-fu]').forEach(b => b.addEventListener('click', () => markFu(b.getAttribute('data-fu'))));
+    document.querySelectorAll('[data-fudone]').forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; b.textContent = '⏳'; markFu(b.getAttribute('data-fudone')).then(() => draw()); });
     document.querySelectorAll('[data-ib-lead]').forEach(b => b.onclick = e => { e.stopPropagation(); leadOrder(b.getAttribute('data-ib-lead'), b.dataset.i); });
     document.querySelectorAll('[data-ib-reup]').forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; doReup(b.getAttribute('data-ib-reup'), b.getAttribute('data-oid')); });
     document.querySelectorAll('[data-ib-reopen]').forEach(b => b.onclick = e => { e.stopPropagation(); reopen(b.getAttribute('data-ib-reopen')); });
