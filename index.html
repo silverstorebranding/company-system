@@ -6134,6 +6134,26 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       <div class="qpw-grid">${cards}</div>
       <p class="qp-userline" style="margin:10px 0 0">البيكب اللي شغالين فيه = أوردرات امبارح، نفس رقم <b>Yesterday Orders</b> اللي فوق${LP ? ` (${fmt(LP.total)} أوردر${D.yesterday != null && LP.day === shiftDay(todayKey(), -1) ? (Number(D.yesterday) === LP.total ? ' ✅ مطابق' : ' — QP كاتب ' + fmt(D.yesterday)) : ''})` : ''}${LP && LP.auto ? '' : ' — إنت مختار يوم تاني'}. النسبة = اللي اتسلم من أوردرات اليوم ده بس ÷ كل أوردرات اليوم ده للبراند.</p></div>`;
   }
+  // 📊 نسب التسليم لكل براند في الفترة اللي مختارها فوق (من..إلى)
+  function brandRatesHtml(){
+    if(!dOrders || !dOrders.length) return '';
+    const by = {}, T = { n:0, del:0, und:0, open:0, v:0 };
+    dOrders.forEach(o => { const g = walletGroup(o.notes, o), c = catOf(o), B = by[g] = by[g] || { n:0, del:0, und:0, open:0, v:0 };
+      [B, T].forEach(x => { x.n++; if(c === 'delivered'){ x.del++; x.v += num(o.price); } else if(c === 'undelivered') x.und++; else x.open++; }); });
+    const pc = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
+    const col = r => r == null ? '' : r >= 70 ? '#276749' : r >= 55 ? '#9a6b14' : '#b3423a';
+    const row = (lbl, B, c, tot) => { const fin = B.del + B.und, r1 = B.n ? B.del / B.n * 100 : null, r2 = fin ? B.del / fin * 100 : null;
+      return `<tr${tot ? ' class="total"' : ''}><td class="lbl" style="text-align:right">${c ? `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-inline-end:6px"></span>` : ''}${lbl}</td>
+        <td><b>${fmt(B.n)}</b></td><td style="color:#276749">${fmt(B.del)}</td><td style="color:#b3423a">${fmt(B.und)}</td><td style="color:#9a6b14">${fmt(B.open)}</td>
+        <td><b style="color:${col(r1)}">${pc(B.del, B.n)}</b></td><td><b style="color:${col(r2)}">${pc(B.del, fin)}</b></td><td>${fmt(Math.round(B.v))} ج</td></tr>`; };
+    const rows = WALLET_GROUPS.filter(([k]) => by[k]).map(([k, l]) => row(esc(l), by[k], WALLET_COLORS[k])).join('');
+    return `<div class="card"><h3>📊 نسبة التسليم لكل براند <small style="font-weight:500;color:var(--muted)">— من ${esc(dFrom)} لـ ${esc(dTo)} (${fmt(T.n)} أوردر)</small></h3>
+      <div class="tablewrap"><table class="pr">
+        <tr><th>البراند</th><th>🛒 الأوردرات</th><th>✅ اتسلم</th><th>↩️ راجع</th><th>⏳ لسه شغالة</th><th>نسبة التسليم من الكل</th><th>نسبة التسليم من اللي خلصوا</th><th>💰 قيمة المُسلَّم</th></tr>
+        ${rows}${Object.keys(by).length > 1 ? row('الإجمالي', T, '', true) : ''}
+      </table></div>
+      <p class="qp-userline" style="margin:8px 0 0">«من الكل» = اتسلم ÷ كل أوردرات الفترة. «من اللي خلصوا» = اتسلم ÷ (اتسلم + راجع)، من غير الأوردرات اللي لسه شغالة (Pending / مع المندوب / Hold) — دي النسبة الأدق لو الفترة قريبة ولسه فيها أوردرات ماخلصتش. غيّر التاريخ فوق ودوس 🔄 حدّث الفترة.</p></div>`;
+  }
   function walletCogs(o){
     let b = null; try{ b = prGetBrand(o.notes); }catch(e){}
     if(b && window.cbLike && window.cbLike(b)) b = window.cbLike(b);   // 🏷️ براند جديد = زي البراند اللي اختارناه
@@ -6269,6 +6289,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       <div class="qp-kpi qpd-kpi-big" style="border-top:4px solid var(--ok)"><div class="l">💰 Revenue — المُحصَّل في الفترة</div><div class="n green">${ld || v(D.revenue, true)}</div></div>
     </div>`;
     h += walletBrandsHtml(D);
+    h += brandRatesHtml();
 
     if(!dOrders){
       if(!dLoading && !dSum) h += `<div class="card"><p class="none">دوس "🔄 حدّث الفترة" عشان تجيب أرقام QP.</p></div>`;
