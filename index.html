@@ -21628,10 +21628,10 @@ table.cs tr.cs-open td{background:#fff7dd}
 </style>
 <script>
 /* 🔔 تذكير الرفع كل ساعة: بيشوف كام أوردر جاهز في 📤 رفع الأوردرات (نفس عدّ "هات كل الأوردرات")
-   ولو فيه أوردرات: صوت بيقول "ارفع الآن" + كارت تحت + إشعار المتصفح
+   ولو فيه أوردرات: نغمة + كارت تحت + إشعار المتصفح
    - بيشتغل للي عندهم صلاحية رفع الأوردرات، وطول ما السيستم مفتوح في تاب
    - مرة واحدة بس في الساعة حتى لو السيستم مفتوح في أكتر من تاب · من ٩ الصبح لـ ٤ العصر
-   - الصوت: لو فيه ملف upload-alert.mp3 جنب index.html بيتشغّل هو، وإلا صوت المتصفح بيقول "ارفع الآن"
+   - التنبيه نغمة بس (من غير كلام)
    - إيقاف/تشغيل: localStorage up_remind_off = '1' */
 (function(){
   const FROM = 9, TO = 16;   // من ٩ الصبح لـ ٤ العصر
@@ -21669,12 +21669,10 @@ table.cs tr.cs-open td{background:#fff7dd}
     }
     let n = 0;
     try{ const r = await Promise.race([window.UploadAPI.pendingCounts(), new Promise((_, rej) => setTimeout(() => rej(new Error('العدّ أخد وقت طويل')), 90000))]); n = r.total || 0; }
-    catch(e){ if(test){ card(0, true, '⚠️ مقدرتش أعدّ الأوردرات: ' + (e.message || e) + ' — بس الصوت ده اللي هيشتغل.'); speak('ارفع الآن.'); } return; }
+    catch(e){ if(test){ card(0, true, '⚠️ مقدرتش أعدّ الأوردرات: ' + (e.message || e) + ' — بس النغمة دي اللي هتشتغل.'); } return; }
     if(!n && !test) return;
-    // 🎙️ الصوت المتسجّل (upload-alert.mp3) لو موجود، وإلا نغمة + صوت المتصفح
-    let played = false;
-    if(n){ try{ const a = new Audio('upload-alert.mp3?v=1'); await a.play(); played = true; }catch(e){} }
-    if(!played){ chime(); setTimeout(() => speak(n ? 'فيه ' + n + ' أوردر جاهزين للرفع. ارفع الآن.' : 'مفيش أوردرات جاهزة دلوقتي.'), 700); }
+    // 🔔 نغمة بس (مرتين) — من غير كلام
+    if(n){ chime(); setTimeout(chime, 900); }
     card(n, test);
     try{ if('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) new Notification('📤 ارفع الآن', { body: 'فيه ' + n + ' أوردر جاهزين على الرفع' }); }catch(e){}
   }
