@@ -804,10 +804,10 @@ const SOPS = [
 const CHANNELS = "WhatsApp, Messenger, Instagram, TikTok, Phone";
 
 /* ---------------- PROFITS DATA/LOGIC ---------------- */
-const PR_BRANDS=["dream","dream msg site","dream wa","msg","lo gel nails","fastplt","cara silver","cara silver un","cara wa","ersal","kidzzly","bunny"];   // ⛔ RS KIDS اتشال — أوردراته بتتحسب على KIDZZLY
+const PR_BRANDS=["dream","dream msg site","dream wa","msg","lo gel nails","fastplt","cara silver","cara silver un","cara wa","ersal","kidzzly","bunny","bloom"];   // 🌸 BLOOM رجع يتحسب (بضاعته 45% من المبيعات، ومش بيشيل من المصاريف الثابتة)   // ⛔ RS KIDS اتشال — أوردراته بتتحسب على KIDZZLY
 //   // ⛔ SQUAD / SOCKY / BLOOM اتشالوا من الأرباح — أوردرات Squad بتتوزع على دريم / كيدزلي / إرسال صفحة
 // 🙈 RS KIDS و BLOOM: براندات موجودة بأساميها، بس أوردراتها مش بتظهر في أي حتة ولا بتتحسب (ولا بتتضاف على KIDZZLY)
-const PR_HIDDEN_BRANDS=["rs kids","bloom"];
+const PR_HIDDEN_BRANDS=["rs kids"];
 const PR_PNL_BRANDS=PR_BRANDS.filter(b=>b!=="lo gel nails");
 const PR_SOLO="lo gel nails";
 const PR_MSG_GROUP=["msg","dream msg site","fastplt"];
@@ -820,7 +820,8 @@ const PR_COLS=[
  {type:"agg",key:"cara_group",h:"CARA مجمع",brands:["cara silver","cara silver un","cara wa"]},
  {type:"brand",key:"kidzzly",h:"KIDZZLY",sum:true}, // 🧸 براند KIDZZLY — نفس معاملة RS KIDS
  {type:"brand",key:"ersal",h:"إرسال صفحة",sum:true},
- {type:"brand",key:"bunny",h:"BUNNY",sum:true}, // 🐰 براند BUNNY (اللاندينج) — تكلفة البضاعة بالقطعة زي KIDZZLY // 📨 إرسال صفحة — براند لوحده (أوردرات Squad بمصدر "إرسال صفحة")
+ {type:"brand",key:"bunny",h:"BUNNY",sum:true},
+ {type:"brand",key:"bloom",h:"🌸 BLOOM",sum:true}, // 🐰 براند BUNNY (اللاندينج) — تكلفة البضاعة بالقطعة زي KIDZZLY // 📨 إرسال صفحة — براند لوحده (أوردرات Squad بمصدر "إرسال صفحة")
 ];
 // راتب مساعد مدير المكتب: 16000 شهريًا
 // 🏢 المصاريف الثابتة الشهرية — بتتوزع على الإيطالي و Kidzzly و RS حسب عدد الأوردرات (Bloom مالوش دعوة)
@@ -1858,7 +1859,7 @@ function prBuildTotalCard(){
   const box=document.getElementById('prTotalCard'); if(!box) return;
   const n=b=>(prBrandCalc[b]||{}).n||0, used=new Set();
   const G=[['💍 DREAM (دريم + MSG SITE + واتساب دريم)',['dream','dream msg site','dream wa'],'#b08d57'],['🧸 KIDZZLY',['kidzzly'],'#4f8fd8'],['🐰 BUNNY',['bunny'],'#d4789c'],
-    ['💬 MSG',['msg'],'#6b7a3a'],['⚡ FASTPLT',['fastplt'],'#8a6d3b'],['💅 LO GEL NAILS',['lo gel nails'],'#c96b4f'],['💎 CARA (الثلاثة)',['cara silver','cara silver un','cara wa'],'#7a8fa6'],['📨 إرسال صفحة',['ersal'],'#8a4fb0']];
+    ['💬 MSG',['msg'],'#6b7a3a'],['⚡ FASTPLT',['fastplt'],'#8a6d3b'],['💅 LO GEL NAILS',['lo gel nails'],'#c96b4f'],['💎 CARA (الثلاثة)',['cara silver','cara silver un','cara wa'],'#7a8fa6'],['📨 إرسال صفحة',['ersal'],'#8a4fb0'],['🌸 BLOOM',['bloom'],'#3d7a5a']];
   const sqOf=bs=>bs.reduce((a,b)=>a+(prSquadN[b]||0),0);
   const rows=G.map(([l,bs,c])=>{bs.forEach(b=>used.add(b)); const v=bs.reduce((a,b)=>a+n(b),0), q=sqOf(bs); return [l,v,c,q?`🏆 منهم ${q.toLocaleString('ar-EG')} من Squad (${v?Math.round(q/v*100):0}%)`:''];});
   // 🏆 في جدول الخلاصة تحت اسم DREAM و KIDZZLY
@@ -1866,7 +1867,7 @@ function prBuildTotalCard(){
     e.textContent=`${v.toLocaleString('ar-EG')} أوردر · 🏆 منهم ${q.toLocaleString('ar-EG')} من Squad`;});
   PR_BRANDS.filter(b=>!used.has(b)).forEach(b=>rows.push(['🏷️ '+b.toUpperCase(),n(b),'#5aa9a0']));   // براندات جديدة
   const hidN={}; prHiddenRows.forEach(r=>{const b=prGetBrand(r[PR_notesCol-1]); hidN[b]=(hidN[b]||0)+1;});
-  rows.push(['🙈 مخفي (RS KIDS / BLOOM) — مش محسوب',prHiddenRows.length,'#9a9a9a',Object.entries(hidN).map(([b,c])=>b.toUpperCase()+' '+c).join(' · ')]);
+  rows.push(['🙈 مخفي (RS KIDS) — مش محسوب',prHiddenRows.length,'#9a9a9a',Object.entries(hidN).map(([b,c])=>b.toUpperCase()+' '+c).join(' · ')]);
   const unk={}; prUnbranded.forEach(r=>{const x=String(r[PR_notesCol-1]??'').trim().split('\n')[0]||'(notes فاضية)'; unk[x]=(unk[x]||0)+1;});
   rows.push(['❔ من غير براند — مش محسوب',prUnbranded.length,'#c0392b',Object.entries(unk).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([x,c])=>x.replace(/[<>&]/g,'')+' '+c).join(' · ')+(Object.keys(unk).length>8?' ...':'')]);
   const tot=prTotalRows, sum=rows.reduce((a,r)=>a+r[1],0), cnt=tot-prHiddenRows.length-prUnbranded.length;
