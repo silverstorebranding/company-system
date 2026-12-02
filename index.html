@@ -21640,27 +21640,36 @@ table.cs tr.cs-open td{background:#fff7dd}
   const off = () => { try{ return localStorage.getItem('up_remind_off') === '1'; }catch(e){ return false; } };
   const hourKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '-' + d.getHours();
   const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
-  function chime(){ try{ const c = new (window.AudioContext || window.webkitAudioContext)(); [660, 880, 990].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, c.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.25, c.currentTime + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + i * .18 + .3); o.connect(g); g.connect(c.destination); o.start(c.currentTime + i * .18); o.stop(c.currentTime + i * .18 + .32); }); setTimeout(() => c.close(), 1500); }catch(e){} }
+  // 🔓 المتصفح مش بيسمح بالصوت غير بعد ما حد يدوس في الصفحة — فبنجهّز الصوت أول ما حد يدوس
+  let AC = null;
+  const unlock = () => { try{ AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if(AC.state === 'suspended') AC.resume(); }catch(e){} try{ if(window.speechSynthesis && !unlock.done){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); unlock.done = 1; } }catch(e){} };
+  ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, unlock, { passive:true }));
+  function chime(){ try{ unlock(); const c = AC; [660, 880, 990].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, c.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.25, c.currentTime + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + i * .18 + .3); o.connect(g); g.connect(c.destination); o.start(c.currentTime + i * .18); o.stop(c.currentTime + i * .18 + .32); }); }catch(e){} }
   function speak(t){ try{ if(!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'ar-EG'; const v = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); if(v) u.voice = v; u.rate = .95; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
-  function card(n, test){
+  function card(n, test, msg){
     document.querySelectorAll('.ur-box').forEach(x => x.remove());
     const b = document.createElement('div'); b.className = 'ur-box'; b.setAttribute('role', 'alert');
-    b.innerHTML = `<b>📤 ارفع الآن!</b><p>فيه <b style="display:inline;font-size:17px;color:#f0c14b">${ar(n)}</b> أوردر جاهزين على الرفع في 📤 رفع الأوردرات.${test ? ' (تجربة)' : ''}</p>
+    b.innerHTML = msg ? `<b>🔔 تنبيه الرفع</b><p>${msg}</p><div class="row"><button data-x>تمام</button></div>` : `<b>📤 ارفع الآن!</b><p>${n ? `فيه <b style="display:inline;font-size:17px;color:#f0c14b">${ar(n)}</b> أوردر جاهزين على الرفع في 📤 رفع الأوردرات.` : 'مفيش أوردرات جاهزة على الرفع دلوقتي 👌'}${test ? ' (تجربة)' : ''}</p>
       <div class="row"><a href="#/qp-upload">افتح رفع الأوردرات</a><button data-x>تمام</button><button data-off>🔕 وقّف التنبيه</button></div>`;
     b.querySelector('[data-x]').onclick = () => b.remove();
+    if(msg){ document.body.appendChild(b); return b; }
     b.querySelector('a').onclick = () => b.remove();
     b.querySelector('[data-off]').onclick = () => { try{ localStorage.setItem('up_remind_off', '1'); }catch(e){} b.remove(); };
     document.body.appendChild(b);
     setTimeout(() => b.remove(), 10 * 60 * 1000);
   }
   async function check(force, test){
-    if(!can() || !window.UploadAPI || !window.UploadAPI.pendingCounts) return;
+    if(test){ unlock(); chime(); card(0, true, '⏳ بيعدّ الأوردرات الجاهزة على الرفع… (ممكن ياخد دقيقة)'); }
+    if(!can()){ if(test) card(0, true, '⚠️ الحساب ده مالوش صلاحية رفع الأوردرات.'); return; }
+    if(!window.UploadAPI || !window.UploadAPI.pendingCounts){ if(test) card(0, true, '⚠️ قسم رفع الأوردرات لسه بيحمّل — جرّب كمان شوية.'); return; }
     const now = new Date(), k = 'up_remind_' + hourKey(now);
     if(!force){
       if(off() || now.getHours() < FROM || now.getHours() >= TO) return;
       try{ if(localStorage.getItem('up_remind_last') === k) return; localStorage.setItem('up_remind_last', k); }catch(e){}
     }
-    let n = 0; try{ const r = await window.UploadAPI.pendingCounts(); n = r.total || 0; }catch(e){ return; }
+    let n = 0;
+    try{ const r = await Promise.race([window.UploadAPI.pendingCounts(), new Promise((_, rej) => setTimeout(() => rej(new Error('العدّ أخد وقت طويل')), 90000))]); n = r.total || 0; }
+    catch(e){ if(test){ card(0, true, '⚠️ مقدرتش أعدّ الأوردرات: ' + (e.message || e) + ' — بس الصوت ده اللي هيشتغل.'); speak('ارفع الآن.'); } return; }
     if(!n && !test) return;
     // 🎙️ الصوت المتسجّل (upload-alert.mp3) لو موجود، وإلا نغمة + صوت المتصفح
     let played = false;
