@@ -5304,7 +5304,16 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     await adsLoad(force !== false);
     if(!adsData){ st.textContent = adsError; throw new Error(adsError || 'مقدرناش نجيب شيت الإعلانات'); }
     const R = prOrdersRange || { from:'', to:'' };
-    const t = adsSum(adsData.filter(r => inRange(r, R.from, R.to)));
+    // 📅 صرف آخر يوم في الشهر بيتحسب على الشهر الجاي: بيتشال من المدة، ولو المدة بتبدأ يوم 1 بيتضاف صرف آخر يوم في الشهر اللي قبله
+    const isLastDay = k => { const [y, m, d] = String(k).split('-').map(Number); return d === new Date(y, m, 0).getDate(); };
+    const prevLast = f => { if(!f || +f.slice(8) !== 1) return ''; const d = new Date(+f.slice(0, 4), +f.slice(5, 7) - 1, 0); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
+    const inR = adsData.filter(r => inRange(r, R.from, R.to)), pl = prevLast(R.from);
+    const cut = inR.filter(r => isLastDay(r.key)), added = pl ? adsData.filter(r => r.key === pl) : [];
+    const t = adsSum(inR.filter(r => !isLastDay(r.key)).concat(added));
+    const dayAr = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'long' });
+    const spendOf = rows => { const x = adsSum(rows); return ADS_GROUPS.reduce((a, G) => a + ((x[G.key] && x[G.key].spend) || 0), 0); };
+    const lastNote = [...new Set(cut.map(r => r.key))].map(k => `(آخر يوم في الشهر ${dayAr(k)} صرف ${fmt(Math.round(spendOf(cut.filter(r => r.key === k))))} ج ومش محسوب — بيتحسب على الشهر اللي بعده)`)
+      .concat(added.length ? [`(+ اتضاف صرف ${dayAr(pl)} ${fmt(Math.round(spendOf(added)))} ج لأنه آخر يوم في الشهر اللي قبله)`] : []).join(' ');
     { const byPr = {}; ADS_GROUPS.forEach(G => { if(t[G.key]) byPr[G.pr] = (byPr[G.pr] || 0) + (t[G.key].spend || 0); });   // أكتر من مجموعة على نفس العمود بتتجمع
       inputs.forEach(inp => { if(inp.dataset.brand in byPr) inp.value = Math.round(byPr[inp.dataset.brand]); }); }
     if(typeof prRecalc === 'function') prRecalc();
@@ -5312,8 +5321,8 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     const withSpend = ADS_GROUPS.filter(G => t[G.key].spend > 0);
     const txt = withSpend.length ? withSpend.map(G => `${G.name} ${fmt(t[G.key].spend)} ج`).join('، ')
       : `⚠️ مفيش ولا صرف مكتوب في شيت الإعلانات ${R.from ? 'من ' + R.from + ' لـ ' + R.to : ''} — اتأكد إن الأرقام اتكتبت في الشيت`;
-    st.textContent = `✅ اتملت ${period}: ` + txt;
-    return txt;
+    st.textContent = `✅ اتملت ${period}: ` + txt + (lastNote ? ' ' + lastNote : '');
+    return txt + (lastNote ? ' ' + lastNote : '');
   }
 
   /* =====================================================================
