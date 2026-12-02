@@ -14883,7 +14883,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       if(S.src !== 'delete'){ S.src = 'delete'; }
       return `<div class="pagehead"><h1>📷 البوالص</h1><p>صوّر باركود البوالص: يا تمسحها من QP، يا تعمل منها شيت ببياناتها.</p></div><div class="up-wrap">` + delHtml() + '</div>';
     }
-    let h = `<div class="pagehead"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div><div class="up-wrap">`;
+    const urOff = (() => { try{ return localStorage.getItem('up_remind_off') === '1'; }catch(e){ return false; } })();
+    let h = `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:-6px"><button type="button" class="mockbtn" onclick="window.UpRemind && UpRemind.test()" style="font-size:13px;padding:6px 12px">🔔 جرّب تنبيه الرفع</button><button type="button" class="mockbtn" onclick="if(!window.UpRemind) return; var o = false; try{ o = localStorage.getItem('up_remind_off') === '1'; }catch(e){} if(o) UpRemind.on(); else UpRemind.off(); this.textContent = o ? '🔕 وقّف تنبيه كل ساعة' : '🔔 شغّل تنبيه كل ساعة';" style="font-size:13px;padding:6px 12px">${urOff ? '🔔 شغّل تنبيه كل ساعة' : '🔕 وقّف تنبيه كل ساعة'}</button></div>
+    <div class="pagehead"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div><div class="up-wrap">`;
     // 👀 البراندات (Squad + مصادر EasyOrders) مستخبية تحت "شوف انت" — ظاهر بس الكل والبوالص عشان الزحمة
     const inMore = S.src === 'squad' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
     h += `<div class="up-tabs"><button class="${S.src === 'all' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="all">📦 الكل</button>
@@ -21613,6 +21615,60 @@ table.cs tr.cs-open td{background:#fff7dd}
     el.querySelectorAll('[data-sqs]').forEach(b => b.onclick = () => { R.open[b.dataset.sqs] = !R.open[b.dataset.sqs]; draw(); });
   }
   window.SqSearch = { mount: draw };
+})();
+</script>
+<style>
+.ur-box{position:fixed;left:16px;bottom:16px;z-index:9998;max-width:340px;background:#1f3d36;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.3);font-family:inherit;animation:urIn .3s ease}
+@keyframes urIn{from{transform:translateY(20px);opacity:0}}
+.ur-box b{display:block;font-size:17px;margin-bottom:4px}.ur-box p{margin:0 0 10px;font-size:13.5px;opacity:.9;line-height:1.6}
+.ur-box .row{display:flex;gap:6px;flex-wrap:wrap}
+.ur-box a,.ur-box button{border:none;border-radius:10px;padding:8px 12px;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;text-decoration:none}
+.ur-box a{background:#f0c14b;color:#1f3d36}.ur-box button{background:rgba(255,255,255,.14);color:#fff}
+@media(max-width:600px){.ur-box{left:10px;right:10px;max-width:none;bottom:80px}}
+</style>
+<script>
+/* 🔔 تذكير الرفع كل ساعة: بيشوف كام أوردر جاهز في 📤 رفع الأوردرات (نفس عدّ "هات كل الأوردرات")
+   ولو فيه أوردرات: صوت بيقول "ارفع الآن" + كارت تحت + إشعار المتصفح
+   - بيشتغل للي عندهم صلاحية رفع الأوردرات، وطول ما السيستم مفتوح في تاب
+   - مرة واحدة بس في الساعة حتى لو السيستم مفتوح في أكتر من تاب · من ٩ الصبح لـ ١٢ بالليل
+   - إيقاف/تشغيل: localStorage up_remind_off = '1' */
+(function(){
+  const FROM = 9, TO = 24;
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const can = () => me().id && (!window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/qp-upload'));
+  const off = () => { try{ return localStorage.getItem('up_remind_off') === '1'; }catch(e){ return false; } };
+  const hourKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + '-' + d.getHours();
+  const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  function chime(){ try{ const c = new (window.AudioContext || window.webkitAudioContext)(); [660, 880, 990].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, c.currentTime + i * .18); g.gain.exponentialRampToValueAtTime(.25, c.currentTime + i * .18 + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + i * .18 + .3); o.connect(g); g.connect(c.destination); o.start(c.currentTime + i * .18); o.stop(c.currentTime + i * .18 + .32); }); setTimeout(() => c.close(), 1500); }catch(e){} }
+  function speak(t){ try{ if(!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'ar-EG'; const v = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang)); if(v) u.voice = v; u.rate = .95; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+  function card(n, test){
+    document.querySelectorAll('.ur-box').forEach(x => x.remove());
+    const b = document.createElement('div'); b.className = 'ur-box'; b.setAttribute('role', 'alert');
+    b.innerHTML = `<b>📤 ارفع الآن!</b><p>فيه <b style="display:inline;font-size:17px;color:#f0c14b">${ar(n)}</b> أوردر جاهزين على الرفع في 📤 رفع الأوردرات.${test ? ' (تجربة)' : ''}</p>
+      <div class="row"><a href="#/qp-upload">افتح رفع الأوردرات</a><button data-x>تمام</button><button data-off>🔕 وقّف التنبيه</button></div>`;
+    b.querySelector('[data-x]').onclick = () => b.remove();
+    b.querySelector('a').onclick = () => b.remove();
+    b.querySelector('[data-off]').onclick = () => { try{ localStorage.setItem('up_remind_off', '1'); }catch(e){} b.remove(); };
+    document.body.appendChild(b);
+    setTimeout(() => b.remove(), 10 * 60 * 1000);
+  }
+  async function check(force, test){
+    if(!can() || !window.UploadAPI || !window.UploadAPI.pendingCounts) return;
+    const now = new Date(), k = 'up_remind_' + hourKey(now);
+    if(!force){
+      if(off() || now.getHours() < FROM || now.getHours() >= TO) return;
+      try{ if(localStorage.getItem('up_remind_last') === k) return; localStorage.setItem('up_remind_last', k); }catch(e){}
+    }
+    let n = 0; try{ const r = await window.UploadAPI.pendingCounts(); n = r.total || 0; }catch(e){ return; }
+    if(!n && !test) return;
+    chime(); setTimeout(() => speak(n ? 'فيه ' + n + ' أوردر جاهزين للرفع. ارفع الآن.' : 'مفيش أوردرات جاهزة دلوقتي.'), 700);
+    card(n, test);
+    try{ if('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) new Notification('📤 ارفع الآن', { body: 'فيه ' + n + ' أوردر جاهزين على الرفع' }); }catch(e){}
+  }
+  // كل دقيقة بنشوف: لو الساعة لسه بادئة (أول ١٠ دقايق) ومحدش نبّه في الساعة دي ← نبّه
+  setInterval(() => { const m = new Date().getMinutes(); if(m < 10) check(false); }, 60 * 1000);
+  window.UpRemind = { test: () => check(true, true), on: () => { try{ localStorage.removeItem('up_remind_off'); }catch(e){} }, off: () => { try{ localStorage.setItem('up_remind_off', '1'); }catch(e){} } };
+  try{ speechSynthesis && speechSynthesis.getVoices(); }catch(e){}
 })();
 </script>
 </body>
