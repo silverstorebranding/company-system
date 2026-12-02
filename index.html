@@ -11596,12 +11596,12 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     const L = leadsOf(x); if(!L || !L.length) return '';
     return `<div class="ld-wrap">${L.map((l, i) => { const ph = String(l.p || '').replace(/\D/g, ''), wa = ph.replace(/^0/, '20');
       const renewed = (S.lostOrd || []).some(o => ph10(o.customer_phone) === ph10(l.p) && new Date(o.created_at) >= new Date(x.created_at));
-      return `<div class="ld-c"${renewed ? ' style="border-color:#a9d8b8;background:#f1faf4"' : ''}><div class="ld-h"><b>${i + 1}) ${esc(l.n || 'بدون اسم')}</b>${renewed ? '<span class="ib-tag d" style="background:#2f7d55;color:#fff">♻️ اتجدد</span>' : l.d ? '<span class="ib-tag d">✅ طلبت بعدها</span>' : ''}</div>
+      return `<div class="ld-c"${renewed ? ' style="border-color:#a9d8b8;background:#f1faf4"' : ''}><div class="ld-h"><b>${i + 1}) ${esc(l.n || 'بدون اسم')}</b><span>${(S.lostFu || {})[ph10(l.p)] ? '<span class="ib-tag t">☎️ اتتابع</span> ' : ''}${renewed ? '<span class="ib-tag d" style="background:#2f7d55;color:#fff">♻️ اتجدد</span>' : l.d ? '<span class="ib-tag d">✅ طلبت بعدها</span>' : ''}</span></div>
         <div class="ld-r" dir="ltr">${esc(l.p || '')}</div>
         ${l.g ? `<div class="ld-r">📍 ${esc(l.g)}</div>` : ''}
         ${l.c ? `<div class="ld-r">🛒 ${esc(l.c)}</div>` : ''}
         <div class="ld-r ld-m">${Number(l.t) ? '💰 ' + Number(l.t).toLocaleString('ar-EG') + ' ج · ' : ''}${l.lp ? '🧭 ' + esc(l.lp) + ' · ' : ''}${l.ts ? '🕒 ' + esc(new Date(l.ts).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })) : ''}</div>
-        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button></div></div>`; }).join('')}</div>`;
+        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}" data-fu="${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-fu="${esc(ph)}">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button></div></div>`; }).join('')}</div>`;
   };
   /* 📊 bunny lost يوم بيوم: كام اتبعت يتكلّم (من الرسايل) وكام اتجدد (أوردرات Squad بمصدر bunny lost) */
   const dKey = v => new Date(v).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
@@ -11611,25 +11611,38 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     try{ const f = new Date(); f.setDate(f.getDate() - 30);
       const { data } = await sb().from('orders').select('customer_phone, created_at, amount, agent_id, status').eq('page_name', 'bunny lost').gte('created_at', f.toISOString()).limit(3000);
       S.lostOrd = data || []; }catch(e){ S.lostOrd = []; }
+    // 📞 مين اتتابع: علامة ✓ اتكلمت من بانل Bunny (وبتتعلّم كمان لما حد يدوس اتصال / واتساب هنا)
+    try{ const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token;
+      const f = new Date(); f.setDate(f.getDate() - 30);
+      const r = await fetch(FU_API + '?since=' + f.getTime(), { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' });
+      const d = r.ok ? await r.json() : { list:[] }; S.lostFu = {}; (d.list || []).forEach(x => { if(x.called) S.lostFu[ph10(x.phone)] = 1; }); }catch(e){ S.lostFu = S.lostFu || {}; }
     S.lostBusy = false; if(isInbox()) draw();
+  }
+  const FU_API = 'https://dry-grass-6a70.bunnyandco11.workers.dev/api/leads-fu';
+  async function markFu(phone){
+    const p = ph10(phone); if(!p) return; S.lostFu = S.lostFu || {}; if(S.lostFu[p]) return; S.lostFu[p] = 1;
+    try{ const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token;
+      await fetch(FU_API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p }) }); }catch(e){}
+    if(isInbox() && S.view === 'lost') setTimeout(draw, 300);
   }
   function lostStats(L){
     if(!S.lostOrd) return '<div class="ib-note" style="margin:0 0 10px">⏳ بيحسب التجديدات...</div>';
     const D = {};
-    const row = k => D[k] = D[k] || { sent:0, ren:0, v:0, conv:0 };
+    const row = k => D[k] = D[k] || { sent:0, fu:0, ren:0, v:0, conv:0 };
+    const FU = S.lostFu || {};
     const firstMsg = {};   // أول مرة الرقم اتبعت يتكلّم
-    L.forEach(x => { const k = dKey(x.created_at); (leadsOf(x) || []).forEach(l => { row(k).sent++; const p = ph10(l.p); if(p && (!firstMsg[p] || new Date(x.created_at) < firstMsg[p])) firstMsg[p] = new Date(x.created_at); }); });
+    L.forEach(x => { const k = dKey(x.created_at); (leadsOf(x) || []).forEach(l => { row(k).sent++; const p = ph10(l.p); if(FU[p]) row(k).fu++; if(p && (!firstMsg[p] || new Date(x.created_at) < firstMsg[p])) firstMsg[p] = new Date(x.created_at); }); });
     S.lostOrd.forEach(o => { const r = row(dKey(o.created_at)); r.ren++; r.v += Number(o.amount) || 0; const p = ph10(o.customer_phone); if(firstMsg[p] && new Date(o.created_at) >= firstMsg[p]) r.conv++; });
     const days = Object.keys(D).sort().reverse().slice(0, 14);
     if(!days.length) return '';
-    const T = days.reduce((t, k) => ({ sent:t.sent + D[k].sent, ren:t.ren + D[k].ren, v:t.v + D[k].v }), { sent:0, ren:0, v:0 });
+    const T = days.reduce((t, k) => ({ sent:t.sent + D[k].sent, fu:t.fu + D[k].fu, ren:t.ren + D[k].ren, v:t.v + D[k].v }), { sent:0, fu:0, ren:0, v:0 });
     const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
     const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' });
     return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px">📊 bunny lost يوم بيوم <small style="font-weight:500;color:var(--muted)">(آخر ١٤ يوم)</small></h3>
-      <div style="overflow-x:auto"><table class="pr" style="width:100%;font-size:13.5px"><tr><th>اليوم</th><th>📞 اتبعتوا يتكلّموا</th><th>♻️ اتجددوا</th><th>قيمتهم</th><th>نسبة التجديد</th></tr>
-      ${days.map(k => `<tr><td class="lbl">${dl(k)}</td><td>${D[k].sent}</td><td><b style="color:#2f7d55">${D[k].ren}</b></td><td>${Math.round(D[k].v).toLocaleString('ar-EG')} ج</td><td><b>${pc(D[k].ren, D[k].sent)}</b></td></tr>`).join('')}
-      <tr class="total"><td>الإجمالي</td><td>${T.sent}</td><td>${T.ren}</td><td>${Math.round(T.v).toLocaleString('ar-EG')} ج</td><td>${pc(T.ren, T.sent)}</td></tr></table></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:6px">♻️ اتجددوا = أوردرات اتسجلت في Squad بمصدر <b>bunny lost</b> في اليوم ده. وعلى كل كارت تحت مكتوب ✅ اتجدد لو الرقم ده اتعمله أوردر bunny lost بعد ما اتبعت.</div></div>`;
+      <div style="overflow-x:auto"><table class="pr" style="width:100%;font-size:13.5px"><tr><th>اليوم</th><th>📞 اتبعتوا يتكلّموا</th><th>☎️ اتتابعوا</th><th>♻️ اتجددوا</th><th>قيمتهم</th><th>نسبة التجديد</th></tr>
+      ${days.map(k => `<tr><td class="lbl">${dl(k)}</td><td>${D[k].sent}</td><td>${D[k].fu} <small style="color:var(--muted)">(${pc(D[k].fu, D[k].sent)})</small>${D[k].sent - D[k].fu > 0 ? `<br><small style="color:#b3261e">${D[k].sent - D[k].fu} لسه</small>` : ''}</td><td><b style="color:#2f7d55">${D[k].ren}</b></td><td>${Math.round(D[k].v).toLocaleString('ar-EG')} ج</td><td><b>${pc(D[k].ren, D[k].sent)}</b></td></tr>`).join('')}
+      <tr class="total"><td>الإجمالي</td><td>${T.sent}</td><td>${T.fu} <small>(${pc(T.fu, T.sent)})</small></td><td>${T.ren}</td><td>${Math.round(T.v).toLocaleString('ar-EG')} ج</td><td>${pc(T.ren, T.sent)}</td></tr></table></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">♻️ اتجددوا = أوردرات اتسجلت في Squad بمصدر <b>bunny lost</b> في اليوم ده. ☎️ اتتابعوا = اتعلّم عليهم ✓ اتكلمت في بانل Bunny، أو حد داس 📞 اتصال / 💬 واتساب على الكارت هنا. وعلى كل كارت تحت مكتوب ✅ اتجدد لو الرقم ده اتعمله أوردر bunny lost بعد ما اتبعت.</div></div>`;
   }
   function leadOrder(msgId, i){
     const x = (S.items || []).find(r => String(r.id) === String(msgId)), l = x && (leadsOf(x) || [])[+i]; if(!l) return;
@@ -11880,6 +11893,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     document.querySelectorAll('[data-ib-kind]').forEach(b => b.onclick = () => { draw(); S.form.kind = b.getAttribute('data-ib-kind'); draw(); });
     document.querySelectorAll('[data-ib-done]').forEach(b => b.onclick = e => { e.stopPropagation(); done(b.getAttribute('data-ib-done')); });
     document.querySelectorAll('[data-ib-print]').forEach(b => b.onclick = e => { e.stopPropagation(); doPrint(b.getAttribute('data-ib-print')); });
+    document.querySelectorAll('[data-fu]').forEach(b => b.addEventListener('click', () => markFu(b.getAttribute('data-fu'))));
     document.querySelectorAll('[data-ib-lead]').forEach(b => b.onclick = e => { e.stopPropagation(); leadOrder(b.getAttribute('data-ib-lead'), b.dataset.i); });
     document.querySelectorAll('[data-ib-reup]').forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; doReup(b.getAttribute('data-ib-reup'), b.getAttribute('data-oid')); });
     document.querySelectorAll('[data-ib-reopen]').forEach(b => b.onclick = e => { e.stopPropagation(); reopen(b.getAttribute('data-ib-reopen')); });
