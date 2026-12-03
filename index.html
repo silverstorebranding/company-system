@@ -20535,7 +20535,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 /* =====================================================================
    💰 مكافأة المتابعة — جدول لوحده جوه Squad (مش بيتسجل في الرواتب)
    - من 🎯 أيام تحت هدف التسليم: كل يوم متوزع على موظفة
-     اتحقق (اتقفل) = +150 ج مكافأة · ماتحققش = خصم لكل يوم حسب البراند (الافتراضي 40 ج — بيتغيّر من الجدول، app_kv: fb_cfg = { ded:{ Kidzzly:40, Dream:40 } })
+     لكل براند: كام بيتضاف لليوم اللي اتحقق (الافتراضي +150) وكام بيتخصم لليوم اللي ماتحققش (الافتراضي −40) — app_kv: fb_cfg = { add:{ Dream:150 }, ded:{ Kidzzly:40 } }
    - الأرقام من آخر حسبة اتحفظت لأيام التسليم (app_kv: kd_score_<YYYY-MM>) — الأدمن يقدر يحدّثها من هنا (محتاج دخول QP)
    ===================================================================== */
 (function(){
@@ -20543,18 +20543,19 @@ table.cs tr.cs-open td{background:#fff7dd}
   const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = n => Math.round(Number(n || 0)).toLocaleString('ar-EG');
-  const AMT = 150, DED_DEF = 40;
+  const ADD_DEF = 150, DED_DEF = 40;
   const F = { month:null, snap:null, busy:false, err:'', open:{}, cfg:{ ded:{} } };
-  const dedOf = b => { const v = F.cfg.ded && F.cfg.ded[b]; return v === '' || v == null || isNaN(+v) ? DED_DEF : +v; };
+  const cfgOf = (k, b, def) => { const v = F.cfg[k] && F.cfg[k][b]; return v === '' || v == null || isNaN(+v) ? def : +v; };
+  const dedOf = b => cfgOf('ded', b, DED_DEF), addOf = b => cfgOf('add', b, ADD_DEF);
   // البراندات اللي ليها أيام: إيطالي وكيدزلي دايمًا + أي براند تاني في الحسبة
   function fbBrands(){ const B = [['Dream', '💍 إيطالي'], ['Kidzzly', '🧸 كيدزلي']];
     const add = (b, ic) => { if(b && !B.some(x => x[0] === b)) B.push([b, (ic || '') + ' ' + b]); };
     Object.entries((F.snap && F.snap.days) || {}).forEach(([b, x]) => add(b, x.ic));
     Object.values((F.snap && F.snap.map) || {}).forEach(r => (r.list || []).forEach(d => add(d.b, d.ic))); return B; }
-  async function loadCfg(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'fb_cfg').maybeSingle(); F.cfg = (data && data.value) || { ded:{} }; F.cfg.ded = F.cfg.ded || {}; }catch(e){} }
-  async function saveDed(b, v){ F.cfg.ded[b] = Math.max(0, +v || 0); setTimeout(draw, 0);
+  async function loadCfg(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'fb_cfg').maybeSingle(); F.cfg = (data && data.value) || {}; F.cfg.ded = F.cfg.ded || {}; F.cfg.add = F.cfg.add || {}; }catch(e){} }
+  async function saveCfg(k, b, v){ F.cfg[k][b] = Math.max(0, +v || 0); setTimeout(draw, 0);
     try{ const { error } = await sb().from('app_kv').upsert({ key:'fb_cfg', value:F.cfg, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' }); if(error) throw error; }
-    catch(e){ F.err = 'مقدرناش نحفظ الخصم: ' + e.message; draw(); } }
+    catch(e){ F.err = 'مقدرناش نحفظ: ' + e.message; draw(); } }
   async function load(){
     F.busy = true; F.err = ''; draw();
     try{ await loadCfg(); const { data, error } = await sb().from('app_kv').select('value').eq('key', 'kd_score_' + F.month).maybeSingle(); if(error) throw error; F.snap = (data && data.value) || null;
@@ -20565,65 +20566,31 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   function view(){
     const admin = me().is_admin, monthTxt = new Date(F.month + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' });
-    const ended = new Date().toISOString().slice(0, 7) > F.month;
+    const B = fbBrands(), inp = (k, b, v) => `<input type="number" min="0" step="5" data-fb${k}="${esc(b)}" value="${v}" style="width:72px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px">`;
     let h = `<div class="sq-card" style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px">
-      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">💰 مكافأة المتابعة — ${esc(monthTxt)}</h3>
-        ${admin ? `<button class="sqd-btn" id="fbRe" style="margin-inline-start:auto">${F.busy ? '⏳' : '🔄'} احسب من جديد من أيام التسليم</button>` : ''}</div>
-      <p style="font-size:13px;color:var(--muted);margin:8px 0">كل يوم من <b>أيام تحت هدف التسليم</b> متوزع عليكي: لو <b style="color:#2f7d55">اتحقق</b> (اتقفل) = <b>+${AMT} ج</b> مكافأة · ${window.seeDeduct() ? `لو <b style="color:#c0392b">ماتحققش</b> = خصم ${fbBrands().map(([b, l]) => `<b>${esc(l.trim())} −${fmt(dedOf(b))} ج</b>`).join(' · ')} عن كل يوم — المكافأة والخصم كل واحد لوحده (الخصم ظاهر ليك بس).` : ''} الجدول ده محسوب لوحده (مش داخل في الرواتب).${ended ? '' : ' الشهر لسه مخلصش — الأيام اللي لسه ماتقفلتش ممكن تتقفل بالمتابعة والأرقام تتغير.'}</p>`;
-    if(admin && window.seeDeduct()) h += `<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#fdf3f2;border:1px solid #f1c9c4;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px">
-        <b style="color:#a3271a">🔴 خصم اليوم اللي ماتحققش:</b>
-        ${fbBrands().map(([b, l]) => `<label style="display:inline-flex;align-items:center;gap:6px">${esc(l.trim())} <input type="number" min="0" step="5" data-fbded="${esc(b)}" value="${dedOf(b)}" style="width:80px;padding:5px 7px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px"> ج</label>`).join('')}
-        <span style="color:var(--muted);font-size:12px">بيتحفظ لوحده وبيتطبق على كل البنات</span></div>`;
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">💰 مكافأة المتابعة — ${esc(monthTxt)}</h3>
+        ${admin ? `<button class="sqd-btn" id="fbRe" style="margin-inline-start:auto">${F.busy ? '⏳' : '🔄'} احسب من جديد</button>` : ''}</div>`;
+    if(admin) h += `<div class="tablewrap" style="margin-bottom:10px"><table class="pr" style="width:auto"><tr><th>البراند</th><th>🟢 اليوم اللي اتحقق</th><th>🔴 اليوم اللي ماتحققش</th></tr>
+      ${B.map(([b, l]) => `<tr><td class="lbl">${esc(l.trim())}</td><td>+ ${inp('add', b, addOf(b))} ج</td><td>− ${inp('ded', b, dedOf(b))} ج</td></tr>`).join('')}</table></div>`;
     if(F.err) h += `<div class="sq-err">⚠️ ${esc(F.err)}</div>`;
     if(F.busy && !F.snap) return h + '<div class="sq-loading">بنجيب الأرقام...</div></div>';
     const map = (F.snap && F.snap.map) || {}, rows = Object.entries(map).map(([id, r]) => ({ id, ...r })).filter(r => r.days).filter(r => admin || r.id === me().id);
-    if(!rows.length) return h + `<p style="color:var(--muted)">${F.snap ? 'مفيش أيام متوزعة' + (admin ? '' : ' عليكي') + ' الشهر ده.' : 'لسه أرقام الشهر ده ماتحسبتش — ' + (admin ? 'دوس "احسب من جديد" (محتاج دخول QP).' : 'الأدمن هيحدّثها.')}</p></div>`;
-    rows.forEach(r => { r.ok = r.closed || 0; r.no = (r.days || 0) - r.ok; r.plus = r.ok * AMT;
-      r.minus = (r.list || []).length ? r.list.filter(d => !d.closed).reduce((a, d) => a + dedOf(d.b), 0) : r.no * DED_DEF; r.net = r.plus - r.minus; });
+    if(!rows.length) return h + `<p style="color:var(--muted)">${F.snap ? 'مفيش أيام متوزعة الشهر ده.' : 'لسه أرقام الشهر ده ماتحسبتش' + (admin ? ' — دوس 🔄 احسب من جديد.' : '.')}</p></div>`;
+    rows.forEach(r => { const L = r.list || []; r.ok = r.closed || 0; r.no = (r.days || 0) - r.ok;
+      r.net = L.length ? L.reduce((a, d) => a + (d.closed ? addOf(d.b) : -dedOf(d.b)), 0) : r.ok * ADD_DEF - r.no * DED_DEF; });
     rows.sort((a, b) => b.days - a.days);
-    const T = rows.reduce((a, r) => ({ days:a.days + r.days, ok:a.ok + r.ok, no:a.no + r.no, plus:a.plus + r.plus, minus:a.minus + r.minus, net:a.net + r.net }), { days:0, ok:0, no:0, plus:0, minus:0, net:0 });
-    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>أيام عليها</th><th>✅ اتحقق</th><th>⏳ باقي (ماتحققش)</th><th>🟢 المكافأة</th>${window.seeDeduct() ? '<th>🔴 الخصم</th>' : ''}<th></th></tr>
-      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td style="color:#2f7d55">${r.ok}</td><td style="color:#c0392b">${r.no}</td><td style="color:#2f7d55">+${fmt(r.plus)}</td>${window.seeDeduct() ? `<td style="color:#c0392b">−${fmt(r.minus)}</td>` : ''}<td>${(r.list || []).length ? `<button class="sqd-btn" data-fbo="${esc(r.id)}">${F.open[r.id] ? '▲' : '▼'} الأيام</button>` : ''}</td></tr>
-        ${F.open[r.id] ? `<tr><td colspan="7" style="text-align:right;background:var(--slate-l);padding:8px">${fbDaysTable(r)}</td></tr>` : ''}`).join('')}
-      ${admin && rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${T.days}</td><td>${T.ok}</td><td>${T.no}</td><td>+${fmt(T.plus)}</td>${window.seeDeduct() ? `<td>−${fmt(T.minus)}</td>` : ''}<td></td></tr>` : ''}</table></div>`;
-    if(F.snap && F.snap.at) h += `<p style="font-size:12px;color:var(--muted);margin:8px 0 0">آخر حسبة: ${esc(new Date(F.snap.at).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}</p>`;
+    const T = rows.reduce((a, r) => ({ days:a.days + r.days, ok:a.ok + r.ok, no:a.no + r.no, net:a.net + r.net }), { days:0, ok:0, no:0, net:0 });
+    const net = v => `<b style="color:${v < 0 ? '#c0392b' : '#2f7d55'}">${v < 0 ? '−' : '+'}${fmt(Math.abs(v))} ج</b>`;
+    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>الأيام المطلوبة</th><th>✅ اتحققت</th><th>❌ ماتحققتش</th><th>الصافي</th></tr>
+      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td style="color:#2f7d55">${r.ok}</td><td style="color:#c0392b">${r.no}</td><td>${net(r.net)}</td></tr>`).join('')}
+      ${admin && rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${T.days}</td><td>${T.ok}</td><td>${T.no}</td><td>${net(T.net)}</td></tr>` : ''}</table></div>`;
     return h + '</div>';
-  }
-  /* 📅 لما تفتح "الأيام": جدول بكل أيام الشهر — عمود لكل براند (💍 إيطالي · 🧸 كيدزلي · وأي براند تاني عليها أيام فيه)
-     وقدام كل يوم: ✅ تمام · ✅ زايد كام · ⏳/❌ ناقص كام · — لو اليوم مش عليها في البراند ده */
-  function fbDaysTable(r){
-    const DY = (F.snap && F.snap.days) || null;   // كل أيام الشهر لكل براند (من آخر حسبة)
-    const COLS = [['Dream', '💍 إيطالي'], ['Kidzzly', '🧸 كيدزلي']];
-    const addCol = (b, ic) => { if(!COLS.some(c => c[0] === b)) COLS.push([b, (ic || '') + ' ' + b]); };
-    (r.list || []).forEach(d => addCol(d.b, d.ic));
-    const at = {};
-    if(DY) Object.entries(DY).forEach(([b, x]) => { if(!COLS.some(c => c[0] === b) && !(x.list || []).some(d => d.who === r.id)) return; addCol(b, x.ic); (x.list || []).forEach(d => at[b + '|' + d.k] = d); });
-    (r.list || []).forEach(d => at[d.b + '|' + d.k] = Object.assign({}, at[d.b + '|' + d.k] || {}, d, { who:r.id }));
-    const names = {}; Object.entries((F.snap && F.snap.map) || {}).forEach(([id, x]) => names[id] = x.name);
-    const y = +F.month.slice(0, 4), m = +F.month.slice(5, 7), n = new Date(y, m, 0).getDate();
-    const cell = d => {
-      if(!d) return '<td style="color:#b5b0a5">مفيش أوردرات</td>';
-      const mine = d.who === r.id, other = d.who && !mine ? names[d.who] : '';
-      const tag = mine ? '' : `<div style="font-size:11px;font-weight:500;color:var(--muted)">${other ? 'على ' + esc(other) : d.under ? 'مش متوزع' : ''}</div>`;
-      const extra = Math.max(0, (d.have || 0) - (d.goal || 0));
-      const st = d.closed ? (extra ? '✅ زايد ' + extra : '✅ تمام') : '❌ ناقص ' + (d.missing || 0);
-      const bg = d.closed ? '#e3f3e8' : '#fbe3e1', fg = d.closed ? '#1f5f3a' : '#a3271a';
-      return `<td style="background:${bg};color:${fg};font-weight:700;${mine ? 'box-shadow:inset 0 0 0 2px ' + fg : 'opacity:.75'}">${st}${tag}</td>`;
-    };
-    let h = `<table class="pr" style="width:auto;min-width:360px;font-size:13px;background:#fff"><tr><th>اليوم</th>${COLS.map(c => `<th>${esc(c[1])}</th>`).join('')}</tr>`;
-    for(let i = 1; i <= n; i++){
-      const k = F.month + '-' + String(i).padStart(2, '0');
-      h += `<tr><td class="lbl">${esc(new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td>${COLS.map(c => cell(at[c[0] + '|' + k])).join('')}</tr>`;
-    }
-    h += '</table><div style="font-size:12px;color:var(--muted);margin-top:6px">الخانة اللي عليها إطار = يوم متوزع عليها · الباقي حالة اليوم للبراند (على مين أو مش متوزع).'
-      + (DY ? '' : ' ⚠️ دوس "🔄 احسب من جديد" عشان تظهر حالة كل أيام الشهر مش بس أيامها.') + '</div>';
-    return h;
   }
   function draw(){
     const el = document.getElementById('sq-fb'); if(!el) return;
     el.innerHTML = view();
-    el.querySelectorAll('[data-fbo]').forEach(b => b.onclick = () => { F.open[b.dataset.fbo] = !F.open[b.dataset.fbo]; draw(); });
-    el.querySelectorAll('[data-fbded]').forEach(inp => inp.onchange = () => saveDed(inp.dataset.fbded, inp.value));
+    el.querySelectorAll('[data-fbded]').forEach(inp => inp.onchange = () => saveCfg('ded', inp.dataset.fbded, inp.value));
+    el.querySelectorAll('[data-fbadd]').forEach(inp => inp.onchange = () => saveCfg('add', inp.dataset.fbadd, inp.value));
     const re = document.getElementById('fbRe'); if(re) re.onclick = async () => {
       if(!window.KidDaysAPI) return; F.busy = true; F.err = ''; draw();
       try{ await window.KidDaysAPI.refresh(F.month); }catch(e){ F.err = 'مقدرناش نحدّث: ' + e.message; }
