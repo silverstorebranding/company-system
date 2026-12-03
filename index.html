@@ -11679,11 +11679,20 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     const clCell = d => d.cl ? `<b>${d.cl}</b><br><small style="color:#2f7d55">✅ ${d.clOk} موجودين في Squad</small>${d.cl - d.clOk > 0 ? `<br><small style="color:#b3261e">⚠️ ${d.cl - d.clOk} مش لاقي أوردرهم</small>` : ''}` : '—';
     const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
     const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' });
-    return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 8px">📊 bunny lost يوم بيوم <small style="font-weight:500;color:var(--muted)">(آخر ١٤ يوم)</small></h3>
-      <div style="overflow-x:auto"><table class="pr" style="width:100%;font-size:13.5px"><tr><th>اليوم</th><th>📞 اتبعتوا يتكلّموا</th><th>☎️ اتتابعوا</th><th>🙋 قالت جددت</th><th>♻️ اتجددوا فعلًا</th><th>قيمتهم</th><th>نسبة التجديد</th></tr>
+    let open = false; try{ open = localStorage.getItem('lost_stats_open') === '1'; }catch(e){}
+    return `<details class="card" style="margin-bottom:12px" ${open ? 'open' : ''} ontoggle="try{localStorage.setItem('lost_stats_open', this.open ? '1' : '0')}catch(e){}">
+      <summary style="cursor:pointer;font-weight:800;font-size:15px;color:var(--brass-d)">📊 bunny lost يوم بيوم <small style="font-weight:500;color:var(--muted)">(آخر ١٤ يوم · اتبعتوا ${T.sent} · اتتابعوا ${T.fu} · اتجددوا ${T.ren} = ${pc(T.ren, T.sent)})</small></summary>
+      <div style="overflow-x:auto;margin-top:8px"><table class="pr" style="width:100%;font-size:13.5px"><tr><th>اليوم</th><th>📞 اتبعتوا يتكلّموا</th><th>☎️ اتتابعوا</th><th>🙋 قالت جددت</th><th>♻️ اتجددوا فعلًا</th><th>قيمتهم</th><th>نسبة التجديد</th></tr>
       ${days.map(k => `<tr><td class="lbl">${dl(k)}</td><td>${D[k].sent}</td><td>${D[k].fu} <small style="color:var(--muted)">(${pc(D[k].fu, D[k].sent)})</small>${D[k].sent - D[k].fu > 0 ? `<br><small style="color:#b3261e">${D[k].sent - D[k].fu} لسه</small>` : ''}</td><td>${clCell(D[k])}</td><td><b style="color:#2f7d55">${D[k].ren}</b></td><td>${Math.round(D[k].v).toLocaleString('ar-EG')} ج</td><td><b>${pc(D[k].ren, D[k].sent)}</b></td></tr>`).join('')}
       <tr class="total"><td>الإجمالي</td><td>${T.sent}</td><td>${T.fu} <small>(${pc(T.fu, T.sent)})</small></td><td>${clCell(T)}</td><td>${T.ren}</td><td>${Math.round(T.v).toLocaleString('ar-EG')} ج</td><td>${pc(T.ren, T.sent)}</td></tr></table></div>
-      <div style="font-size:12px;color:var(--muted);margin-top:6px">♻️ اتجددوا = أوردرات اتسجلت في Squad بمصدر <b>bunny lost</b> في اليوم ده. 🙋 قالت جددت = البنت داست ♻️ جددت الطلب على الكارت — وتحته كام منهم ليهم فعلًا أوردر bunny lost في Squad بنفس الرقم. ☎️ اتتابعوا = اتعلّم عليهم ✓ اتكلمت في بانل Bunny، أو حد داس 📞 اتصال / 💬 واتساب على الكارت هنا. وعلى كل كارت تحت مكتوب ✅ اتجدد لو الرقم ده اتعمله أوردر bunny lost بعد ما اتبعت.</div></div>`;
+      <div style="font-size:12px;color:var(--muted);margin-top:6px">♻️ اتجددوا = أوردرات اتسجلت في Squad بمصدر <b>bunny lost</b> في اليوم ده. 🙋 قالت جددت = البنت داست ♻️ جددت الطلب على الكارت — وتحته كام منهم ليهم فعلًا أوردر bunny lost في Squad بنفس الرقم. ☎️ اتتابعوا = اتعلّم عليهم ✓ اتكلمت في بانل Bunny، أو حد داس 📞 اتصال / 💬 واتساب على الكارت هنا. وعلى كل كارت تحت مكتوب ✅ اتجدد لو الرقم ده اتعمله أوردر bunny lost بعد ما اتبعت.</div></details>`;
+  }
+  // 🔢 جنب تاريخ كل يوم: كام هنكلمه وكام اتتابع وكام لسه
+  function lostCount(x){
+    const L = leadsOf(x) || [], FU = S.lostFu || {}, n = L.length, fu = L.filter(l => FU[ph10(l.p)]).length;
+    if(!n) return '';
+    const chip = (t, bg, fg) => `<span style="display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:12px;background:${bg};color:${fg};margin-inline-start:4px">${t}</span>`;
+    return chip('📞 ' + n + ' نكلمهم', '#eef2fb', '#1d4f91') + chip('☎️ ' + fu + ' اتتابعوا', '#e3f3e8', '#2f7d55') + (n - fu ? chip('⏳ ' + (n - fu) + ' لسه', '#fdecea', '#b3261e') : '');
   }
   function leadOrder(msgId, i){
     const x = (S.items || []).find(r => String(r.id) === String(msgId)), l = x && (leadsOf(x) || [])[+i]; if(!l) return;
@@ -11841,7 +11850,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
       h += `<p class="ib-note" style="margin:0 0 10px">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب — كلّمهم، واللي يوافق دوس <b>➕ أوردر جديد Bunny</b> (المصدر bunny lost).</p>`;
       h += L.map(x => `<div class="card" style="margin-bottom:12px${x.to_id === m.id && !x.read_at ? ';border:2px solid #c0392b' : ''}">
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)"><span>${x.to_id === m.id ? 'من <b>' + esc(x.from_name || '—') + '</b>' : 'لـ <b>' + esc(x.to_name || '—') + '</b>'}</span><span>${when(x.created_at)}</span></div>
-        ${x.title ? `<div style="font-weight:800;font-size:16px;margin:4px 0">${esc(x.title)}</div>` : ''}
+        ${x.title ? `<div style="font-weight:800;font-size:16px;margin:4px 0">${esc(x.title)} ${lostCount(x)}</div>` : ''}
         ${bodyText(x) ? `<div style="font-size:13.5px;color:var(--muted)">${esc(bodyText(x))}</div>` : ''}
         ${leadCards(x)}</div>`).join('') || '<div class="ib-empty">مفيش أوردرات bunny lost لسه 👌</div>';
       return h + '</div>';
