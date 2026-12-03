@@ -14972,7 +14972,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       return `<div class="pagehead"><h1>📷 البوالص</h1><p>صوّر باركود البوالص: يا تمسحها من QP، يا تعمل منها شيت ببياناتها.</p></div><div class="up-wrap">` + delHtml() + '</div>';
     }
     const urOff = (() => { try{ return localStorage.getItem('up_remind_off') === '1'; }catch(e){ return false; } })();
-    let h = `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:-6px"><button type="button" class="mockbtn" onclick="window.UpRemind && UpRemind.test()" style="font-size:13px;padding:6px 12px">🔔 جرّب تنبيه الرفع</button><button type="button" class="mockbtn" onclick="if(!window.UpRemind) return; var o = false; try{ o = localStorage.getItem('up_remind_off') === '1'; }catch(e){} if(o) UpRemind.on(); else UpRemind.off(); this.textContent = o ? '🔕 وقّف تنبيه كل ساعة' : '🔔 شغّل تنبيه كل ساعة';" style="font-size:13px;padding:6px 12px">${urOff ? '🔔 شغّل تنبيه كل ساعة' : '🔕 وقّف تنبيه كل ساعة'}</button></div>
+    let h = `
     <div class="pagehead"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div><div class="up-wrap">`;
     // 👀 البراندات (Squad + مصادر EasyOrders) مستخبية تحت "شوف انت" — ظاهر بس الكل والبوالص عشان الزحمة
     const inMore = S.src === 'squad' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
