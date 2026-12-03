@@ -18800,6 +18800,19 @@ table.gs tr.wk td.day{color:#c5221f}
     load();
   }
   async function setStatus(id, st){ const { error } = await sb().from('order_issues').update({ status:st, closed_by_name: st === 'closed' ? nm() : null, closed_at: st === 'closed' ? new Date().toISOString() : null }).eq('id', id); if(error) return alert(error.message); load(); }
+  // 📅 كل يوم اتسجل فيه كام مشكلة (آخر ١٤ يوم فيهم مشاكل)
+  function dayTable(){
+    const D = {}, key = v => { const d = new Date(v); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    S.list.forEach(x => { const r = D[key(x.created_at)] = D[key(x.created_at)] || { n:0, closed:0 }; r.n++; if(x.status === 'closed') r.closed++; });
+    const days = Object.keys(D).sort().reverse().slice(0, 14); if(!days.length) return '';
+    const T = days.reduce((t, k) => ({ n:t.n + D[k].n, closed:t.closed + D[k].closed }), { n:0, closed:0 });
+    let open = true; try{ open = localStorage.getItem('oi_days_open') !== '0'; }catch(e){}
+    return `<details class="card" ${open ? 'open' : ''} ontoggle="try{localStorage.setItem('oi_days_open', this.open ? '1' : '0')}catch(e){}">
+      <summary style="cursor:pointer;font-weight:800;font-size:15px">📅 المشاكل يوم بيوم <small style="font-weight:500;color:var(--muted)">(آخر ${days.length} يوم · ${T.n} مشكلة)</small></summary>
+      <div class="tablewrap" style="margin-top:8px"><table class="pr" style="width:100%;max-width:560px"><tr><th>اليوم</th><th>🧩 المشاكل</th><th>✅ اتقفلت</th><th>🟡 لسه مفتوحة</th></tr>
+      ${days.map(k => `<tr><td class="lbl">${esc(new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' }))}</td><td><b>${D[k].n}</b></td><td style="color:#2f7d55">${D[k].closed}</td><td style="color:${D[k].n - D[k].closed ? '#b3261e' : 'inherit'}">${D[k].n - D[k].closed}</td></tr>`).join('')}
+      <tr class="total"><td>الإجمالي</td><td>${T.n}</td><td>${T.closed}</td><td>${T.n - T.closed}</td></tr></table></div></details>`;
+  }
   function view(){
     let h = `<div class="pagehead"><h1>🧩 مشاكل الأوردرات</h1><p>اكتبي بيانات الأوردر ومشكلته، والأدمن يعمل منشن للمسؤول (زي مديرة التجهيزات) وهي ترد بالسبب — كل الكلام تحت المشكلة.</p></div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>`;
@@ -18810,6 +18823,7 @@ table.gs tr.wk td.day{color:#c5221f}
       <textarea class="oi-in" id="oi_problem" rows="3" placeholder="المشكلة إيه بالظبط؟ (مثلاً: العميلة استلمت قطعة ناقصة / المقاس غلط / الأوردر اتأخر...)" style="margin-top:8px">${esc(f.problem)}</textarea>
       <div style="margin-top:8px"><button class="oi-btn pri" id="oiAdd">📨 سجّل المشكلة</button></div></div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
+    h += dayTable();
     const L = S.list.filter(x => S.f === 'all' || (S.f === 'mine' ? (x.assigned_to === me().id || x.created_by === me().id) : x.status === S.f));
     const cnt = k => S.list.filter(x => k === 'mine' ? (x.assigned_to === me().id || x.created_by === me().id) : x.status === k).length;
     h += `<div class="ug-tabs" style="display:flex;gap:6px;margin-bottom:10px">${[['open', '🟡 مفتوحة'], ['mine', '👤 تخصّني'], ['closed', '✅ اتقفلت'], ['all', 'الكل']].map(([k, l]) => `<button class="oi-btn ${S.f === k ? 'pri' : ''}" data-oif="${k}">${l}${k !== 'all' ? ' (' + cnt(k) + ')' : ''}</button>`).join('')}</div>`;
