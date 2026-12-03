@@ -7644,7 +7644,7 @@ table.pr tr.out td{background:#fff5f4}
         : 'مقدرناش نجيب بيانات المخزن: ' + e.message;
     } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; if(S.tab === 'day') setTimeout(loadDay, 0); try{ U.cnt = null; }catch(e){} }
     draw();
-    if(!e && S.brand === 'kidzzly' && !(S.items || []).length && !S.seedTried){ S.seedTried = true; seedKid(); }
+    // (جرد الورقة الأول اتضاف خلاص — مابقاش بيتضاف لوحده لو المخزن فاضي، عشان التصفير يفضل صفر)
     // 💰 سعر القطعة الافتراضي لـ Kidzzly (110 ج) للأصناف اللي مالهاش سعر
     if(!e && S.brand === 'kidzzly' && !S.costFix){ const nc = (S.items || []).filter(i => !Number(i.cost)); if(nc.length){ S.costFix = true;
       sb().from('inv_items').update({ cost:KID_COST }).in('id', nc.map(i => i.id)).then(r => { if(!r.error){ nc.forEach(i => i.cost = KID_COST); draw(); } }); } }
