@@ -19010,7 +19010,15 @@ table.gs tr.wk td.day{color:#c5221f}
       BR[k] = { name:c.name, icon:'🏷️', target:L.target, kv:k + '_days_assign', squad:null, custom:true, like:c.like, test:q => brandOf(q) === c.key }; });
   }
   // 💰 قواعد الحافز والخصم
-  const KD_RULES = { perDay:30, goodPct:0.8, goodBonus:200, badPct:0.5, perMissing:5, maxDeduct:300 };
+  const KD_RULES = { perDay:30, goodPct:0.8, goodBonus:200, badPct:0.5, perMissing:5, maxDeduct:300 };   // (قديم — مابقاش بيتحسب بيه)
+  // 💰 لكل براند: كام بيتضاف لليوم اللي اتحقق وكام بيتخصم لليوم اللي ماتحققش — app_kv: fb_cfg = { add:{ Kidzzly:150 }, ded:{ Kidzzly:40 } } (نفس خانات مكافأة المتابعة في Squad)
+  const KD_ADD = 150, KD_DED = 40;
+  let KD_FB = { add:{}, ded:{} };
+  const kdAmt = (k, name) => { const v = KD_FB[k] && KD_FB[k][name]; return v === '' || v == null || isNaN(+v) ? (k === 'add' ? KD_ADD : KD_DED) : +v; };
+  async function kdLoadFb(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'fb_cfg').maybeSingle(); KD_FB = (data && data.value) || {}; KD_FB.add = KD_FB.add || {}; KD_FB.ded = KD_FB.ded || {}; }catch(e){} }
+  async function kdSaveFb(k, name, v){ KD_FB[k][name] = Math.max(0, +v || 0); if(S.all){ computeScores(); } setTimeout(draw, 0);
+    try{ const { error } = await sb().from('app_kv').upsert({ key:'fb_cfg', value:KD_FB, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' }); if(error) throw error; }
+    catch(e){ flashKD('مقدرناش نحفظ: ' + e.message, true); } }
   const KD_TAG = '🎯 أيام التسليم';
   const RECV = '📦 استلم خلاص';   // العميل قال إنه استلم فعلاً (قبل ما QP يحدّث) — بيتحسب متسلم
   const NOTES = [RECV, '📞 اتكلمت معاها', '✅ هتستلم', '🔁 عايزة تجدد', '📵 مبتردش', '🚫 رافضة', '❌ رقم غلط'];
@@ -19154,15 +19162,16 @@ table.gs tr.wk td.day{color:#c5221f}
       daysFor(brand, S.month).filter(d => d.rate < BR[brand].target).forEach(d => {
         const a = A[d.k]; if(!a) return; const r = row(a);
         r.days++; if(d.closed) r.closed++; r.missing += d.missing;
+        if(d.closed) r.plusAmt = (r.plusAmt || 0) + kdAmt('add', BR[brand].name); else r.minusAmt = (r.minusAmt || 0) + kdAmt('ded', BR[brand].name);
         r.list.push({ k:d.k, b:BR[brand].name, ic:BR[brand].icon, closed:!!d.closed, goal:d.goal, have:d.have, missing:d.missing, n:d.L.length });
       });
     });
     S.log.filter(x => x.type === 'renew' && (brands.length > 1 || x.brand === brands[0])).forEach(x => { const r = row(x.agent_id); r.ren++; if(x.delivered) r.renDel++; if(!r.name) r.name = x.agent_name || ''; });
     Object.values(out).forEach(r => {
       r.pct = r.days ? r.closed / r.days : null;
-      r.dayBonus = r.closed * KD_RULES.perDay;
-      r.monthBonus = r.days && r.pct >= KD_RULES.goodPct ? KD_RULES.goodBonus : 0;
-      r.deduct = r.days && r.pct < KD_RULES.badPct ? Math.min(KD_RULES.maxDeduct, r.missing * KD_RULES.perMissing) : 0;
+      r.dayBonus = r.plusAmt || 0;
+      r.monthBonus = 0;
+      r.deduct = r.minusAmt || 0;
       r.net = r.dayBonus + r.monthBonus - r.deduct;
     });
     return Object.values(out).filter(r => r.days || r.ren).sort((a, c) => c.net - a.net);
@@ -19174,7 +19183,7 @@ table.gs tr.wk td.day{color:#c5221f}
     S.busy = true; S.err = ''; S.days = null; S.all = null; S.scores = null; draw();
     try{
       try{ await window.cbReady; }catch(e){} syncCustom();
-      await loadAgents();
+      await Promise.all([loadAgents(), kdLoadFb()]);
       const [y, m] = S.month.split('-').map(Number), from = S.month + '-01', end = new Date(y, m, 0); end.setDate(end.getDate() + 25);
       const to = ymd(new Date(Math.min(end.getTime(), Date.now())));   // لحد 25 يوم بعد آخر الشهر عشان نشوف التجديدات اتسلمت ولا لأ
       const [all, log] = await Promise.all([(A.fetchRangeAll || A.fetchRange)(from, to), loadLog(S.month), A.loadSquadPages ? A.loadSquadPages() : null]);
@@ -19236,7 +19245,7 @@ table.gs tr.wk td.day{color:#c5221f}
     const nm = me().full_name || me().username || '';
     for(const [id, L] of Object.entries(by)){
       const body = L.map(d => `📅 ${d.k}: ${d.L.length} أوردر · اتسلم ${d.del.length} (${Math.round(d.rate * 100)}%) · ناقص ${d.need} عشان ${pctT()} · ✋ هولد ${d.hold.length} · 💔 اندلفرد ${d.und.length}`).join('\n');
-      await sb().from('inbox').insert({ kind:'task', from_id:me().id, from_name:nm, to_id:id, to_name:nameOf(id), title:`${B().icon} تابعي أيام ${B().name} اللي تسليمها أقل من ${pctT()} (${L.length} يوم)`, body:body + `\n\nافتحي 🎯 أيام التسليم تحت الهدف ← ${B().name}، ودوسي على "اندلفرد" أو "هولد" في كل يوم عشان تشتغلي عليهم.\n\n💰 كل يوم تقفليه = ${KD_RULES.perDay} ج، ولو قفلتي ${KD_RULES.goodPct * 100}% من أيامك = +${KD_RULES.goodBonus} ج، وأقل من ${KD_RULES.badPct * 100}% = خصم ${KD_RULES.perMissing} ج لكل أوردر ناقص (بحد أقصى ${KD_RULES.maxDeduct} ج).` });
+      await sb().from('inbox').insert({ kind:'task', from_id:me().id, from_name:nm, to_id:id, to_name:nameOf(id), title:`${B().icon} تابعي أيام ${B().name} اللي تسليمها أقل من ${pctT()} (${L.length} يوم)`, body:body + `\n\nافتحي 🎯 أيام التسليم تحت الهدف ← ${B().name}، ودوسي على "اندلفرد" أو "هولد" في كل يوم عشان تشتغلي عليهم.\n\n💰 كل يوم يتحقق = +${kdAmt('add', B().name)} ج، وكل يوم مايتحققش = −${kdAmt('ded', B().name)} ج.` });
     }
     alert('📨 اتبعتت المهام لـ ' + Object.keys(by).length + ' موظفة.');
   }
@@ -19252,8 +19261,8 @@ table.gs tr.wk td.day{color:#c5221f}
       await sb().from('payroll_entries').delete().eq('employee_id', e.id).eq('month', S.month).like('note', KD_TAG + '%');
       const rows = [];
       const plus = r.dayBonus + r.monthBonus;
-      if(plus > 0) rows.push({ kind:'bonus', amount:plus, reason:'حافز', note:`${KD_TAG}: قفلت ${r.closed} من ${r.days} يوم (${r.closed} × ${KD_RULES.perDay} ج${r.monthBonus ? ' + مكافأة ' + r.monthBonus + ' ج' : ''})` });
-      if(r.deduct > 0) rows.push({ kind:'deduction', amount:r.deduct, reason:'جزاء', note:`${KD_TAG}: قفلت ${r.closed} من ${r.days} يوم (أقل من ${KD_RULES.badPct * 100}%) — ناقص ${r.missing} أوردر × ${KD_RULES.perMissing} ج` });
+      if(plus > 0) rows.push({ kind:'bonus', amount:plus, reason:'حافز', note:`${KD_TAG}: اتحقق ${r.closed} من ${r.days} يوم` });
+      if(r.deduct > 0) rows.push({ kind:'deduction', amount:r.deduct, reason:'جزاء', note:`${KD_TAG}: ماتحققش ${r.days - r.closed} من ${r.days} يوم` });
       for(const x of rows){ const { error:er } = await sb().from('payroll_entries').insert({ employee_id:e.id, employee_name:e.name, month:S.month, entry_date:ymd(new Date()), created_by_name: me().full_name || me().username || '', ...x }); if(!er) n++; }
     }
     await saveSnapshot();
@@ -19277,12 +19286,12 @@ table.gs tr.wk td.day{color:#c5221f}
     if(!S.scores) return '';
     const SB = scoresFor([S.brand]);   // 📌 أيام البراند اللي إنت واقف عليه بس
     const admin = me().is_admin, L = admin ? SB : SB.filter(r => r.id === me().id);
-    const R = KD_RULES, monthEnded = ymd(new Date()) > ymd(new Date(+S.month.slice(0, 4), +S.month.slice(5), 0));
-    return `<div class="card"><h3>💰 حافز وخصم أيام التسليم — ${B().icon} ${esc(B().name)} — ${new Date(S.month + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}${monthEnded ? '' : ' <small style="color:var(--muted);font-weight:500">(لسه الشهر مخلصش — الأرقام بتتغير)</small>'}</h3>
-      <p style="font-size:12.5px;color:var(--muted);margin:0 0 8px">اليوم بيتقفل لما (اللي اتسلم منه + التجديدات اللي اتسلمت) يوصل الهدف · كل يوم يتقفل = ${R.perDay} ج · قفلت ${R.goodPct * 100}% من أيامها أو أكتر = +${R.goodBonus} ج · أقل من ${R.badPct * 100}% = خصم ${R.perMissing} ج لكل أوردر ناقص (بحد أقصى ${R.maxDeduct} ج) · التجديد بيتحسب بس لما يتسلم.</p>
-      ${L.length ? `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>أيام عليها</th><th>اتقفل</th><th>نسبة</th><th>♻️ تجديدات</th><th>✅ اتسلم منها</th><th>ناقص</th><th>حافز الأيام</th><th>مكافأة / خصم الشهر</th><th>الصافي</th></tr>
-        ${L.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td>${r.closed}</td><td>${r.pct == null ? '—' : Math.round(r.pct * 100) + '%'}</td><td>${r.ren}</td><td>${r.renDel}</td><td>${r.missing}</td><td>${fmt(r.dayBonus)}</td>
-          <td style="color:${r.deduct ? '#c0392b' : r.monthBonus ? '#2f7d55' : 'inherit'}">${r.deduct ? '−' + fmt(r.deduct) : r.monthBonus ? '+' + fmt(r.monthBonus) : '—'}</td><td><b style="color:${r.net < 0 ? '#c0392b' : '#2f7d55'}">${r.net < 0 ? '−' : ''}${fmt(Math.abs(r.net))} ج</b></td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">مفيش أيام متوزعة عليكي الشهر ده.</p>'}
+    const monthEnded = ymd(new Date()) > ymd(new Date(+S.month.slice(0, 4), +S.month.slice(5), 0)), nm = B().name;
+    const inp = (k) => `<input type="number" min="0" step="5" data-kdfb="${k}" value="${kdAmt(k, nm)}" style="width:72px;padding:4px 6px;border:1px solid var(--line);border-radius:7px;font-family:inherit;font-size:14px">`;
+    return `<div class="card"><h3>💰 حافز وخصم أيام التسليم — ${B().icon} ${esc(nm)} — ${new Date(S.month + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}${monthEnded ? '' : ' <small style="color:var(--muted);font-weight:500">(لسه الشهر مخلصش — الأرقام بتتغير)</small>'}</h3>
+      ${admin ? `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:14px"><label>🟢 اليوم اللي اتحقق: + ${inp('add')} ج</label><label>🔴 اليوم اللي ماتحققش: − ${inp('ded')} ج</label></div>` : ''}
+      ${L.length ? `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>الأيام المطلوبة</th><th>✅ اتحققت</th><th>❌ ماتحققتش</th><th>الصافي</th></tr>
+        ${L.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td style="color:#2f7d55">${r.closed}</td><td style="color:#c0392b">${r.days - r.closed}</td><td><b style="color:${r.net < 0 ? '#c0392b' : '#2f7d55'}">${r.net < 0 ? '−' : '+'}${fmt(Math.abs(r.net))} ج</b></td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">مفيش أيام متوزعة عليكي الشهر ده.</p>'}
       ${admin ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="kd-btn" id="kdPay" style="background:#2f7d55;color:#fff;border-color:#2f7d55">💵 سجّل في الرواتب (${S.month})</button><span style="font-size:12.5px;color:var(--muted);align-self:center">بيسجّل إضافة "حافز" وخصم "جزاء" لكل موظفة <b>بكل البراندات مع بعض</b>، وبيبدّل أي تسجيل قديم لنفس الشهر.</span></div>` : ''}</div>`;
   }
 
@@ -19396,7 +19405,7 @@ table.gs tr.wk td.day{color:#c5221f}
     if(W.err) return h + `<div class="mono-note">${esc(W.err)}</div>`;
     if(W.busy || !W.d) return h + '<p style="color:var(--muted)">⏳ بيجيب أوردرات اليوم من QP...</p>';
     const d = enrich({ ...W.d }, W.brand, W.day), rd = d.renDel, closed = d.closed, missing = d.missing;
-    h += `<div class="card" style="font-size:14.5px"><b>${d.L.length}</b> أوردر · الهدف <b>${d.goal}</b> يتسلم · ✅ اتسلم <b>${d.fol.delAfter}</b> + ♻️ تجديد اتسلم <b>${rd}</b> · ${closed ? `<b style="color:#2f7d55">✅ اليوم اتقفل (+${KD_RULES.perDay} ج)</b>` : `<b style="color:#c0392b">ناقص ${missing} أوردر يتسلم عشان ${pctT()}</b>`} · ♻️ اتجدد <b>${d.ren}</b>
+    h += `<div class="card" style="font-size:14.5px"><b>${d.L.length}</b> أوردر · الهدف <b>${d.goal}</b> يتسلم · ✅ اتسلم <b>${d.fol.delAfter}</b> + ♻️ تجديد اتسلم <b>${rd}</b> · ${closed ? `<b style="color:#2f7d55">✅ اليوم اتقفل (+${kdAmt('add', B().name)} ج)</b>` : `<b style="color:#c0392b">ناقص ${missing} أوردر يتسلم عشان ${pctT()}</b>`} · ♻️ اتجدد <b>${d.ren}</b>
       ${recovMeter(d)}
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="kd-btn ${W.kind === 'und' ? 'kd-on' : ''}" data-wk="und">💔 اندلفرد (${d.und.length})</button><button class="kd-btn ${W.kind === 'hold' ? 'kd-on' : ''}" data-wk="hold">✋ هولد (${d.hold.length})</button><button class="kd-btn" id="kwRe">🔄 حدّث</button></div></div>`;
     const L = W.kind === 'hold' ? d.hold : d.und;
@@ -19481,6 +19490,7 @@ table.gs tr.wk td.day{color:#c5221f}
     if($('kdBal')) $('kdBal').onclick = async () => { if(!S.all) return; if(!confirm('هيتعاد توزيع كل أيام ' + S.month + ' اللي تحت الهدف (البراندين) بحيث الناقص عند كل واحدة يبقى قريب من التانية. تكمّل؟')) return;
       await balanceDays(true); build(); computeScores(); draw(); };
     if($('kdPay')) $('kdPay').onclick = toPayroll;
+    main.querySelectorAll('[data-kdfb]').forEach(inp => inp.onchange = () => kdSaveFb(inp.dataset.kdfb, B().name, inp.value));
     cbWire();
     main.querySelectorAll('[data-kda]').forEach(s => s.onchange = () => { S.assignAll[S.brand] = S.assign; S.assign[s.dataset.kda] = s.value;
       saveAssign().then(ok => { if(!ok){ alert('⚠️ التغيير ماتحفظش — هيرجع زي ما كان. اتأكد إن فيه نت وإنك داخل بأكونت الأدمن.'); loadAssign().then(() => { computeScores(); draw(); }); } }); computeScores(); draw(); });
