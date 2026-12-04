@@ -21838,7 +21838,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const LATE_GRACE = 10, EARLY_GRACE = 5, DEF_SAL = 8000, MIN_PER_MONTH = 30 * 8 * 60;
   const DEF_IN = '09:00', DEF_OUT = '18:00';   // 🕘 الشيفت العادي ٩ الصبح لـ ٦ — والجمعة أجازة
   const isFri = d => new Date(d + 'T12:00:00').getDay() === 5;
-  const D = { month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
+  const D = { all:false, allAtt:null, month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
   const allowed = () => window.seeDeduct && window.seeDeduct();
   const kv = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
   const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
@@ -21857,13 +21857,20 @@ table.cs tr.cs-open td{background:#fff7dd}
     }catch(e){ D.err = e.message || String(e); }
     D.busy = false; draw();
   }
+  // 📜 كل اللي فات: الحضور من أول يوم — معاينة بس (مش بيتخصم)
+  async function loadAll(){
+    D.busy = true; D.err = ''; draw();
+    try{ const out = []; for(let from = 0; ; from += 1000){ const { data, error } = await sb().from('attendance').select('user_id, user_name, kind, at, day').order('at', { ascending:true }).range(from, from + 999); if(error) throw error; out.push(...(data || [])); if(!data || data.length < 1000) break; }
+      D.allAtt = out; }catch(e){ D.err = e.message || String(e); }
+    D.busy = false; draw();
+  }
   const shiftOf = uid => { const p = D.shift.per[uid] || {}; return { in: hm2min(p.in) ?? hm2min(D.shift.def.in), out: hm2min(p.out) ?? hm2min(D.shift.def.out) }; };
   const empOf = uid => D.emps.find(e => e.profile_id === uid);
   const salOf = uid => { const e = empOf(uid), v = Number(String(e && e.base_salary || '').replace(/[^\d.]/g, '')); return v > 0 ? v : DEF_SAL; };
 
   // كل بنت: أيامها وخصم كل يوم
-  function compute(){
-    const days = {}; (D.att || []).forEach(x => { const k = x.user_id + '|' + x.day, d = days[k] = days[k] || { uid:x.user_id, name:x.user_name, day:x.day, in:null, out:null };
+  function compute(src){
+    const days = {}; (src || D.att || []).forEach(x => { const k = x.user_id + '|' + x.day, d = days[k] = days[k] || { uid:x.user_id, name:x.user_name, day:x.day, in:null, out:null };
       if(x.kind === 'in' && !d.in) d.in = x.at; if(x.kind === 'out') d.out = x.at; if(x.user_name) d.name = x.user_name; });
     const P = {}, today = cairoDay();
     Object.values(days).forEach(d => {
@@ -21919,6 +21926,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   function view(){
     let h = `<div class="card" style="border:2px solid #c0392b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">⏰ خصومات التأخير والانصراف بدري</h3>
       <input type="month" id="adMonth" value="${esc(D.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
+      <button class="mockbtn" id="adAll" style="${D.all ? 'background:#1f3d36;border-color:#1f3d36;color:#fff' : ''}">${D.all ? '◀ رجوع للشهر' : '📜 لو اتطبقت على كل اللي فات'}</button>
       <span style="font-size:12px;color:var(--muted)">🔒 ظاهرة لفادي بس</span>${D.busy ? '<span>⏳</span>' : ''}</div>
       <p style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">الخصم بالدقيقة حسب المرتب (8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة). الشيفت <b>٩ الصبح لـ ٦</b> والجمعة أجازة (مفيهاش خصم). التأخير بيتخصم لو <b>أكتر من ${LATE_GRACE} دقايق</b>، والانصراف بدري لو <b>أكتر من ${EARLY_GRACE} دقايق</b> — وساعتها بتتحسب المدة كلها.</p>`;
     if(D.err) h += `<div class="card" style="border:2px solid #f1b8b0;background:#fdecea;font-weight:700;margin:0 0 10px">⚠️ ${esc(D.err)}</div>`;
@@ -21927,6 +21935,18 @@ table.cs tr.cs-open td{background:#fff7dd}
     const tIn = (uid, k, v, ph) => `<input type="time" data-adsh="${esc(uid)}" data-k="${k}" value="${esc(v || '')}" ${ph ? `placeholder="${esc(ph)}"` : ''} style="padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">`;
     h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:${noShift ? '#fff7d6' : 'rgba(0,0,0,.03)'}"><b>🕘 مواعيد الشيفت:</b>
       <label>الحضور ${tIn('def', 'in', def.in)}</label><label>الانصراف ${tIn('def', 'out', def.out)}</label>${noShift ? '<b style="color:#8a5a00">← حدد المواعيد الأول عشان يبدأ الحساب</b>' : ''}</div>`;
+    if(D.all){
+      if(!D.allAtt) return h + '<p style="color:var(--muted)">⏳ بيجيب كل الحضور من أول يوم...</p></div>';
+      const ms = [...new Set(D.allAtt.map(x => String(x.day).slice(0, 7)))].sort(), mL = m => new Date(m + '-15').toLocaleDateString('ar-EG', { month:'short', year:'numeric' });
+      const R = {}; ms.forEach(m => compute(D.allAtt.filter(x => String(x.day).slice(0, 7) === m)).forEach(p => {
+        const L = p.list.filter(x => x.st !== 'fri'), r = R[p.uid] = R[p.uid] || { name:p.name, m:{}, tot:0, days:0, lm:0, em:0 };
+        const v = Math.round(L.reduce((s, x) => s + x.amt, 0) * 100) / 100; r.m[m] = v; r.tot += v; r.days += L.filter(x => x.amt > 0).length; r.lm += L.reduce((s, x) => s + x.lateD, 0); r.em += L.reduce((s, x) => s + x.earlyD, 0); if(p.name) r.name = p.name; }));
+      const rows = Object.values(R).sort((a, b) => b.tot - a.tot), tot = rows.reduce((s, r) => s + r.tot, 0);
+      return h + `<div style="background:#fff7d6;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:700;color:#7a5600">👀 معاينة بس — دي الخصومات لو القاعدة كانت متطبقة من أول يوم حضور (${esc(dLbl(D.allAtt[0] ? D.allAtt[0].day : cairoDay()))}). مفيش حاجة بتتخصم من هنا.</div>
+        <div style="overflow-x:auto"><table class="att-t"><tr><th>الموظفة</th>${ms.map(m => `<th>${esc(mL(m))}</th>`).join('')}<th>أيام فيها خصم</th><th>⏰ تأخير</th><th>🏃 بدري</th><th>💸 الإجمالي</th></tr>
+        ${rows.map(r => `<tr><td><b>${esc(r.name || '—')}</b></td>${ms.map(m => `<td>${r.m[m] ? money(r.m[m]) : '—'}</td>`).join('')}<td>${r.days || '—'}</td><td>${r.lm ? r.lm + ' د' : '—'}</td><td>${r.em ? r.em + ' د' : '—'}</td><td><b style="color:${r.tot ? '#c0392b' : 'inherit'}">${r.tot ? money(r.tot) : '—'}</b></td></tr>`).join('')}
+        <tr style="font-weight:800;background:#fff4dc"><td>الإجمالي</td>${ms.map(m => `<td>${money(rows.reduce((s, r) => s + (r.m[m] || 0), 0))}</td>`).join('')}<td></td><td></td><td></td><td style="color:#c0392b">${money(tot)}</td></tr></table></div></div>`;
+    }
     if(!D.att) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p></div>';
     const P = compute();
     if(!P.length) return h + '<p style="color:var(--muted)">مفيش حضور مسجل الشهر ده.</p></div>';
@@ -21954,6 +21974,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   function draw(){
     const el = document.getElementById('att-ded'); if(!el || !allowed()) return;
     el.innerHTML = view();
+    const al = document.getElementById('adAll'); if(al) al.onclick = () => { D.all = !D.all; if(D.all && !D.allAtt) loadAll(); else draw(); };
     const mm = document.getElementById('adMonth'); if(mm) mm.onchange = () => { if(mm.value){ D.month = mm.value; D.att = null; load(); } };
     el.querySelectorAll('[data-adsh]').forEach(i => i.onchange = () => saveShift(i.dataset.adsh, i.dataset.k, i.value));
     el.querySelectorAll('[data-adopen]').forEach(b => b.onclick = () => { D.open[b.dataset.adopen] = !D.open[b.dataset.adopen]; draw(); });
