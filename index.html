@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKBd td{font-size:13px;color:#4a5568}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -2047,8 +2047,11 @@ function prKBExp(){
   // 📊 تكملة المقارنة: الأوردرات والتسليم والقطع والـ AOV ومساهمة Squad
   const kbStats=(gk,d)=>{ const C=window.__prCtx||{}, BB=C.byBrand||{}, GC=window.__gCalc||{};
     const ks=gk==='italy'?['g_dream','g_cara']:[gk], G={m:ks.flatMap(k=>(PR_GUIDE_GROUPS.find(x=>x.k===k)||{m:[]}).m)}, c={n:ks.reduce((s0,k)=>s0+((GC[k]||{}).n||0),0), delivered:ks.reduce((s0,k)=>s0+((GC[k]||{}).delivered||0),0)};
-    const rows=G.m.flatMap(b=>BB[b]||[]), N=rows.length||c.n||0, Dl=c.delivered||0, D2=d.D2||Dl;
-    const isD=r=>r[PR_statusCol-1]==="Delivered";
+    const rows=G.m.flatMap(b=>BB[b]||[]), N0=rows.length||c.n||0, Dl=c.delivered||0;
+    // 📦 الإجمالي = كل اللي على QP + اللي لسه مخرجش (اتكتب بإيدك)
+    const NO=ks.reduce((s0,k)=>s0+(+(((window.__prAdj||{}).notout||{})[k])||0),0), N=N0+NO, D2=d.D2||Dl;
+    const isRet=r=>{const v=r[PR_returnedCol-1];return v&&String(v).trim()!==""&&String(v).trim()!=="NaT";}, st=r=>String(r[PR_statusCol-1]||'').trim().toLowerCase();
+    const S0={del:0,ret:0,ofd:0,hold:0,undel:0,pend:0}; rows.forEach(r=>{ const t=st(r); if(t==='delivered') S0.del++; else if(isRet(r)) S0.ret++; else if(t==='out for delivery') S0.ofd++; else if(t==='hold') S0.hold++; else if(t==='undelivered') S0.undel++; else S0.pend++; });
     const pAll=G.m.reduce((s0,b)=>s0+(prIsPieceB(b)?(BB[b]||[]).reduce((s1,r)=>s1+prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],b),0):0),0), pDel=G.m.reduce((s0,b)=>s0+((prBrandCalc[b]||{}).pieces||0),0);
     const priced=rows.filter(r=>prNum(r[PR_priceCol-1])>0), aovAll=priced.length?priced.reduce((s0,r)=>s0+prNum(r[PR_priceCol-1]),0)/priced.length:0;
     const rev=G.m.reduce((s0,b)=>s0+((prBrandCalc[b]||{}).revenue||0),0), aovDel=Dl?rev/Dl:0;
@@ -2056,7 +2059,9 @@ function prKBExp(){
     const P=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—', I=x=>prFmt(Math.round(x));
     const tr=(l,v,p)=>`<tr class="gKBs"><td class="lbl">${l}</td><td><b>${v}</b></td><td>${p||''}</td></tr>`;
     return `<tr><th colspan="3" style="text-align:right">📊 الأوردرات والقطع</th></tr>`
-      +tr('📦 إجمالي الأوردرات',I(N),'')
+      +tr('📦 إجمالي الأوردرات (كله)',I(N),NO?'<small>QP + لسه مخرجش</small>':'')
+      +[['↳ ✅ اتسلم',S0.del],['↳ 🛵 مع المندوب',S0.ofd],['↳ ⏳ Pending',S0.pend],['↳ ✋ هولد',S0.hold],['↳ 💔 Undelivered (مرجعش)',S0.undel],['↳ ↩️ رجع للمخزن',S0.ret],['↳ 📦 لسه مخرجش (بإيدك)',NO]]
+        .filter(([,v])=>v).map(([l,v])=>`<tr class="gKBs gKBd"><td class="lbl" style="font-weight:500;padding-inline-start:22px">${l}</td><td>${I(v)}</td><td>${P(v,N)}</td></tr>`).join('')
       +tr('✅ اتسلم لحد دلوقتي',I(Dl),P(Dl,N))
       +tr('🔮 إجمالي بعد التوقع',prFmt(Math.round(D2*10)/10),P(D2,N))
       +(pAll||pDel?tr('🧩 القطع اللي اتطلبت',I(pAll),'')+tr('🧩 القطع اللي اتسلمت',I(pDel),P(pDel,pAll)):'')
