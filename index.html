@@ -9686,7 +9686,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     if(leadsBusy) return; const now = new Date(); if(now.getHours() < DAILY_HOUR) return;
     if(!sb() || !me().id) return;
     const R0 = (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || me();
-    await loadMgr(); if(!S.mgr || R0.id !== S.mgr) return;   // زي التقرير اليومي: من جهاز المديرة بس (عشان مايتبعتش مرتين)
+    await loadMgr(); if(!(R0.is_admin || (S.mgr && R0.id === S.mgr))) return;   // من جهاز المديرة أو أي أدمن (Peter / Fady) — اللي يفتح الأول بعد 9 يبعت، و sendLeads مش بيبعت تاني لو اتبعتت النهارده
     const day = ymdLocal(now), lk = 'leads_daily_sent_' + R0.id;
     try{ if(localStorage.getItem(lk) === day) return; }catch(e){}
     leadsBusy = true;
