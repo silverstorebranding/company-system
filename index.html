@@ -11744,7 +11744,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
         ${l.g ? `<div class="ld-r">📍 ${esc(l.g)}</div>` : ''}
         ${l.c ? `<div class="ld-r">🛒 ${esc(l.c)}</div>` : ''}
         <div class="ld-r ld-m">${Number(l.t) ? '💰 ' + Number(l.t).toLocaleString('ar-EG') + ' ج · ' : ''}${l.lp ? '🧭 ' + esc(l.lp) + ' · ' : ''}${l.ts ? '🕒 ' + esc(new Date(l.ts).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })) : ''}</div>
-        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}" data-fu="${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-fu="${esc(ph)}">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button>${(S.lostFu || {})[ph10(l.p)] ? '<span class="ib-btn sm" style="background:#e3f3e8;color:#2f7d55;cursor:default">☎️ اتتابع</span>' : `<button class="ib-btn sm" data-fudone="${esc(ph)}" style="background:#fff7d6;color:#7a5600">✅ تم المتابعة</button>`}${(() => { const c = (S.lostClaim || {})[ph10(l.p)];
+        <div class="ld-a"><a class="ib-btn sm" href="tel:${esc(ph)}" data-fu="${esc(ph)}">📞 اتصال</a><a class="ib-btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-fu="${esc(ph)}">💬 واتساب</a><button class="ib-btn ok sm" data-ib-lead="${x.id}" data-i="${i}">➕ أوردر جديد Bunny</button>${(S.lostFu || {})[ph10(l.p)] ? (() => { const f = S.lostFu[ph10(l.p)], t = f && f.at ? new Date(f.at) : null; return `<span class="ib-btn sm" style="background:#e3f3e8;color:#2f7d55;cursor:default">☎️ اتتابع${f && f.by ? ' — ' + esc(f.by) : ''}${t && !isNaN(t) ? ' · ' + t.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) : ''}</span>`; })() : `<button class="ib-btn sm" data-fudone="${esc(ph)}" style="background:#fff7d6;color:#7a5600">✅ تم المتابعة</button>`}${(() => { const c = (S.lostClaim || {})[ph10(l.p)];
           return c ? `<span class="ib-btn sm" style="cursor:default;background:${renewed ? '#2f7d55' : '#fdecea'};color:${renewed ? '#fff' : '#b3261e'}" title="${esc(c.by || '')}">🙋 قالت جددت${c.by ? ' (' + esc(c.by) + ')' : ''} · ${renewed ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="ib-btn sm" data-renew="${esc(ph)}" style="background:#e8f0ff;color:#1d4f91">♻️ جددت الطلب</button>`; })()}</div></div>`; }).join('')}</div>`;
   };
   /* 📊 bunny lost يوم بيوم: كام اتبعت يتكلّم (من الرسايل) وكام اتجدد (أوردرات Squad بمصدر bunny lost) */
@@ -11760,14 +11760,14 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
       const f = new Date(); f.setDate(f.getDate() - 30);
       const r = await fetch(FU_API + '?since=' + f.getTime(), { headers:{ authorization:'Bearer ' + tok }, cache:'no-store' });
       const d = r.ok ? await r.json() : { list:[] }; S.lostFu = {}; S.lostClaim = {};
-      (d.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) S.lostFu[p] = 1; if(x.renew_claim) S.lostClaim[p] = { at:x.renew_at, by:x.renew_by || '' }; }); }catch(e){ S.lostFu = S.lostFu || {}; S.lostClaim = S.lostClaim || {}; }
+      (d.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) S.lostFu[p] = { by:x.called_by || x.by || '', at:x.called_at || x.at || x.updated_at || '' }; if(x.renew_claim) S.lostClaim[p] = { at:x.renew_at, by:x.renew_by || '' }; }); }catch(e){ S.lostFu = S.lostFu || {}; S.lostClaim = S.lostClaim || {}; }
     S.lostBusy = false; if(isInbox()) draw();
   }
   const FU_API = 'https://dry-grass-6a70.bunnyandco11.workers.dev/api/leads-fu';
   async function markFu(phone, kind){
     const p = ph10(phone); if(!p) return; S.lostFu = S.lostFu || {}; S.lostClaim = S.lostClaim || {};
-    if(kind === 'renew'){ if(S.lostClaim[p]) return; S.lostClaim[p] = { at:Date.now(), by:myName() }; S.lostFu[p] = 1; }
-    else { if(S.lostFu[p]) return; S.lostFu[p] = 1; }
+    if(kind === 'renew'){ if(S.lostClaim[p]) return; S.lostClaim[p] = { at:Date.now(), by:myName() }; S.lostFu[p] = { by:myName(), at:Date.now() }; }
+    else { if(S.lostFu[p]) return; S.lostFu[p] = { by:myName(), at:Date.now() }; }
     try{ const { data: ss } = await sb().auth.getSession(); const tok = ss && ss.session && ss.session.access_token;
       await fetch(FU_API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p, kind: kind || 'called', by: myName() }) }); }catch(e){}
     if(isInbox() && S.view === 'lost') setTimeout(draw, 300);
