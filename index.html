@@ -825,7 +825,7 @@ const PR_COLS=[
  {type:"brand",key:"bloom",h:"🌸 BLOOM",sum:true}, // 🐰 براند BUNNY (اللاندينج) — تكلفة البضاعة بالقطعة زي KIDZZLY // 📨 إرسال صفحة — براند لوحده (أوردرات Squad بمصدر "إرسال صفحة")
 ];
 // راتب مساعد مدير المكتب: 16000 شهريًا
-// 🏢 المصاريف الثابتة الشهرية — بتتوزع على الإيطالي و Kidzzly و RS حسب عدد الأوردرات (Bloom مالوش دعوة)
+// 🏢 المصاريف الثابتة الشهرية — بتتوزع على الإيطالي و Kidzzly و RS حسب عدد الأوردرات المتسلّمة (Bloom مالوش دعوة)
 //   الإيجار 5000 — المرتبات 4 × 8000 = 32000 — البرامج / النثريات وتشغيل المكتب (بتتكتب في صفحة الأرباح)
 const PR_FIXED_DEF={rent:15000,salaries:66000,software:1500,ops:15000,power:2000,net:0,mobile:0};   // 💡 power = كهربا ونت وباقات مع بعض
 const PR_FIXED_LS='pr_fixed_costs';
@@ -1371,11 +1371,12 @@ function prProcess(rows){
   const COMM=prCommTotal||0;
 
   const fxBrands=PR_PNL_BRANDS.filter(b=>!PR_FIXED_EXCLUDE.includes(b));
-  const totalOrders=fxBrands.reduce((s,b)=>s+prBrandCalc[b].n,0);
+  // 👥 المصاريف الثابتة (رواتب / إيجار / برامج ...) بتتوزع حسب عدد الأوردرات المتسلّمة
+  const totalOrders=fxBrands.reduce((s,b)=>s+prBrandCalc[b].delivered,0);
 
   prRealCols=PR_PNL_BRANDS.map(b=>{
     const c=prBrandCalc[b];
-    const share=(totalOrders&&!PR_FIXED_EXCLUDE.includes(b))?c.n/totalOrders:0;
+    const share=(totalOrders&&!PR_FIXED_EXCLUDE.includes(b))?c.delivered/totalOrders:0;
     return {key:b,revenue:c.revenue,shipDel:c.shipDel,shipUndel:c.shipUndel,shipRet:c.shipRet,
       salaries:FX.salaries*share,rent:FX.rent*share,software:FX.software*share,ops:FX.ops*share,utils:FX.utils*share,
       comm:COMM*share,waste:c.revenue*PR_WASTE_PCT,cogs:c.cogs};
@@ -1613,8 +1614,8 @@ function prGuideItems(m){
 }
 function prGuideHow(G,k,c,C){
   const m=G.m, f=x=>prFmt(Math.round(x*100)/100), inFx=m.filter(b=>!PR_FIXED_EXCLUDE.includes(b));
-  const nFx=prGSum(inFx,b=>prBrandCalc[b].n), share=C.totalOrders?nFx/C.totalOrders:0, pct=(share*100).toFixed(1)+'%';
-  const fx=mo=>!inFx.length?'Bloom مش بيشيل من المصاريف الثابتة':`${f(mo)} في الشهر ÷ 30 × ${C.days} يوم (أيام الشيت) = ${f(mo/30*C.days)} × نصيب ${pct} (${nFx} أوردر من ${C.totalOrders} أوردر في كل البراندات ماعدا Bloom)`;
+  const nFx=prGSum(inFx,b=>prBrandCalc[b].delivered), share=C.totalOrders?nFx/C.totalOrders:0, pct=(share*100).toFixed(1)+'%';
+  const fx=mo=>!inFx.length?'Bloom مش بيشيل من المصاريف الثابتة':`${f(mo)} في الشهر ÷ 30 × ${C.days} يوم (أيام الشيت) = ${f(mo/30*C.days)} × نصيب ${pct} (${nFx} أوردر متسلّم من ${C.totalOrders} أوردر متسلّم في كل البراندات ماعدا Bloom)`;
   switch(k){
     case 'cogs':{
       if(m.every(prIsPieceB)) return m.map(b=>`<a href="#" class="gPcs" onclick="prPiecesModal('${b}');return false">${prFmt(prBrandCalc[b].pieces)} قطعة اتسلمت 🔍</a> × ${PR_PIECE_COST[b]} ج`).join(' + ')+' (العدد من تحليل المكونات — دوس على العدد تشوف كل أوردر)';
