@@ -21755,6 +21755,8 @@ table.cs tr.cs-open td{background:#fff7dd}
 
   function view(){
     let h = `<div class="pagehead"><h1>🕘 الحضور والانصراف</h1><p>فعّل اللوكيشن وانت في المكتب، وبعدين سجّل حضورك أول ما توصل وانصرافك وانت ماشي.</p></div>`;
+    // ⏰ خصومات التأخير والانصراف بدري — أول حاجة في الصفحة، لفادي بس
+    if(window.AttDed && window.AttDed.allowed()) h += '<div id="att-ded"></div>';
     if(S.msg) h += `<div class="card" style="border:2px solid ${S.msgErr ? '#f1b8b0' : '#a9d8b8'};background:${S.msgErr ? '#fdecea' : '#e9f6ee'};font-weight:700">${esc(S.msg)}</div>`;
     if(S.missing) return h + `<div class="card" style="border:2px dashed #e0a020"><b>⚙️ القسم لسه محتاج يتفعّل:</b> الأدمن يشغّل ملف <code>attendance.sql</code> مرة واحدة في Supabase ← SQL Editor.</div>`;
     if(S.cfg === undefined || S.mine === null) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
@@ -21780,8 +21782,6 @@ table.cs tr.cs-open td{background:#fff7dd}
     const M = byDay(S.mine || []).filter(d => d.day !== cairoDay()).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 30);
     if(M.length) h += `<div class="card"><h3 style="margin-top:0">🗓️ آخر أيامي</h3><div style="overflow-x:auto"><table class="att-t"><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
       ${M.map(d => `<tr><td>${esc(new Date(d.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${tm(d.in)}</td><td>${d.out ? tm(d.out) : '<span style="color:#b3261e">ماسجلش انصراف</span>'}</td><td>${hrs(d.ms)}</td></tr>`).join('')}</table></div></div>`;
-    // ⏰ خصومات التأخير والانصراف بدري — لفادي بس
-    if(window.seeDeduct && window.seeDeduct()) h += '<div id="att-ded"></div>';
     // 🛠️ الأدمن
     if(admin){
       h += `<div class="card" style="border:2px solid var(--brass)"><h3 style="margin-top:0">🛠️ مكان المكتب (أدمن)</h3>
@@ -21839,7 +21839,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   const DEF_IN = '09:00', DEF_OUT = '18:00';   // 🕘 الشيفت العادي ٩ الصبح لـ ٦ — والجمعة أجازة
   const isFri = d => new Date(d + 'T12:00:00').getDay() === 5;
   const D = { all:false, allAtt:null, month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
-  const allowed = () => window.seeDeduct && window.seeDeduct();
+  const allowed = () => { if(window.seeDeduct && window.seeDeduct()) return true;
+    try{ const A = window.AuthGate, u = (A && A.realMe && A.realMe()) || (A && A.me && A.me()) || {}; return !!u.is_admin && /فادي|فادى|fady|peter|بيتر/i.test((u.full_name || '') + ' ' + (u.username || '')); }catch(e){ return false; } };
   const kv = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
   const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
 
@@ -21982,7 +21983,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     el.querySelectorAll('[data-adundo]').forEach(b => b.onclick = () => undo(b.dataset.adundo, +b.dataset.i));
   }
   let first = true;
-  window.AttDed = { mount(){ if(!allowed()) return; if(first || !D.att){ first = false; load(); } else draw(); } };
+  window.AttDed = { allowed, mount(){ if(!allowed()) return; if(first || !D.att){ first = false; load(); } else draw(); } };
 })();
 </script>
 <style>
