@@ -1737,13 +1737,18 @@ function prPiecesModal(b, onlyBad){
     const fx=(window.__pcsFix||{})[k]; if(fx>0) x={...x, n:+fx, unknown:[], items:['✍️ اتحدد بإيدك: '+fx+' قطعة'].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️|مش مفهوم|من السعر/.test(i)))};
     return {r,del:isDel(r),x,k,fix:fx>0,bad0:bad}; });
   const esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const F={st:'del',n:onlyBad?'bad':'',size:'',color:''};
+  const F={st:'del',n:onlyBad?'bad':'',size:'',color:'',sort:'',odd:false};
+  // 🚩 العدد مش متناسب مع السعر = سعر القطعة (السعر ÷ العدد) برا PR_KB_LO–PR_KB_HI ج
+  const ppp=o=>{ const p=prNum(o.r[PR_priceCol-1]); return o.x.n>0&&p>0?p/o.x.n:0; };
+  const isOdd=o=>{ const v=ppp(o); return !!v&&(v<PR_KB_LO||v>PR_KB_HI); };
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
   const num0=v=>v==='؟'?0:(+v||0);
   const agg=(list,field)=>{ const m={}; list.forEach(o=>Object.entries(o.x[field]||{}).forEach(([k,v])=>{ const a=m[k]=m[k]||{t:0,d:0}; a.t+=num0(v); if(o.del) a.d+=num0(v); })); return Object.entries(m).sort((a,b)=>b[1].t-a[1].t); };
   const draw=()=>{
     const base=L.filter(o=>F.st==='all'||(F.st==='del'?o.del:!o.del));
-    const R=base.filter(o=>(!F.n||(F.n==='bad'?(o.fix||o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))):String(o.x.n)===F.n))&&(!F.size||(o.x.sizes||{})[F.size])&&(!F.color||(o.x.colors||{})[F.color]));
+    const R0=base.filter(o=>(!F.odd||isOdd(o))&&(!F.n||(F.n==='bad'?(o.fix||o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))):String(o.x.n)===F.n))&&(!F.size||(o.x.sizes||{})[F.size])&&(!F.color||(o.x.colors||{})[F.color]));
+    const pr=o=>prNum(o.r[PR_priceCol-1]), SRT={pd:(a,b)=>pr(b)-pr(a), pa:(a,b)=>pr(a)-pr(b), nd:(a,b)=>b.x.n-a.x.n||pr(b)-pr(a), na:(a,b)=>a.x.n-b.x.n||pr(a)-pr(b), qd:(a,b)=>ppp(b)-ppp(a), qa:(a,b)=>ppp(a)-ppp(b)};
+    const R=F.sort?R0.slice().sort(SRT[F.sort]):R0, oddN=base.filter(isOdd).length;
     const tot=R.reduce((s,o)=>s+o.x.n,0), dist={}; base.forEach(o=>dist[o.x.n]=(dist[o.x.n]||0)+1);
     const SZ=agg(L.filter(o=>!F.color||(o.x.colors||{})[F.color]),'sizes'), CL=agg(L.filter(o=>!F.size||(o.x.sizes||{})[F.size]),'colors');
     const allPcs=L.reduce((s,o)=>s+o.x.n,0), delPcs=L.filter(o=>o.del).reduce((s,o)=>s+o.x.n,0);
@@ -1754,12 +1759,14 @@ function prPiecesModal(b, onlyBad){
         <span style="font-size:12.5px;color:var(--muted);margin-inline-start:10px">عدد القطع:</span><button class="${!F.n?'on':''}" data-f="">الكل</button>${Object.keys(dist).sort((a,b)=>a-b).map(n=>`<button class="${F.n===n?'on':''}" data-f="${n}">${n} (${dist[n]})</button>`).join('')}
         <button class="${F.n==='bad'?'on':''}" data-f="bad" style="color:#b3261e">⚠️ مش مفهوم</button>
         <button data-copyunk style="background:#2b6cb0;border-color:#2b6cb0;color:#fff">📋 انسخ المش مفهوم لـ Claude</button><span data-copymsg style="font-size:12px;color:#2f7d55"></span>
+        <button class="${F.odd?'on':''}" data-odd style="color:${F.odd?'':'#b7791f'}">🚩 العدد مش متناسب مع السعر (${oddN})</button>
+        <span style="font-size:12.5px;color:var(--muted);margin-inline-start:10px">رتّب:</span>${[['','زي الشيت'],['pd','💰 الأغلى الأول'],['pa','💰 الأرخص الأول'],['nd','🧩 القطع الأكتر الأول'],['na','🧩 القطع الأقل الأول'],['qd','سعر القطعة ↓'],['qa','سعر القطعة ↑']].map(([k,l])=>`<button class="${F.sort===k?'on':''}" data-sort="${k}">${l}</button>`).join('')}
         ${F.size||F.color?`<button data-clear style="color:#2b6cb0">✕ امسح فلتر ${esc2([F.size,F.color].filter(Boolean).join(' + '))}</button>`:''}</div>
       ${SZ.length||CL.length?`<div class="gpm-sums">${sumT(SZ,'📏 المقاس','size')}${sumT(CL,'🎨 الشكل / اللون','color')}</div><p class="gpm-n" style="padding-top:0">دوس على أي مقاس أو شكل عشان تفلتر بيه.</p>`:''}
-      <div class="gpm-t"><table class="pr"><tr><th>#</th><th>الحالة</th><th>السعر</th><th>المحتوى (زي ما هو في الشيت)</th><th>اتعدّ</th><th>إزاي</th></tr>
+      <div class="gpm-t"><table class="pr"><tr><th>#</th><th>الحالة</th><th>السعر</th><th>المحتوى (زي ما هو في الشيت)</th><th>اتعدّ</th><th>سعر القطعة</th><th>إزاي</th></tr>
       ${R.slice(0,800).map((o,i)=>`<tr class="${o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))?'gWarn':''}"><td>${i+1}</td><td>${o.del?'✅':'⏳ '+esc2(o.r[PR_statusCol-1]||'')}</td><td>${prFmt(prNum(o.r[PR_priceCol-1]))}</td><td style="white-space:normal;text-align:right;max-width:420px;font-size:12.5px">${esc2(o.r[PR_contentsCol-1])}</td>
-        <td>${(o.bad0||o.fix)?`<input type="number" min="0" step="1" value="${o.x.n}" data-pfk="${esc2(o.k)}" title="اكتب العدد الصح — بيتسيف ويتحسب في الأرباح دايمًا" style="width:62px;padding:4px;font:inherit;font-weight:700;text-align:center;border:1.5px solid ${o.fix?'#2f7d55':'#d69e2e'};border-radius:7px;background:${o.fix?'#eef8f1':'#fffaf0'}">${o.fix?'<br><small style="color:#2f7d55">✔️ متسيف</small>':''}`:`<b>${o.x.n}</b>`}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${o.x.items.map(esc2).join('<br>')}${o.x.unknown.length?`<br><span style="color:#b3261e">مش مفهوم ← اتحسب ${o.x.guessed}: ${o.x.unknown.map(esc2).join(' / ')}</span>`:''}</td></tr>`).join('')}
-      <tr class="total"><td colspan="4">الإجمالي (${R.length} أوردر)</td><td>${prFmt(tot)}</td><td></td></tr></table></div>
+        <td>${(o.bad0||o.fix||isOdd(o))?`<input type="number" min="0" step="1" value="${o.x.n}" data-pfk="${esc2(o.k)}" title="اكتب العدد الصح — بيتسيف ويتحسب في الأرباح دايمًا" style="width:62px;padding:4px;font:inherit;font-weight:700;text-align:center;border:1.5px solid ${o.fix?'#2f7d55':'#d69e2e'};border-radius:7px;background:${o.fix?'#eef8f1':'#fffaf0'}">${o.fix?'<br><small style="color:#2f7d55">✔️ متسيف</small>':''}`:`<b>${o.x.n}</b>`}</td><td style="white-space:nowrap;${isOdd(o)?'color:#b7791f;font-weight:800':''}">${ppp(o)?prFmt(Math.round(ppp(o))):'—'}${isOdd(o)?' 🚩':''}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${o.x.items.map(esc2).join('<br>')}${o.x.unknown.length?`<br><span style="color:#b3261e">مش مفهوم ← اتحسب ${o.x.guessed}: ${o.x.unknown.map(esc2).join(' / ')}</span>`:''}</td></tr>`).join('')}
+      <tr class="total"><td colspan="4">الإجمالي (${R.length} أوردر)</td><td>${prFmt(tot)}</td><td colspan="2"></td></tr></table></div>
       <p class="gpm-n">✍️ الأوردرات المش مفهومة قدامها خانة: اكتب العدد الصح ← بيتسيف وبيتحسب في الأرباح على طول، ودايمًا أي أوردر بنفس المحتوى ونفس السعر هيتعدّ كده. <span data-pfmsg style="font-weight:700"></span></p></div>`;
     wrap.querySelectorAll('[data-pfk]').forEach(inp=>inp.onchange=async()=>{ const n=Math.max(0,parseInt(inp.value,10)||0), k=inp.dataset.pfk, m=wrap.querySelector('[data-pfmsg]'); if(m) m.textContent='⏳ بيتسيف...';
       const res=await prPcsSave(k,n);
@@ -1767,6 +1774,8 @@ function prPiecesModal(b, onlyBad){
       try{ prProcess(window.__prLastRows); }catch(e){}
       draw(); const m2=wrap.querySelector('[data-pfmsg]'); if(m2) m2.textContent=res==='ok'?'✅ اتسيف واتحسب في الأرباح':res==='local'?'💾 اتسيف على الجهاز ده بس':'⚠️ ماتسيفش على السيستم — جرّب تاني'; });
     wrap.querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{F.n=x.dataset.f;draw();});
+    wrap.querySelectorAll('[data-sort]').forEach(x=>x.onclick=()=>{F.sort=x.dataset.sort;draw();});
+    {const od=wrap.querySelector('[data-odd]'); if(od) od.onclick=()=>{F.odd=!F.odd;draw();};}
     wrap.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{F.st=x.dataset.st;draw();});
     wrap.querySelectorAll('[data-pick]').forEach(x=>x.onclick=()=>{const k=x.dataset.pick; F[k]=F[k]===x.dataset.v?'':x.dataset.v; draw();});
     const cl=wrap.querySelector('[data-clear]'); if(cl) cl.onclick=()=>{F.size='';F.color='';draw();};
