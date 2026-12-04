@@ -4618,6 +4618,42 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
+    sqArrange(root, state.view);
+  }
+
+  /* ↕️ ترتيب أقسام Squad: كل قسم فوقه شريط صغير فيه ▲ ▼ يطلّعه وينزّله و ➖ يخفيه — بيتحفظ على الجهاز لكل صفحة */
+  const SQ_SEC_NAMES = { 'sq-daysum':'🗓️ ملخص امبارح والنهارده / الأسبوع', 'sq-daily':'📋 مهام اليوم', 'sq-search':'🔎 البحث', 'sq-fb':'💰 مكافأة المتابعة', 'ef-cs':'📨 الإرسال' }, SQ_CLS_NAMES = { 'sq-stats':'📊 أرقامك', 'sq-team':'🎧 مبيعات خدمة العملاء' };
+  const sqLS = (k, v) => { try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } };
+  function sqArrange(root, view){
+    if(!root) return;
+    const kids = [...root.children].filter(el => !el.classList.contains('sq-bar') && !el.classList.contains('pagehead') && !el.classList.contains('sq-sec-ctl') && !/sq-modal/.test(el.className || '') && (el.id || el.innerHTML.trim()));
+    if(kids.length < 2) return;
+    const bar = root.querySelector(':scope > .sq-bar'), ph = root.querySelector(':scope > .pagehead'); if(bar && ph) bar.after(ph);   // العنوان يفضل فوق
+    const seen = {}, keyOf = el => { if(el.id) return el.id; const c = (el.className || 'x').toString().split(' ')[0] || 'x'; seen[c] = (seen[c] || 0) + 1; return c + '#' + seen[c]; };
+    const nameOf = el => { if(SQ_SEC_NAMES[el.id]) return SQ_SEC_NAMES[el.id]; const cn = (el.className || '').toString().split(' ')[0]; if(SQ_CLS_NAMES[cn]) return SQ_CLS_NAMES[cn]; const t = el.querySelector('h1,h2,h3,h4,b,strong,th,.l'); const x = ((t && t.textContent) || el.textContent || '').replace(/\s+/g, ' ').trim(); return x.length > 45 ? x.slice(0, 45) + '…' : (x || 'قسم'); };
+    const OK = 'sq_order_' + view, HK = 'sq_hidden';
+    const order = sqLS(OK) || [], hidden = sqLS(HK) || {};
+    let last = -1;
+    const items = kids.map((el, i) => { const k = keyOf(el), j = order.indexOf(k), r = j >= 0 ? j : last + .001; last = r; return { el, k, r, i }; });
+    items.sort((a, b) => a.r - b.r || a.i - b.i);
+    items.forEach((it, n) => {
+      const ctl = document.createElement('div'); ctl.className = 'sq-sec-ctl'; ctl.dataset.k = it.k;
+      const hid = !!hidden[view + ':' + it.k];
+      ctl.innerHTML = `<span class="sq-sec-nm">${hid ? '🙈 ' : ''}${nameOf(it.el).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]))}</span>
+        <button type="button" data-sqmv="-1" title="طلّعه لفوق" ${n === 0 ? 'disabled' : ''}>▲</button><button type="button" data-sqmv="1" title="نزّله لتحت" ${n === items.length - 1 ? 'disabled' : ''}>▼</button>
+        <button type="button" data-sqhide title="${hid ? 'اظهره' : 'اخفيه'}">${hid ? '👁 اظهر' : '➖ اخفي'}</button>`;
+      if(hid){ it.el.style.display = 'none'; ctl.classList.add('off'); }
+      root.appendChild(ctl); root.appendChild(it.el);
+    });
+    const keys = items.map(it => it.k);
+    root.querySelectorAll('.sq-sec-ctl').forEach(ctl => {
+      const k = ctl.dataset.k;
+      ctl.querySelectorAll('[data-sqmv]').forEach(b => b.onclick = () => {
+        const i = keys.indexOf(k), j = i + Number(b.dataset.sqmv); if(j < 0 || j >= keys.length) return;
+        [keys[i], keys[j]] = [keys[j], keys[i]]; sqLS(OK, keys); render();
+      });
+      ctl.querySelector('[data-sqhide]').onclick = () => { const h = sqLS(HK) || {}; if(h[view + ':' + k]) delete h[view + ':' + k]; else h[view + ':' + k] = 1; sqLS(HK, h); sqLS(OK, keys); render(); };
+    });
   }
 
   function wireAuthEvents(){
@@ -5571,6 +5607,11 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
 .qp-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
 .qp-toolbar label{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
 .qp-toolbar input,.qp-toolbar select{padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);font-family:inherit;font-size:14px}
+.sq-sec-ctl{display:flex;align-items:center;gap:4px;margin:6px 0 3px;font-size:12px;color:var(--muted);opacity:.6;transition:opacity .15s}
+.sq-sec-ctl:hover{opacity:1}.sq-sec-ctl.off{opacity:.9;background:rgba(0,0,0,.04);border-radius:8px;padding:4px 8px;margin-bottom:10px}
+.sq-sec-nm{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sq-sec-ctl button{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:1px 8px;font-size:12px;cursor:pointer;font-family:inherit}
+.sq-sec-ctl button:disabled{opacity:.3;cursor:default}
 .qp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
 @media (max-width:520px){.qp-kpis{grid-template-columns:repeat(2,1fr)}}
 .qp-kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
