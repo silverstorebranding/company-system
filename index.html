@@ -7453,7 +7453,7 @@ async function exportToSheet(btn) {
   function canSee(hash){
     if(!me) return false;
     const { r, p } = parse(hash);
-    if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 فادي وبيتر بس
+    if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 الأدمن بس
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
@@ -22789,7 +22789,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 </script>
 
 <!-- =====================================================================
-     🎯 خطة الـ 10 مليون — لفادي وبيتر بس
+     🎯 خطة الـ 10 مليون — للأدمن بس
      بتاخد أرقام أول 3 أيام في الشهر من حسبة الأرباح (بعد التوقع) وتطلع منها:
      الوضع الحالي لكل براند ← الخطة لـ 10 مليون مبيعات و 2 مليون صافي ← الموظفين والبضاعة والإعلانات والكاش ← توصيات
      app_kv: plan10m_snap = آخر أرقام اتحسبت · plan10m_cfg = الأهداف والافتراضات اللي اتعدلت
@@ -22816,7 +22816,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 (function(){
   const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
   const who = () => { try{ const A = window.AuthGate; return (A && A.realMe && A.realMe()) || (A && A.me && A.me()) || {}; }catch(e){ return {}; } };
-  window.planOK = () => { const u = who(); return /فادي|فادى|fady|peter|بيتر/i.test((u.full_name || '') + ' ' + (u.username || '')); };
+  window.planOK = () => !!who().is_admin;   // 🔐 الأدمن بس
   const isPL = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'plan10m';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const F = x => Math.round(x || 0).toLocaleString('ar-EG'), F1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('ar-EG'), P = x => isFinite(x) ? (x * 100).toFixed(1) + '%' : '—';
@@ -23242,7 +23242,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 
   function draw(){
     if(!isPL()) return; const main = document.getElementById('main'); if(!main) return;
-    if(!window.planOK()){ main.innerHTML = '<div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1></div><div class="card"><p class="none">القسم ده لفادي وبيتر بس.</p></div>'; return; }
+    if(!window.planOK()){ main.innerHTML = '<div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1></div><div class="card"><p class="none">القسم ده للأدمن بس.</p></div>'; return; }
     const c = S.cfg, sn = S.snap, X = compute(), R = first3();
     const inp = (k, v, w) => `<input class="pl-in${S.cfg[k] != null && S.cfg[k] !== '' && S.cfg[k] !== DEF[k] ? ' ed' : ''}" data-pc="${k}" type="number" value="${v ?? ''}" ${w ? `style="width:${w}px"` : ''}>`;
     let h = `<div class="pl-wrap"><div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1><p>هدف الشهر للأطفال (🧸 Kidzzly + 🐰 Bunny): <b>${M(c.sales)} مبيعات</b> و <b>${M(c.net)} صافي ربح</b> — محسوبة من أرقام أول 3 أيام في الشهر (بعد التوقع). الإيطالي وإرسال صفحة برا الحسبة. المصاريف الثابتة كلها محسوبة على الأطفال (حسبة متحفظة).</p></div>
