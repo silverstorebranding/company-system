@@ -22143,6 +22143,8 @@ table.cs tr.cs-open td{background:#fff7dd}
     const canIn = w && w.ok && (!L || L.kind === 'out'), canOut = w && w.ok && L && L.kind === 'in';
     h += `<div class="att-btns"><button class="att-b in" data-att="in" ${canIn && !S.busy ? '' : 'disabled'}>🟢 حضور<small>${L && L.kind === 'in' ? 'متسجل ' + tm(t.find(x => x.kind === 'in').at) : 'أول ما توصل'}</small></button>
       <button class="att-b out" data-att="out" ${canOut && !S.busy ? '' : 'disabled'}>🔴 انصراف<small>${L && L.kind === 'out' ? 'متسجل ' + tm(L.at) : 'وانت ماشي'}</small></button></div>`;
+    // 👤 الموظفين: اللوكيشن والحضور والانصراف بس — التفاصيل للأدمن
+    if(!admin) return h;
     // 📅 النهارده
     const fi = t.find(x => x.kind === 'in'), lo = [...t].reverse().find(x => x.kind === 'out');
     h += `<div class="card"><h3 style="margin-top:0">📅 النهارده</h3><div class="att-today">
@@ -22209,8 +22211,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   const DEF_IN = '09:00', DEF_OUT = '18:00';   // 🕘 الشيفت العادي ٩ الصبح لـ ٦ — والجمعة أجازة
   const isFri = d => new Date(d + 'T12:00:00').getDay() === 5;
   const D = { all:false, allAtt:null, month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
-  const allowed = () => { if(window.seeDeduct && window.seeDeduct()) return true;
-    try{ const A = window.AuthGate, u = (A && A.realMe && A.realMe()) || (A && A.me && A.me()) || {}; return !!u.is_admin && /فادي|فادى|fady|peter|بيتر/i.test((u.full_name || '') + ' ' + (u.username || '')); }catch(e){ return false; } };
+  // 🔒 الخصومات والتفاصيل للأدمن بس
+  const allowed = () => { try{ const A = window.AuthGate, u = (A && A.realMe && A.realMe()) || (A && A.me && A.me()) || {}; return !!u.is_admin; }catch(e){ return false; } };
   const kv = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
   const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
 
@@ -22299,7 +22301,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     let h = `<div class="card" style="border:2px solid #c0392b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">⏰ خصومات التأخير والانصراف بدري</h3>
       <input type="month" id="adMonth" value="${esc(D.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
       <button class="mockbtn" id="adAll" style="${D.all ? 'background:#1f3d36;border-color:#1f3d36;color:#fff' : ''}">${D.all ? '◀ رجوع للشهر' : '📜 لو اتطبقت على كل اللي فات'}</button>
-      <span style="font-size:12px;color:var(--muted)">🔒 ظاهرة لفادي بس</span>${D.busy ? '<span>⏳</span>' : ''}</div>
+      <span style="font-size:12px;color:var(--muted)">🔒 ظاهرة للأدمن بس</span>${D.busy ? '<span>⏳</span>' : ''}</div>
       <p style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">الخصم بالدقيقة حسب المرتب (8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة). الشيفت <b>٩ الصبح لـ ٦</b> والجمعة أجازة (مفيهاش خصم). التأخير بيتخصم لو <b>أكتر من ${LATE_GRACE} دقايق</b>، والانصراف بدري لو <b>أكتر من ${EARLY_GRACE} دقايق</b> — وساعتها بتتحسب المدة كلها.</p>`;
     if(D.err) h += `<div class="card" style="border:2px solid #f1b8b0;background:#fdecea;font-weight:700;margin:0 0 10px">⚠️ ${esc(D.err)}</div>`;
     if(D.ok) h += `<div class="card" style="border:2px solid #a9d8b8;background:#e9f6ee;font-weight:700;margin:0 0 10px">${esc(D.ok)}</div>`;
