@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKBd td{font-size:13px;color:#4a5568}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKBd td{font-size:13px;color:#4a5568}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}@media(min-width:900px){.gKB{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.gKBc td,.gKBc th{padding:5px 6px;font-size:13px}}.gTaxB{border:1.5px solid #c9a227;background:#fffbea;border-radius:8px;padding:1px 7px;font-size:12px;cursor:pointer;margin-inline-start:6px;font-family:inherit}.gTaxB.on{background:#c9a227;color:#fff}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -2038,6 +2038,19 @@ function prGuideRecalc(){
   prKBExp();
   prSummaryFromGuide();
 }
+// 🧾 ضرايب الإعلانات في جداول المقارنة (زرار جنب الإعلانات) — app_kv: pr_kb_adstax = {pct}
+window.__kbTax=(()=>{try{return JSON.parse(localStorage.getItem('pr_kb_adstax')||'null')||{pct:0};}catch(e){return {pct:0};}})();
+(async()=>{ for(let i=0;i<20&&!(window.__sbClient||(window.AuthGate&&window.AuthGate.sb));i++) await new Promise(r=>setTimeout(r,500));
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
+  try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_kb_adstax').maybeSingle(); if(data&&data.value){ window.__kbTax=data.value; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(data.value));}catch(e){} prKBExp(); } }catch(e){} })();
+async function prKBTax(){
+  const cur=+(window.__kbTax||{}).pct||0, v=prompt('ضرايب الإعلانات كام % من صرف الإعلانات؟ (اكتب 0 أو امسح الرقم عشان تشيلها)', cur||14);
+  if(v===null) return; const pct=Math.max(0,Math.min(100,+String(v).replace(/[^\d.]/g,'')||0));
+  window.__kbTax={pct}; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(window.__kbTax));}catch(e){} prKBExp();
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
+  const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
+  try{ await c.from('app_kv').upsert({key:'pr_kb_adstax',value:window.__kbTax,updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''}); }catch(e){}
+}
 function prKBExp(){
   const el=document.getElementById('gKBExp'); if(!el) return;
   const R={...(window.__gExpRows||{})}, F0=x=>prFmt(Math.round(x)), pc=(x,r)=>r?(x/r*100).toFixed(1)+'%':'';
@@ -2046,10 +2059,13 @@ function prKBExp(){
   if(IT.length){ const A=IT.map(k=>R[k]); R.italy={r2:A.reduce((s0,d)=>s0+d.r2,0), cost2:A.reduce((s0,d)=>s0+d.cost2,0), net2:A.reduce((s0,d)=>s0+d.net2,0), D2:A.reduce((s0,d)=>s0+(d.D2||0),0),
       rows:A[0].rows.map(([l],i)=>[l,A.reduce((s0,d)=>s0+((d.rows[i]||[])[1]||0),0)])};
     R.italy.cpa2=R.italy.D2?A.reduce((s0,d)=>s0+(d.cpa2||0)*(d.D2||0),0)/R.italy.D2:0; }
-  const one=(gk,l)=>{ const d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
+  const TX=(+(window.__kbTax||{}).pct||0)/100;
+  const one=(gk,l)=>{ let d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
+    let tax=0; if(TX){ const ar=d.rows.find(([lb])=>/الإعلانات/.test(lb)); tax=ar?(ar[1]||0)*TX:0; d={...d,cost2:d.cost2+tax,net2:d.net2-tax}; }
+    const taxB=`<button class="gTaxB${TX?' on':''}" onclick="prKBTax()" title="ضيف/عدّل ضرايب الإعلانات">🧾 ${TX?'ضرايب '+Math.round(TX*1000)/10+'%':'+ ضرايب'}</button>`;
     return `<div class="gKBc"><h4>${l}</h4><table class="pr gTbl"><tr><th>البند</th><th>بعد التوقع</th><th>%</th></tr>
       <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(d.r2)}</b></td><td></td></tr>
-      ${d.rows.map(([lb,x])=>`<tr><td class="lbl">${lb}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`+(/الإعلانات/.test(lb)?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA</td><td><b>${d.D2?F0(d.cpa2)+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:'')).join('')}
+      ${d.rows.map(([lb,x])=>{ const isA=/الإعلانات/.test(lb); return `<tr><td class="lbl">${lb}${isA?taxB:''}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`+(isA&&TX?`<tr><td class="lbl">🧾 ضرايب إعلانات (${Math.round(TX*1000)/10}%)</td><td>${F0(tax)}</td><td style="color:#2b6cb0">${pc(tax,d.r2)}</td></tr>`:'')+(isA?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA${TX?' (بالضرايب)':''}</td><td><b>${d.D2?F0(d.cpa2*(1+TX))+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:''); }).join('')}
       <tr class="total"><td class="lbl">🔴 إجمالي التكاليف</td><td>${F0(d.cost2)}</td><td style="color:#2b6cb0">${pc(d.cost2,d.r2)}</td></tr>
       <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${d.net2>=0?'#2f7d55':'#b3261e'}">${F0(d.net2)}</b></td><td>${pc(d.net2,d.r2)}</td></tr>${kbStats(gk,d)}</table></div>`; };
   // 📊 تكملة المقارنة: الأوردرات والتسليم والقطع والـ AOV ومساهمة Squad
