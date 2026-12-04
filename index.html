@@ -552,6 +552,7 @@ body:has(#vaBanner){padding-top:38px}
     <div class="grp"><div class="grp-title">العمل</div>
       <span id="workAnchor"></span>
       <a class="navlink" href="#/attendance">🕘 الحضور والانصراف</a>
+      <a class="navlink" href="#/office-live">🏢 المكتب لايف</a>
       <a class="navlink mgr-hide" href="#/my-salary">💵 راتبي</a>
       <a class="navlink mgr-hide" href="#/team">👥 فريقي ورواتبهم</a>
       <a class="navlink" href="#/order-issues">🧩 مشاكل الأوردرات</a>
@@ -21893,5 +21894,170 @@ table.cs tr.cs-open td{background:#fff7dd}
   try{ speechSynthesis && speechSynthesis.getVoices(); }catch(e){}
 })();
 </script>
+<!-- =====================================================================
+     🏢 المكتب لايف: خريطة المكتب والموظفين شخصيات بأساميهم
+     - الحضور: من 🕘 الحضور والانصراف (مسجلة حضور = على مكتبها · مسجلتش / مشيت = عند الباب)
+     - الشغل: أوردرات Squad النهارده لكل موظفة (آخر أوردر من قد إيه) + مشاكل الأوردرات
+     - كل واحدة في قسم: app_kv office_map = { <user_id>: 'cs' | 'prep' | 'wh' | 'mgmt' | 'hide' } (الأدمن بيغيّرها)
+     - الحركة (رايحة الاستراحة / المخزن وراجعة) شكل بس — اللي فوق راسها هو الحقيقي
+     ===================================================================== -->
+<style>
+.ol-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ol-wrap{position:relative;width:100%;min-width:760px;aspect-ratio:16/10;min-height:420px;background:#efe9dc;border:2px solid #cbbf9f;border-radius:16px;overflow:hidden;user-select:none}
+:root[data-theme="dark"] .ol-wrap{background:#26241f;border-color:#4a4434}
+.ol-zone{position:absolute;border-radius:12px;border:2px dashed rgba(0,0,0,.14);padding:6px 10px;font-weight:800;font-size:14px;color:rgba(0,0,0,.55)}
+:root[data-theme="dark"] .ol-zone{color:rgba(255,255,255,.6);border-color:rgba(255,255,255,.15)}
+.ol-zone small{display:block;font-weight:500;font-size:11.5px;opacity:.8}
+.ol-desk{position:absolute;width:7%;height:7%;background:#b08d57;border-radius:5px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.ol-desk::after{content:'';position:absolute;left:30%;top:-28%;width:40%;height:45%;background:#2b3440;border-radius:3px}
+.ol-p{position:absolute;width:64px;margin-left:-32px;margin-top:-80px;transition:left 2.6s linear,top 2.6s linear;text-align:center;z-index:2}
+.ol-p.walk svg{animation:olBob .35s infinite alternate}
+.ol-p.walk .lg1{animation:olLeg .35s infinite alternate}.ol-p.walk .lg2{animation:olLeg .35s infinite alternate-reverse}
+@keyframes olBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes olLeg{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.ol-p .lg1,.ol-p .lg2{transform-origin:50% 0;transform-box:fill-box}
+.ol-p.off{opacity:.45;filter:grayscale(1)}
+.ol-nm{display:inline-block;background:#1c2321;color:#fff;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:9px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.ol-bub{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:2px;background:#fff;color:#1c2321;border:1px solid #d9d3c2;border-radius:10px;padding:2px 7px;font-size:11px;font-weight:600;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.ol-bub.hot{background:#e3f3e8;border-color:#a9d8b8;color:#1f5f3a}.ol-bub.cold{background:#fdecea;border-color:#f1b8b0;color:#a3271a}
+.ol-cnt{position:absolute;top:22px;right:4px;background:#2f7d55;color:#fff;font-size:10.5px;font-weight:800;border-radius:9px;padding:0 5px;min-width:16px}
+.ol-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:8px}
+.ol-set select{padding:4px 6px;border:1px solid var(--line);border-radius:7px;font-family:inherit;background:var(--panel);color:var(--ink)}
+@media (max-width:700px){.ol-wrap{aspect-ratio:auto;height:640px}.ol-p{transform:scale(.8)}.ol-zone{font-size:12px}}
+</style>
+<script>
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isOL = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'office-live';
+  // الأماكن بالنسبة المئوية من المكتب (x, y, w, h)
+  const Z = {
+    cs:   { l:'💬 خدمة العملاء', sub:'تسجيل الأوردرات والرد على العملاء', x:2,  y:4,  w:46, h:48, c:'rgba(79,143,216,.13)' },
+    prep: { l:'📦 التجهيز والتغليف', sub:'تجهيز الأوردرات للشحن',        x:52, y:4,  w:46, h:48, c:'rgba(176,141,87,.16)' },
+    mgmt: { l:'👔 الإدارة',          sub:'',                               x:2,  y:56, w:22, h:40, c:'rgba(47,125,85,.13)' },
+    brk:  { l:'☕ الاستراحة',        sub:'',                               x:26, y:56, w:14, h:40, c:'rgba(212,120,156,.13)' },
+    wh:   { l:'🏬 المخزن',           sub:'',                               x:42, y:56, w:20, h:40, c:'rgba(138,79,176,.12)' },
+    door: { l:'🚪 برا المكتب',       sub:'لسه ماسجلتش حضور / مشيت',       x:64, y:56, w:34, h:40, c:'rgba(0,0,0,.05)' },
+  };
+  const ZONE_OPTS = [['cs', '💬 خدمة العملاء'], ['prep', '📦 التجهيز'], ['wh', '🏬 المخزن'], ['mgmt', '👔 الإدارة'], ['hide', '🙈 مش ظاهرة']];
+  const S = { people:null, att:{}, ord:{}, iss:{}, map:{}, err:'', at:null, pos:{}, walk:{}, set:false, busy:false };
+  const cairoDay = () => new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const hm = t => new Date(t).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' });
+  const ago = t => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : 'من ' + Math.floor(m / 60) + ' س' + (m % 60 ? ' و' + (m % 60) + ' د' : ''); };
+  const hash = s => { let h = 0; for(const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+  const HAIR = ['#2b1d14', '#4a2e1b', '#6b3f22', '#1c1c1c', '#8a5a2b', '#3d2a1e'], SKIN = ['#f1c9a5', '#e0ac85', '#c68b62', '#f5d5b8'];
+  const SHIRT = { cs:'#4f8fd8', prep:'#b08d57', wh:'#8a4fb0', mgmt:'#2f7d55' };
+
+  async function load(){
+    if(S.busy) return; S.busy = true;
+    try{
+      const day = cairoDay(), since = new Date(Date.now() - 30 * 864e5).toISOString(), start = new Date(day + 'T00:00:00+02:00').toISOString();
+      const [pr, at, od, rc, kv, is] = await Promise.all([
+        sb().from('profiles').select('id, full_name, username, is_admin'),
+        sb().from('attendance').select('user_id, kind, at').eq('day', day).order('at', { ascending:true }),
+        sb().from('orders').select('agent_id, created_at, status').gte('created_at', start).order('created_at', { ascending:true }),
+        sb().from('orders').select('agent_id').gte('created_at', since).limit(5000),
+        sb().from('app_kv').select('value').eq('key', 'office_map').maybeSingle(),
+        sb().from('order_issues').select('created_by, created_at').gte('created_at', start),
+      ]);
+      if(pr.error) throw pr.error;
+      S.people = (pr.data || []).map(p => ({ id:p.id, name:p.full_name || p.username || '—', admin:!!p.is_admin }));
+      S.att = {}; (at.data || []).forEach(a => { const x = S.att[a.user_id] = S.att[a.user_id] || {}; if(a.kind === 'in'){ if(!x.in) x.in = a.at; x.state = 'in'; } else { x.out = a.at; x.state = 'out'; } });
+      S.ord = {}; (od.data || []).forEach(o => { if(o.status === 'cancelled') return; const x = S.ord[o.agent_id] = S.ord[o.agent_id] || { n:0, last:null }; x.n++; x.last = o.created_at; });
+      S.sellers = new Set((rc.data || []).map(o => o.agent_id));
+      S.iss = {}; (is.data || []).forEach(o => { S.iss[o.created_by] = (S.iss[o.created_by] || 0) + 1; });
+      S.map = (kv.data && kv.data.value) || {};
+      S.attErr = !!at.error; S.err = ''; S.at = new Date();
+    }catch(e){ S.err = e.message || String(e); }
+    S.busy = false; draw();
+  }
+  const zoneOf = p => S.map[p.id] || (p.admin ? 'mgmt' : S.sellers && S.sellers.has(p.id) ? 'cs' : 'prep');
+  // مين جوه المكتب: مسجلة حضور ومامشيتش (الإدارة بتظهر على مكتبها حتى من غير تسجيل)
+  const present = p => { const a = S.att[p.id]; if(a) return a.state === 'in'; return zoneOf(p) === 'mgmt' || !!S.ord[p.id]; };
+  function status(p){
+    const a = S.att[p.id], o = S.ord[p.id], z = zoneOf(p);
+    if(!present(p)) return a && a.state === 'out' ? { t:'👋 مشيت ' + hm(a.out), k:'' } : { t:'⏳ لسه ماجتش', k:'cold' };
+    if(o && o.last && Date.now() - new Date(o.last) < 20 * 60000) return { t:'📝 سجلت أوردر ' + ago(o.last), k:'hot' };
+    if(z === 'cs' && o && o.last && Date.now() - new Date(o.last) > 90 * 60000) return { t:'💤 آخر أوردر ' + ago(o.last), k:'cold' };
+    if(z === 'cs' && !o) return { t:'💤 لسه مسجلتش أوردرات', k:'cold' };
+    if(a && a.in) return { t:'✅ وصلت ' + hm(a.in), k:'' };
+    return null;
+  }
+  // أماكن المكاتب جوه كل قسم
+  function seats(z, n){
+    const Q = Z[z], cols = Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * Q.w / Q.h * 1.6)))), rows = Math.max(1, Math.ceil(n / cols)), out = [];
+    for(let i = 0; i < n; i++){ const c = i % cols, r = Math.floor(i / cols);
+      out.push({ x:Q.x + Q.w * (c + .5) / cols, y:Q.y + 12 + (Q.h - 14) * (r + .75) / rows }); }
+    return out;
+  }
+  function layout(){
+    const P = (S.people || []).filter(p => zoneOf(p) !== 'hide'), L = {};
+    const groups = {}; P.forEach(p => { const z = present(p) ? zoneOf(p) : 'door'; (groups[z] = groups[z] || []).push(p); });
+    Object.entries(groups).forEach(([z, list]) => { list.sort((a, b) => a.name.localeCompare(b.name, 'ar')); const st = seats(z, list.length); list.forEach((p, i) => L[p.id] = { ...st[i], z }); });
+    return L;
+  }
+  function person(p, at){
+    const h = hash(p.id), z = zoneOf(p), st = status(p), o = S.ord[p.id], iss = S.iss[p.id];
+    const svg = `<svg viewBox="0 0 40 56" width="40" height="56"><rect class="lg1" x="14" y="38" width="5" height="14" rx="2" fill="#2b3440"/><rect class="lg2" x="21" y="38" width="5" height="14" rx="2" fill="#2b3440"/>
+      <rect x="10" y="20" width="20" height="21" rx="7" fill="${SHIRT[z] || '#7a7466'}"/><circle cx="20" cy="12" r="9" fill="${SKIN[h % SKIN.length]}"/>
+      <path d="M11 12 Q11 2 20 2 Q29 2 29 12 Q29 7 20 6 Q12 7 11 12Z" fill="${HAIR[h % HAIR.length]}"/><circle cx="17" cy="12" r="1.1" fill="#222"/><circle cx="23" cy="12" r="1.1" fill="#222"/>
+      <path d="M17 16 Q20 18 23 16" stroke="#8a4a3a" stroke-width="1.1" fill="none"/></svg>`;
+    return `<div class="ol-p ${present(p) ? '' : 'off'} ${S.walk[p.id] ? 'walk' : ''}" id="olp_${esc(p.id)}" style="left:${at.x}%;top:${at.y}%" title="${esc(p.name + (st ? ' — ' + st.t : ''))}">
+      ${st && present(p) ? `<div class="ol-bub ${st.k}">${esc(st.t)}</div>` : ''}<div class="ol-nm">${esc(p.name)}</div>${st && !present(p) ? `<div style="font-size:10px;color:#6b6457;white-space:nowrap;text-align:center">${esc(st.t)}</div>` : ''}
+      <div style="position:relative">${svg}${o ? `<span class="ol-cnt" title="أوردرات النهارده">${o.n}</span>` : ''}${iss ? `<span class="ol-cnt" style="right:auto;left:4px;background:#c0392b" title="مشاكل أوردرات سجلتها النهارده">🧩${iss}</span>` : ''}</div></div>`;
+  }
+  function view(){
+    let h = `<div class="pagehead"><h1>🏢 المكتب لايف</h1><p>مين في المكتب دلوقتي وبتعمل إيه — من الحضور والانصراف وأوردرات Squad النهارده. بيتحدّث كل دقيقة.</p></div>`;
+    if(S.err) return h + `<div class="mono-note">⚠️ ${esc(S.err)}</div>`;
+    if(!S.people) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
+    const P = S.people.filter(p => zoneOf(p) !== 'hide'), inN = P.filter(present).length, ordN = Object.values(S.ord).reduce((a, x) => a + x.n, 0);
+    h += `<div class="qp-kpis" style="margin-bottom:12px"><div class="qp-kpi"><div class="n">${inN} / ${P.length}</div><div class="l">🟢 في المكتب دلوقتي</div></div>
+      <div class="qp-kpi"><div class="n">${ordN}</div><div class="l">📝 أوردرات اتسجلت النهارده</div></div>
+      <div class="qp-kpi"><div class="n">${P.filter(p => { const s = status(p); return s && s.k === 'hot'; }).length}</div><div class="l">🔥 سجلوا أوردر آخر ٢٠ دقيقة</div></div></div>`;
+    if(S.attErr) h += `<div class="mono-note">⚠️ مقدرناش نقرا الحضور — اتأكد إن attendance.sql اتشغّل.</div>`;
+    const L = S.pos = Object.assign({}, layout(), S.pos.__keep || {});
+    h += `<div class="ol-scroll"><div class="ol-wrap" id="olWrap">${Object.entries(Z).map(([k, q]) => `<div class="ol-zone" style="left:${q.x}%;top:${q.y}%;width:${q.w}%;height:${q.h}%;background:${q.c}">${q.l}${q.sub ? `<small>${q.sub}</small>` : ''}</div>`).join('')}
+      ${P.filter(p => present(p) && zoneOf(p) !== 'mgmt' || present(p)).map(p => { const s = L[p.id]; return s && s.z !== 'door' && s.z !== 'brk' ? `<div class="ol-desk" style="left:${s.x - 3.5}%;top:${s.y + 1}%"></div>` : ''; }).join('')}
+      ${P.map(p => L[p.id] ? person(p, L[p.id]) : '').join('')}</div></div>
+      <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي للاستراحة والمخزن شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
+    if(me().is_admin) h += `<details class="card ol-set" style="margin-top:12px" ${S.set ? 'open' : ''} id="olSet"><summary style="cursor:pointer;font-weight:800">⚙️ كل واحدة في أنهي قسم</summary>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13.5px">${esc(p.name)}
+        <select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${zoneOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></details>`;
+    return h;
+  }
+  async function setZone(id, z){
+    S.map[id] = z; draw();
+    try{ const { error } = await sb().from('app_kv').upsert({ key:'office_map', value:S.map, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' }); if(error) throw error; }
+    catch(e){ alert('ماتحفظش: ' + e.message); }
+  }
+  function draw(){
+    if(!isOL()) return; const main = document.getElementById('main'); if(!main) return;
+    const st = document.getElementById('olSet'); if(st) S.set = st.open;
+    main.innerHTML = view();
+    main.querySelectorAll('[data-olz]').forEach(s => s.onchange = () => setZone(s.dataset.olz, s.value));
+  }
+  // 🚶 حركة: كل شوية واحدة من اللي في المكتب تروح الاستراحة أو المخزن وترجع مكانها
+  function wander(){
+    if(!isOL() || !S.people || document.hidden) return;
+    const P = S.people.filter(p => zoneOf(p) !== 'hide' && present(p) && !S.walk[p.id]); if(!P.length) return;
+    const p = P[Math.floor(Math.random() * P.length)], el = document.getElementById('olp_' + p.id), home = S.pos[p.id]; if(!el || !home) return;
+    const to = zoneOf(p) === 'prep' && Math.random() < .6 ? 'wh' : 'brk', Q = Z[to];
+    const tx = Q.x + Q.w * (.2 + Math.random() * .6), ty = Q.y + 14 + (Q.h - 18) * Math.random();
+    S.walk[p.id] = 1; el.classList.add('walk'); el.style.left = tx + '%'; el.style.top = ty + '%';
+    setTimeout(() => { el.classList.remove('walk');
+      setTimeout(() => { const e2 = document.getElementById('olp_' + p.id); if(!e2){ delete S.walk[p.id]; return; } e2.classList.add('walk'); e2.style.left = home.x + '%'; e2.style.top = home.y + '%';
+        setTimeout(() => { delete S.walk[p.id]; const e3 = document.getElementById('olp_' + p.id); if(e3) e3.classList.remove('walk'); }, 2700); }, 4000 + Math.random() * 6000); }, 2700);
+  }
+  setInterval(wander, 7000);
+  setInterval(() => { if(isOL() && !document.hidden) load(); }, 60000);
+  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/office-live')); draw(); load(); }
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); if(isOL()) mount(); };
+  window.addEventListener('hashchange', () => { if(isOL()) setTimeout(mount, 0); });
+  const w = setInterval(() => { if(me().id && sb()){ clearInterval(w); if(isOL()) mount(); } }, 700);
+})();
+</script>
+
 </body>
 </html>
