@@ -13647,7 +13647,20 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       out.push({ label:'🌐 ' + src.label, at, name:py.full_name || py.name || (x ? fromEasy(py, x.seq, src.key).name : ''), amount:x ? fromEasy(py, x.seq, src.key).amount : '', moved:p.at, by:p.by, waiting:W.length, oldest:W[0] ? { at:W[0].orderAt, name:W[0].name } : null, none:!p.seq }); }catch(e){} }
     PTR = { at:Date.now(), data:out, busy:false }; return out;
   }
-  window.UploadAPI = { pendingCounts, pointerInfo };
+  // 🔢 من غير زرار: كام أوردر جه بعد آخر رفع ولحد وقت معيّن (لكل براند) — بيتشغّل من الكونسول: await UploadAPI.countUntil('2026-12-04')
+  async function countUntil(until){
+    await loadDone(); if(!SQ.loaded) await loadSquadPtr(); if(!E.ptrLoaded) await loadPtr(); if(!E.srcLoaded && typeof loadSources === 'function') await loadSources();
+    const cut = until ? new Date(String(until).length <= 10 ? until + 'T00:00:00' : until) : new Date(new Date().setHours(0, 0, 0, 0));
+    const byBrand = {}, bySrc = {};
+    const add = (label, rows, tf) => { const L = notDone(rows).filter(r => !isCancel(r.estatus)).filter(r => { const t = new Date(tf(r)); return !isNaN(t) && t < cut; });
+      bySrc[label] = L.length; L.forEach(r => { const k = brandKey(noteFor(r), r.srcKey); byBrand[k] = (byBrand[k] || 0) + 1; }); };
+    try{ add('🏆 Squad', await squadRows(), r => r.sqAt); }catch(e){ bySrc['🏆 Squad'] = 'خطأ'; }
+    for(const src of SOURCES){ try{ add('🌐 ' + src.label, await sourceRows(src.key), r => r.orderAt); }catch(e){ bySrc['🌐 ' + src.label] = 'خطأ'; } }
+    const total = Object.values(byBrand).reduce((a, x) => a + x, 0);
+    try{ console.table(byBrand); console.table(bySrc); }catch(e){}
+    return { لحد: cut.toLocaleString('ar-EG'), byBrand, bySrc, total };
+  }
+  window.UploadAPI = { pendingCounts, pointerInfo, countUntil };
   function ptrCard(){
     const d = PTR.data, when = v => v ? new Date(v).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '—';
     if(!d){ if(!PTR.busy){ PTR.busy = true; pointerInfo().then(draw).catch(() => { PTR.busy = false; }); } return '<div class="card ptr-card"><h3>📍 أنا واقف فين في كل براند</h3><p style="color:var(--muted);margin:0">⏳ بيحمّل...</p></div>'; }
