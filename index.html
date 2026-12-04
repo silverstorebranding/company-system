@@ -1480,6 +1480,7 @@ function prProcess(rows){
   prBuildTable('F'); // الجدول الأساسي: الفعلي + المتوقع
   prBuildTable('A'); // الجدول الفعلي قبل التوقع
   prBuildSummaryTable();
+  try{ prBuildPPTable(rows); }catch(e){ console.warn('pp table',e); }
   prBuildCountsTable();
   prBuildTotalCard();
   prBuildUnbrandedTable();
@@ -1627,6 +1628,24 @@ function prAggRow(label,brands){
   return `<tr class="total"><td class="lbl">${label}</td><td>${agg.n}</td><td>${agg.delivered}</td><td>${agg.returned}</td><td>${agg.hold}</td><td>${agg.ofd}</td><td>${agg.pend}</td><td>${agg.undel}</td><td>${prFmt(agg.revenue)}</td><td>${prFmt(agg.shipAll)}</td><td>${rate}</td></tr>`;
 }
 
+// 🛵 جدول مبيعات مناديب الدفع المقدم (لكل براند) + صف في ملخص البراندات
+const PR_PP_FEE=60;
+function prBuildPPTable(rows){
+  const box=document.getElementById('prPPWrap'), OBM=window.__prOrderBrand||{};
+  const L=(rows||[]).filter(r=>r.pp);
+  if(!box) return;
+  if(!L.length){ box.innerHTML='<p style="color:var(--muted)">مفيش أوردرات مناديب دفع مقدم في المدة دي'+((window.__prPP||{}).err?' — '+window.__prPP.err:'')+'.</p>'; return; }
+  const by={}, add=(k,r)=>{ const g=by[k]=by[k]||{n:0,del:0,fail:0,way:0,rev:0,wayV:0,failV:0}; const st=r[PR_statusCol-1], v=prNum(r[PR_priceCol-1]); g.n++;
+    if(st==='Delivered'){g.del++;g.rev+=v;} else if(st==='Undelivered'){g.fail++;g.failV+=v;} else {g.way++;g.wayV+=v;} };
+  L.forEach(r=>{ const ob=OBM[prOrderKey(r)]; let b=ob&&ob!=='none'?ob:prGetBrand(r[PR_notesCol-1]); if(b==='squad') b='dream'; add(b?b.toUpperCase():'❔ من غير براند',r); add('__all',r); });
+  const P=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—', I=x=>prFmt(Math.round(x));
+  const row=(l,g,cls)=>`<tr${cls?` class="${cls}"`:''}><td class="lbl">${l}</td><td>${g.n}</td><td>${g.del}</td><td>${g.fail}</td><td>${g.way}</td><td><b>${I(g.rev)}</b></td><td>${I(g.del*PR_PP_FEE)}</td><td><b>${I(g.rev-g.del*PR_PP_FEE)}</b></td><td>${I(g.wayV)}</td><td>${P(g.del,g.del+g.fail)}</td><td>${P(g.del,g.n)}</td></tr>`;
+  box.innerHTML=`<table class="pr"><tr><th>البراند</th><th>أوردرات</th><th>✅ اتسلم</th><th>↩️ رجع</th><th>⏳ لسه مع المندوب</th><th>💰 مبيعات (المتسلم)</th><th>🛵 حساب المندوب (×${PR_PP_FEE})</th><th>صافي بعد المندوب</th><th>قيمة اللي لسه</th><th>تسليم من اللي اتقفل</th><th>تسليم من الكل</th></tr>
+    ${Object.entries(by).filter(([k])=>k!=='__all').sort((a,b)=>b[1].rev-a[1].rev).map(([k,g])=>row(k,g)).join('')}${row('🛵 الإجمالي',by.__all,'total')}</table>`;
+  // ⬇️ صف في 4) ملخص البراندات
+  const t=document.getElementById('prSummaryTable'); if(t){ const g=by.__all;
+    t.insertAdjacentHTML('beforeend',`<tr class="total"><td class="lbl">🛵 منهم مناديب الدفع المقدم</td><td>${g.n}</td><td>${g.del}</td><td>${g.fail}</td><td>—</td><td>${g.way}</td><td>—</td><td>—</td><td>${prFmt(g.rev)}</td><td>${prFmt(g.del*PR_PP_FEE)}</td><td>${P(g.del,g.n)}</td></tr>`); }
+}
 function prBuildSummaryTable(){
   const t=document.getElementById('prSummaryTable');
   let h='<tr><th>البراند</th><th>إجمالي</th><th>مُسلَّم</th><th>مرتجع</th><th>Hold</th><th>OFD</th><th>Pending</th><th>Undelivered</th><th>مبيعات</th><th>شحن</th><th>نسبة تسليم</th></tr>';
@@ -2039,14 +2058,18 @@ function prGuideRecalc(){
   prSummaryFromGuide();
 }
 // 🧾 ضرايب الإعلانات في جداول المقارنة (زرار جنب الإعلانات) — app_kv: pr_kb_adstax = {pct}
-window.__kbTax=(()=>{try{return JSON.parse(localStorage.getItem('pr_kb_adstax')||'null')||{pct:0};}catch(e){return {pct:0};}})();
+window.__kbTax=(()=>{try{return JSON.parse(localStorage.getItem('pr_kb_adstax')||'null')||{by:{}};}catch(e){return {by:{}};}})();
+// النسبة لكل براند لوحده (g_kid / g_bunny / italy) — القديمة (pct واحدة للكل) بتتطبق على اللي ملوش نسبة
+const prKBTaxOf=gk=>{ const T=window.__kbTax||{}, v=(T.by||{})[gk]; return (v!=null?+v:(+T.pct||0))/100; };
 (async()=>{ for(let i=0;i<20&&!(window.__sbClient||(window.AuthGate&&window.AuthGate.sb));i++) await new Promise(r=>setTimeout(r,500));
   const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
   try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_kb_adstax').maybeSingle(); if(data&&data.value){ window.__kbTax=data.value; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(data.value));}catch(e){} prKBExp(); } }catch(e){} })();
-async function prKBTax(){
-  const cur=+(window.__kbTax||{}).pct||0, v=prompt('ضرايب الإعلانات كام % من صرف الإعلانات؟ (اكتب 0 أو امسح الرقم عشان تشيلها)', cur||14);
+async function prKBTax(gk,nm){
+  const cur=Math.round(prKBTaxOf(gk)*1000)/10, v=prompt('ضرايب الإعلانات لـ '+(nm||gk)+' كام % من صرف الإعلانات؟ (اكتب 0 عشان تشيلها)', cur||14);
   if(v===null) return; const pct=Math.max(0,Math.min(100,+String(v).replace(/[^\d.]/g,'')||0));
-  window.__kbTax={pct}; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(window.__kbTax));}catch(e){} prKBExp();
+  const T=window.__kbTax||{}, by={...(T.by||{})};
+  if(T.pct!=null&&!T.by) ['g_kid','g_bunny','italy'].forEach(k=>{ if(by[k]==null) by[k]=+T.pct||0; });   // من النسبة القديمة الموحّدة
+  by[gk]=pct; window.__kbTax={by}; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(window.__kbTax));}catch(e){} prKBExp();
   const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
   const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
   try{ await c.from('app_kv').upsert({key:'pr_kb_adstax',value:window.__kbTax,updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''}); }catch(e){}
@@ -2059,10 +2082,9 @@ function prKBExp(){
   if(IT.length){ const A=IT.map(k=>R[k]); R.italy={r2:A.reduce((s0,d)=>s0+d.r2,0), cost2:A.reduce((s0,d)=>s0+d.cost2,0), net2:A.reduce((s0,d)=>s0+d.net2,0), D2:A.reduce((s0,d)=>s0+(d.D2||0),0),
       rows:A[0].rows.map(([l],i)=>[l,A.reduce((s0,d)=>s0+((d.rows[i]||[])[1]||0),0)])};
     R.italy.cpa2=R.italy.D2?A.reduce((s0,d)=>s0+(d.cpa2||0)*(d.D2||0),0)/R.italy.D2:0; }
-  const TX=(+(window.__kbTax||{}).pct||0)/100;
-  const one=(gk,l)=>{ let d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
+  const one=(gk,l)=>{ const TX=prKBTaxOf(gk); let d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
     let tax=0; if(TX){ const ar=d.rows.find(([lb])=>/الإعلانات/.test(lb)); tax=ar?(ar[1]||0)*TX:0; d={...d,cost2:d.cost2+tax,net2:d.net2-tax}; }
-    const taxB=`<button class="gTaxB${TX?' on':''}" onclick="prKBTax()" title="ضيف/عدّل ضرايب الإعلانات">🧾 ${TX?'ضرايب '+Math.round(TX*1000)/10+'%':'+ ضرايب'}</button>`;
+    const taxB=`<button class="gTaxB${TX?' on':''}" onclick="prKBTax('${gk}','${l.replace(/'/g,'')}')" title="ضيف/عدّل ضرايب الإعلانات للبراند ده">🧾 ${TX?'ضرايب '+Math.round(TX*1000)/10+'%':'+ ضرايب'}</button>`;
     return `<div class="gKBc"><h4>${l}</h4><table class="pr gTbl"><tr><th>البند</th><th>بعد التوقع</th><th>%</th></tr>
       <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(d.r2)}</b></td><td></td></tr>
       ${d.rows.map(([lb,x])=>{ const isA=/الإعلانات/.test(lb); return `<tr><td class="lbl">${lb}${isA?taxB:''}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`+(isA&&TX?`<tr><td class="lbl">🧾 ضرايب إعلانات (${Math.round(TX*1000)/10}%)</td><td>${F0(tax)}</td><td style="color:#2b6cb0">${pc(tax,d.r2)}</td></tr>`:'')+(isA?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA${TX?' (بالضرايب)':''}</td><td><b>${d.D2?F0(d.cpa2*(1+TX))+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:''); }).join('')}
@@ -2591,6 +2613,10 @@ function viewProfits(){
     </div>
     <div class="card"><h3>4) ملخص البراندات</h3>
       <div class="tablewrap"><table class="pr" id="prSummaryTable"></table></div>
+    </div>
+    <div class="card" id="prPPCard"><h3>🛵 مبيعات مناديب الدفع المقدم</h3>
+      <p style="font-size:13px;color:var(--muted)">أوردرات قسم 🛵 مناديب الدفع المقدم في نفس المدة (مش على QP) — داخلة في كل جداول الأرباح فوق. المندوب بياخد 60 ج على المتسلم وصفر على اللي رجع.</p>
+      <div class="tablewrap" id="prPPWrap"></div>
     </div>
     <div class="card"><h3>5) عدد الأوردرات لكل براند</h3>
       <div class="tablewrap"><table class="pr" id="prCountsTable"></table></div>
@@ -7090,18 +7116,18 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         if(window.Ads && Ads.setPrRange) Ads.setPrRange(from, to);
         try{ if(window.prAdjLoad) await window.prAdjLoad(from); }catch(e){}
         // 🛵 مبيعات مناديب الدفع المقدم (مش على QP) — بتتضاف للأرباح بنفس البراند من الملاحظة
-        let pp = [], ppMsg = '';
+        let pp = [], ppMsg = ''; window.__prPP = {};
         try{ const c = window.__sbClient || (window.AuthGate && window.AuthGate.sb);
           if(c){ const { data, error } = await c.from('prepaid_orders').select('id, order_date, amount, notes, contents, status, status_at, customer_name, phone, city').gte('order_date', from).lte('order_date', to).limit(5000);
-            if(error) throw error; pp = data || []; } }catch(e){ ppMsg = '<br>⚠️ مقدرناش نجيب أوردرات مناديب الدفع المقدم: ' + (e.message || ''); }
+            if(error) throw error; pp = data || []; } }catch(e){ ppMsg = '<br>⚠️ مقدرناش نجيب أوردرات مناديب الدفع المقدم: ' + (e.message || ''); window.__prPP = { err:e.message || 'خطأ' }; }
         const ppRows = pp.map(o => { const r = new Array(15).fill('');
           // 🛵 المندوب بياخد 60 ج على الأوردر المتسلم وصفر على اللي رجع (بيتحسب مرتجع من غير شحن بايظ)
-          r[4] = num(o.amount); r[5] = o.status === 'failed' ? 0 : 60; if(o.status === 'failed') r[8] = o.status_at || o.order_date; r[9] = o.notes || ''; r[10] = new Date(o.order_date); r[11] = o.contents || '';
+          r[4] = num(o.amount); r[5] = o.status === 'failed' ? 0 : (typeof PR_PP_FEE !== 'undefined' ? PR_PP_FEE : 60); if(o.status === 'failed') r[8] = o.status_at || o.order_date; r[9] = o.notes || ''; r[10] = new Date(o.order_date); r[11] = o.contents || '';
           r[14] = o.status === 'delivered' ? 'Delivered' : o.status === 'failed' ? 'Undelivered' : 'Out for Delivery';
           r.oid = 'PP-' + o.id; r.cust = o.customer_name || ''; r.phone = o.phone || ''; r.city = o.city || ''; r.pp = true; return r; });
         if(pp.length){ const dl = pp.filter(o => o.status === 'delivered'), fl = pp.filter(o => o.status === 'failed').length;
           ppMsg = `<br>🛵 اتضاف <b>${pp.length}</b> أوردر مناديب دفع مقدم: ✅ اتسلم ${dl.length} (${Math.round(dl.reduce((a, o) => a + num(o.amount), 0)).toLocaleString('ar-EG')} ج) · ❌ ماتسلمش ${fl} · ⏳ لسه ${pp.length - dl.length - fl}`; }
-        window.__prPP = { n:pp.length, rows:ppRows };
+        window.__prPP = { ...(window.__prPP || {}), n:pp.length };
         prProcess(qpToProfitRows(list).concat(ppRows));
         const res = document.getElementById('prResults'); if(res) res.style.display = 'block';
         let adsMsg = ppMsg;
