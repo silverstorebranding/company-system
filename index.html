@@ -22753,7 +22753,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         pieces:((typeof prBrandCalc !== 'undefined' ? prBrandCalc : {})[k === 'g_kid' ? 'kidzzly' : k === 'g_bunny' ? 'bunny' : ''] || {}).pieces || 0,
         pieceCost:(typeof PR_PIECE_COST !== 'undefined' && (k === 'g_kid' ? PR_PIECE_COST.kidzzly : k === 'g_bunny' ? PR_PIECE_COST.bunny : 0)) || 0 }; });
     const fixed = {}; try{ FIXED_KEYS.forEach(k => fixed[k] = k === 'utils' ? (+PR_FIXED.power || 0) + (+PR_FIXED.net || 0) + (+PR_FIXED.mobile || 0) : (+PR_FIXED[k] || 0)); }catch(e){}
-    return { from:L.from || '', to:L.to || '', days:C.days || 3, at:new Date().toISOString(), by:who().full_name || who().username || '', g, fixed };
+    return { v:2, from:L.from || '', to:L.to || '', days:C.days || 3, at:new Date().toISOString(), by:who().full_name || who().username || '', g, fixed };
   }
   async function kvGet(k){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; }catch(e){ return null; } }
   async function kvSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} if(!sb()) return 'local'; try{ const { error } = await sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name:who().full_name || who().username || '' }); return error ? 'err' : 'ok'; }catch(e){ return 'err'; } }
@@ -22778,7 +22778,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const ok = L.at && L.at >= t0 && L.from === R.from && L.to === R.to;
     const snap = ok ? takeSnap() : null;
     if(snap){ S.snap = snap; const res = await kvSet('plan10m_snap', snap); S.msg = res === 'ok' ? '✅ اتحسبت واتسيفت' : '💾 اتحسبت (اتسيفت على الجهاز ده بس)'; }
-    else S.msg = '⚠️ الحسبة ماخلصتش — اتأكد إنك داخل QP من قسم 🚚 QP، وبص على رسالة الأرباح، وجرّب تاني.';
+    else { const st = (document.getElementById('prAutoStatus') || {}).innerText || ''; S.msg = '⚠️ الحسبة ماخلصتش والأرقام اللي تحت لسه القديمة' + (st ? ' — رسالة الأرباح: «' + st.split('\n')[0].slice(0, 160) + '»' : '') + ' — لو محتاج تدخل QP ادخل من قسم 🚚 QP وجرّب تاني.'; }
     S.busy = false; location.hash = '#/plan10m';
   }
 
@@ -22863,6 +22863,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div class="pl-row"><button class="mockbtn" id="plCalc" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳ بيحسب...' : `⚙️ احسب أول 3 أيام (${R.from.slice(8)}–${R.to.slice(8)} ${R.from.slice(0, 7)})`}</button>
           ${sn ? `<span>آخر حسبة: <b>${esc(sn.from)} ← ${esc(sn.to)}</b> (${sn.days} أيام) · ${new Date(sn.at).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })}${sn.by ? ' · ' + esc(sn.by) : ''}</span>` : '<span>لسه مفيش أرقام — دوس ⚙️ احسب.</span>'}
           <span style="font-weight:700">${esc(S.msg)}</span></div>
+        ${sn && !(sn.v >= 2) ? '<div style="margin-top:8px;padding:8px 12px;border-radius:8px;background:#fdf2f2;color:#b3261e;font-weight:700">⚠️ الأرقام دي اتحسبت بالطريقة القديمة (قبل تثبيت التسليم 50% لـ Kidzzly و Bunny) — دوس ⚙️ احسب عشان تتحدّث.</div>' : ''}
         <p class="pl-note">الزرار بيفتح الأرباح ويحسب المدة دي (محتاج تكون داخل QP) ويرجعك هنا. الأرقام بتتسيف فتقدر تفتح الخطة بعد كده من غير ما تحسب تاني.</p></div>`;
     if(!X){ main.innerHTML = h + '</div>'; wire(); return; }
     const pct = Math.max(0, Math.min(1, X.netPlan / c.net));
