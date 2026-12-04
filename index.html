@@ -21821,7 +21821,7 @@ table.cs tr.cs-open td{background:#fff7dd}
    - تأخير الحضور: بيتخصم بس لو أكتر من 10 دقايق (وساعتها بيتحسب التأخير كله)
    - الانصراف بدري: بيتخصم بس لو أكتر من 5 دقايق (وساعتها بيتحسب كله)
    - المرتب من 💵 الرواتب (payroll_employees.base_salary المربوط بالأكونت) — لو مش موجود: 8000
-   - مواعيد الشيفت (العادي ٩ لـ ٦ والجمعة أجازة): app_kv att_shift = { def:{ in:'09:00', out:'18:00' }, per:{ <user_id>:{ in, out } } }
+   - مواعيد الشيفت (العادي ٩ لـ ٦ والجمعة أجازة): app_kv att_shift = { start:'YYYY-MM-DD' (بداية الحساب), def:{ in:'09:00', out:'18:00' }, per:{ <user_id>:{ in, out } } }
    - بيتجمع يوم بيوم، وزرار − خصم بيسجّل المتجمّع في payroll_entries (تأخير) + رسالة للموظفة (window.PayNotify)
    - اللي اتخصم: app_kv att_ded_<YYYY-MM> = { <user_id>: [ { days:[...], amount, entry_id, at, by } ] }
    ===================================================================== */
@@ -21881,8 +21881,9 @@ table.cs tr.cs-open td{background:#fff7dd}
       const p = P[d.uid] = P[d.uid] || { uid:d.uid, name:d.name, list:[], pend:0, pendDays:[], done:0 };
       if(d.name) p.name = d.name;
       const doneSet = new Set((D.applied[d.uid] || []).flatMap(b => b.days || []));
-      const amt = isFri(d.day) ? 0 : Math.round((lateD + earlyD) * rate * 100) / 100, ready = d.day < today || (d.day === today && d.out);
-      const st = isFri(d.day) ? 'fri' : !amt ? 'none' : doneSet.has(d.day) ? 'done' : ready ? 'pend' : 'wait';
+      const before = D.shift.start && d.day < D.shift.start;
+      const amt = isFri(d.day) || before ? 0 : Math.round((lateD + earlyD) * rate * 100) / 100, ready = d.day < today || (d.day === today && d.out);
+      const st = before ? 'before' : isFri(d.day) ? 'fri' : !amt ? 'none' : doneSet.has(d.day) ? 'done' : ready ? 'pend' : 'wait';
       p.list.push({ ...d, late, early, lateD, earlyD, amt, st });
       if(st === 'pend'){ p.pend += amt; p.pendDays.push(d.day); }
     });
@@ -21919,7 +21920,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   async function saveShift(uid, k, v){
     const cur = (await kv('att_shift').catch(() => null)) || D.shift; cur.def = cur.def || {}; if(!cur.def.in) cur.def.in = DEF_IN; if(!cur.def.out) cur.def.out = DEF_OUT; cur.per = cur.per || {};
-    if(uid === 'def') cur.def[k] = v; else { const p = cur.per[uid] = cur.per[uid] || {}; if(v) p[k] = v; else delete p[k]; if(!Object.keys(p).length) delete cur.per[uid]; }
+    if(uid === 'start') cur.start = v || null; else if(uid === 'def') cur.def[k] = v; else { const p = cur.per[uid] = cur.per[uid] || {}; if(v) p[k] = v; else delete p[k]; if(!Object.keys(p).length) delete cur.per[uid]; }
     D.shift = cur; setTimeout(draw, 0);
     const { error } = await kvSet('att_shift', cur); if(error){ D.err = 'المواعيد ماتحفظتش: ' + error.message; draw(); }
   }
@@ -21935,7 +21936,8 @@ table.cs tr.cs-open td{background:#fff7dd}
     const def = D.shift.def || {}, noShift = hm2min(def.in) == null && hm2min(def.out) == null;
     const tIn = (uid, k, v, ph) => `<input type="time" data-adsh="${esc(uid)}" data-k="${k}" value="${esc(v || '')}" ${ph ? `placeholder="${esc(ph)}"` : ''} style="padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">`;
     h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:${noShift ? '#fff7d6' : 'rgba(0,0,0,.03)'}"><b>🕘 مواعيد الشيفت:</b>
-      <label>الحضور ${tIn('def', 'in', def.in)}</label><label>الانصراف ${tIn('def', 'out', def.out)}</label>${noShift ? '<b style="color:#8a5a00">← حدد المواعيد الأول عشان يبدأ الحساب</b>' : ''}</div>`;
+      <label>الحضور ${tIn('def', 'in', def.in)}</label><label>الانصراف ${tIn('def', 'out', def.out)}</label>
+      <label style="margin-inline-start:8px">📅 بداية حساب الخصومات <input type="date" data-adsh="start" data-k="start" value="${esc(D.shift.start || '')}" style="padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit"></label>${D.shift.start ? '' : '<small style="color:var(--muted)">(فاضي = من أول يوم)</small>'}${noShift ? '<b style="color:#8a5a00">← حدد المواعيد الأول عشان يبدأ الحساب</b>' : ''}</div>`;
     if(D.all){
       if(!D.allAtt) return h + '<p style="color:var(--muted)">⏳ بيجيب كل الحضور من أول يوم...</p></div>';
       const ms = [...new Set(D.allAtt.map(x => String(x.day).slice(0, 7)))].sort(), mL = m => new Date(m + '-15').toLocaleDateString('ar-EG', { month:'short', year:'numeric' });
@@ -21943,7 +21945,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         const L = p.list.filter(x => x.st !== 'fri'), r = R[p.uid] = R[p.uid] || { name:p.name, m:{}, tot:0, days:0, lm:0, em:0 };
         const v = Math.round(L.reduce((s, x) => s + x.amt, 0) * 100) / 100; r.m[m] = v; r.tot += v; r.days += L.filter(x => x.amt > 0).length; r.lm += L.reduce((s, x) => s + x.lateD, 0); r.em += L.reduce((s, x) => s + x.earlyD, 0); if(p.name) r.name = p.name; }));
       const rows = Object.values(R).sort((a, b) => b.tot - a.tot), tot = rows.reduce((s, r) => s + r.tot, 0);
-      return h + `<div style="background:#fff7d6;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:700;color:#7a5600">👀 معاينة بس — دي الخصومات لو القاعدة كانت متطبقة من أول يوم حضور (${esc(dLbl(D.allAtt[0] ? D.allAtt[0].day : cairoDay()))}). مفيش حاجة بتتخصم من هنا.</div>
+      return h + `<div style="background:#fff7d6;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:700;color:#7a5600">👀 معاينة بس — دي الخصومات لو القاعدة متطبقة من ${D.shift.start ? esc(dLbl(D.shift.start)) + ' (بداية الحساب)' : 'أول يوم حضور (' + esc(dLbl(D.allAtt[0] ? D.allAtt[0].day : cairoDay())) + ')'}. مفيش حاجة بتتخصم من هنا.</div>
         <div style="overflow-x:auto"><table class="att-t"><tr><th>الموظفة</th>${ms.map(m => `<th>${esc(mL(m))}</th>`).join('')}<th>أيام فيها خصم</th><th>⏰ تأخير</th><th>🏃 بدري</th><th>💸 الإجمالي</th></tr>
         ${rows.map(r => `<tr><td><b>${esc(r.name || '—')}</b></td>${ms.map(m => `<td>${r.m[m] ? money(r.m[m]) : '—'}</td>`).join('')}<td>${r.days || '—'}</td><td>${r.lm ? r.lm + ' د' : '—'}</td><td>${r.em ? r.em + ' د' : '—'}</td><td><b style="color:${r.tot ? '#c0392b' : 'inherit'}">${r.tot ? money(r.tot) : '—'}</b></td></tr>`).join('')}
         <tr style="font-weight:800;background:#fff4dc"><td>الإجمالي</td>${ms.map(m => `<td>${money(rows.reduce((s, r) => s + (r.m[m] || 0), 0))}</td>`).join('')}<td></td><td></td><td></td><td style="color:#c0392b">${money(tot)}</td></tr></table></div></div>`;
@@ -21964,7 +21966,7 @@ table.cs tr.cs-open td{background:#fff7dd}
             <table class="att-t" style="font-size:13px"><tr><th>اليوم</th><th>حضور</th><th>تأخير</th><th>انصراف</th><th>بدري</th><th>الخصم</th><th></th></tr>
             ${p.list.map(x => `<tr><td>${esc(dLbl(x.day))}</td><td>${tm(x.in)}</td><td>${x.late > 0 ? `<span style="color:${x.lateD ? '#c0392b' : 'var(--muted)'}">${x.late} د${x.lateD ? '' : ' (مسموح)'}</span>` : '—'}</td>
               <td>${x.out ? tm(x.out) : '<span style="color:var(--muted)">ماسجلتش</span>'}</td><td>${x.early > 0 ? `<span style="color:${x.earlyD ? '#c0392b' : 'var(--muted)'}">${x.early} د${x.earlyD ? '' : ' (مسموح)'}</span>` : '—'}</td>
-              <td>${x.amt ? money(x.amt) : '—'}</td><td>${x.st === 'done' ? '✅ اتخصم' : x.st === 'pend' ? '⏳ مستني' : x.st === 'wait' ? '🕐 بعد الانصراف' : x.st === 'fri' ? '🌴 جمعة (أجازة)' : ''}</td></tr>`).join('')}</table>
+              <td>${x.amt ? money(x.amt) : '—'}</td><td>${x.st === 'done' ? '✅ اتخصم' : x.st === 'pend' ? '⏳ مستني' : x.st === 'wait' ? '🕐 بعد الانصراف' : x.st === 'fri' ? '🌴 جمعة (أجازة)' : x.st === 'before' ? '⏸️ قبل بداية الحساب' : ''}</td></tr>`).join('')}</table>
             ${(D.applied[p.uid] || []).map((b, i) => `<div style="font-size:12.5px;margin-top:6px">✅ خصم ${money(b.amount)} — ${esc(new Date(b.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' }))}${b.by ? ' · ' + esc(b.by) : ''} (${(b.days || []).length} يوم) <button class="mockbtn" data-adundo="${esc(p.uid)}" data-i="${i}" style="padding:2px 8px;font-size:12px">↩️ إلغاء</button></div>`).join('')}</td></tr>`;
         }
         return r; }).join('')}
