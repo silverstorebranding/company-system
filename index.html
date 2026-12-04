@@ -22938,6 +22938,40 @@ table.cs tr.cs-open td{background:#fff7dd}
       const off = offRows.find(o => o.b.k === b.k);
       return { ...b, fixS, netS, room, cpaMx, cpaMxDel, cpaExp, save5, aovNeed, delNeed, adsR:b.T ? b.adsM / b.T : 0, adsRMax:b.T ? room / b.T : 0,
         delNow:b.n ? (b.del || 0) / b.n : 0, ok:cpaExp <= cpaMx, off }; });
+    // 📣 تقسيم الصرف على الكامبينز والكريتيفس لكل براند
+    // أنواع الكريتيف بالتناوب حسب نسبها — كل براند بيبدأ من مكان مختلف عشان مايتكرروش
+    const CSEQ = (() => { const L = [], cnt = CRE_TYPES.map(([, p]) => Math.round(p * 20)); for(let r = 0; L.length < 20 && r < 20; r++) CRE_TYPES.forEach((t, i) => { if(cnt[i] > r) L.push(t[0]); }); return L; })();
+    const crePick = (n, off) => { const m = {}; for(let i = 0; i < n; i++){ const t = CSEQ[(off + i) % CSEQ.length]; m[t] = (m[t] || 0) + 1; } return Object.entries(m).map(([t, c]) => ({ t, c })); };
+    const camp = (x, b) => { const Sb = x.spend * b.share, pay = x.dd >= 25 || x.dd <= 2;
+      const tb = Math.max(300, Math.round(b.cpaMx * 2 / 50) * 50), nNew = Math.max(1, Math.round(x.fresh * b.share));
+      let nTest = nNew * 2; if(nTest * tb > Sb * .25) nTest = Math.max(1, Math.floor(Sb * .25 / tb));    // التست يومين لكل كريتيف — ماتعدّيش 25% من الصرف
+      const test = nTest * tb, rt = Math.max(300, Sb * .10), rest = Math.max(0, Sb - test - rt), offer = rest * (pay ? .4 : .2), scale = rest - offer;
+      return { Sb, pay, tb, nNew, nTest, test, rt, offer, scale, scaleCre:Math.max(2, Math.ceil(scale / perCre)), offerCre:Math.max(1, Math.ceil(offer / perCre)), rtCre:Math.max(2, Math.min(6, Math.ceil(rt / perCre))) }; };
+    const CK = [[0, 'النهارده'], [7, 'بعد أسبوع'], [14, 'بعد أسبوعين'], [21, 'بعد 3 أسابيع']].map(([d, t]) => ({ d, t, x:days[Math.min(d, days.length - 1)] })).filter(k => k.x);
+    const CMP = [['test', '🧪 تست كريتيفس (ABO)'], ['scale', '🚀 سكيل الكسبانين (CBO)'], ['offer', '💥 العرض البطل / أيام القبض'], ['rt', '🔁 ريتارجيت']];
+    const adsHtml = (() => { if(!days.length) return '';
+      const x0 = days[0];
+      const sumT = `<div class="pl-t"><table class="pr"><tr><th>البراند</th><th>الكامبين</th>${CK.map(k => `<th>${k.t}<br><small style="font-weight:500">${fd(k.x.dt)}</small></th>`).join('')}</tr>
+        ${PB.map(b => CMP.map(([key, lbl], ci) => `<tr${ci === 0 ? ' style="border-top:2px solid #2f5f73"' : ''}>${ci === 0 ? `<td class="lbl" rowspan="${CMP.length + 1}"><b>${b.l}</b></td>` : ''}<td class="lbl">${lbl}</td>${CK.map(k => { const C = camp(k.x, b);
+            const n = key === 'test' ? `${C.nTest} كريتيف × ${F(C.tb)}` : key === 'scale' ? `${C.scaleCre} كريتيف كسبان` : key === 'offer' ? `${C.offerCre} كريتيف عرض${C.pay ? ' · 💥 قبض' : ''}` : `${C.rtCre} كريتيف`;
+            return `<td><b>${F(C[key])}</b><br><small style="color:var(--muted)">${n}</small></td>`; }).join('')}</tr>`).join('')
+          + `<tr style="background:#f4f6f8;font-weight:800"><td class="lbl">إجمالي ${b.l}</td>${CK.map(k => `<td>${F(camp(k.x, b).Sb)}</td>`).join('')}</tr>`).join('')}
+        <tr style="background:#2f5f73;color:#fff;font-weight:800"><td class="lbl" style="color:#fff" colspan="2">إجمالي الصرف في اليوم</td>${CK.map(k => `<td>${F(k.x.spend)}</td>`).join('')}</tr></table></div>`;
+      const det = PB.map((b, bi) => { const C = camp(x0, b), hero = b.off && b.off.best ? `${b.off.best.n} قطع بـ ${F(b.off.best.p)}` : 'العرض البطل', upS = b.off && b.off.up ? `${b.off.up.n} قطع بـ ${F(b.off.up.p)}` : '';
+        const rows = [];
+        crePick(C.nNew, bi * 3).forEach(w => rows.push(['🧪 تست (ABO)', `تست — ${w.t.replace(/\s*\(.*\)/, '')}`, `${w.c} جديد النهارده`, F(C.tb) + ' / كريتيف', 'Broad: ستات 22–50 · مصر كلها (من غير المحافظات اللي التسليم فيها ضعيف)', `يومين. يكسب لو CPA ≤ ${F(b.cpaMx)} و CTR ≥ 1.2% ← يتنقل للسكيل. غير كده يتقفل`]));
+        if(C.nTest > C.nNew) rows.push(['🧪 تست (ABO)', 'تستات امبارح (يومها التاني)', `${C.nTest - C.nNew}`, F(C.tb) + ' / كريتيف', 'نفس الأوديانس', 'آخر يوم ← قرار: سكيل أو قفل']);
+        rows.push(['🚀 سكيل (CBO)', 'Broad — الكسبانين', `${C.scaleCre} كريتيف (أحسن الكسبانين)`, F(C.scale), 'Broad / Advantage+ · من غير اهتمامات', `+20% كل يومين لو CPA ≤ ${F(b.cpaMx)} · إعلان CPA فوق ${F(b.cpaMx * 1.3)} يومين يتقفل`]);
+        rows.push(['💥 العرض', C.pay ? 'أيام القبض — عرض كبير' : 'العرض البطل', `${C.offerCre} كريتيف (ستاتيك عرض + Unboxing)`, F(C.offer), 'Broad + اللي تفاعلوا مع الصفحة 60 يوم', `الرسالة: ${hero}${upS ? ` · أبسيل ${upS}` : ''}${C.pay ? ' — الميزانية 40% من السكيل أيام القبض' : ''}`]);
+        rows.push(['🔁 ريتارجيت', 'زاروا اللاندينج 14 يوم / تفاعلوا 30 يوم / ضافوا للسلة', `${C.rtCre} كريتيف (ريفيوهات + تذكير بالعرض)`, F(C.rt), 'استبعد اللي اشتروا آخر 30 يوم', 'تكرار ≤ 3 في الأسبوع · بدّل الكريتيف لما التكرار يعدّي']);
+        return `<div class="pl-t" style="margin-top:10px"><table class="pr"><tr><th colspan="6" style="text-align:right">${b.l} — صرف النهارده ${F(C.Sb)} ج (${P(b.share)})</th></tr>
+          <tr><th>الكامبين</th><th>الـ Ad set</th><th>الكريتيفس</th><th>الميزانية في اليوم</th><th>الأوديانس</th><th>القاعدة</th></tr>
+          ${rows.map(r => `<tr><td class="lbl">${r[0]}</td><td style="white-space:normal;text-align:right">${r[1]}</td><td style="white-space:normal">${r[2]}</td><td><b>${r[3]}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px">${r[4]}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${r[5]}</td></tr>`).join('')}</table></div>`; }).join('');
+      return `<h4 style="margin:16px 0 6px">📣 3ب) الإعلانات بالتفصيل — كل كامبين بكام وفيها أنهي كريتيفس</h4>
+        <p style="margin:0 0 8px;font-size:14px">كل براند ليه 4 كامبينز: <b>تست</b> (كل كريتيف جديد بياخد 2× الـ CPA المسموح في اليوم لمدة يومين، ومايعدّيش 25% من صرف البراند) · <b>سكيل</b> للكسبانين (الباقي) · <b>العرض</b> (20% من السكيل، 40% أيام القبض) · <b>ريتارجيت</b> (10%). الأرقام بتمشي مع الجدول يوم بيوم.</p>
+        ${sumT}
+        <h4 style="margin:14px 0 6px">📋 النهارده بالتفصيل (${fd(x0.dt)})</h4>${det}
+        <p class="pl-note">CTR ≥ 1.2% ونسبة اللي بيتفرجوا أول 3 ثواني ≥ 25% أرقام استرشادية لإعلانات الملابس في مصر — عدّلها على أرقام حسابكم. الكريتيف اللي يكسب في التست يتنسخ في كامبين السكيل بنفس الـ Post ID عشان التفاعل يفضل معاه.</p>`; })();
     const pbHtml = PB.map(b => {
       const cut = b.cpaExp > 0 ? 1 - b.cpaMx / b.cpaExp : 0, tips = [];
       if(b.ok) tips.push(`<li class="g">💸 الـ CPA عندك مساحة: ممكن يوصل لـ <b>${F(b.cpaMx)} ج</b> والصافي يفضل على الهدف (متوقع ${F(b.cpaExp)} مع التوسع). استغل المساحة دي في السكيل أسرع.</li>`);
@@ -22998,6 +23032,8 @@ table.cs tr.cs-open td{background:#fff7dd}
           return `<tr style="${x.month ? '' : 'opacity:.6'}"><td class="lbl">${fd(x.dt)}</td><td><b>${F(x.spend)}</b></td><td>${i ? '+' + F(x.spend - days[i - 1].spend) : '—'}</td><td>${F(x.cpa)}</td><td>${F(x.sent)}</td><td>${F(x.dl)}</td><td>${F(x.sales)}</td><td>${F(x.coll)}</td><td style="color:${x.profit >= 0 ? '#2f7d55' : '#b3261e'}">${F(x.profit)}</td><td>${x.month ? M(x.cum) : '—'}</td><td>${x.month ? M(x.cumP) : '—'}</td><td>${x.active}</td><td><b>${x.fresh}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px;min-width:220px">${x.act.join('<br>') || '—'}</td></tr>` + tot; }).join('')}
       </table></div>
       <p class="pl-note">المبيعات = أوردرات اليوم × التسليم × متوسط الأوردر (بيعلى تدريجيًا للهدف). التحصيل = فلوس QP اللي بتيجي يوميًا = مبيعات الأوردرات اللي اتبعتت من ${collD} يوم (وقت التوصيل من الإعدادات). ربح اليوم = المبيعات − الإعلانات − باقي التكاليف المتغيرة (${P(nonAdsR)} من المبيعات: بضاعة وشحن وعمولة…) − نصيب اليوم من الثابت (${F(fixD)} ج). الصفوف الخضرا بعد الإجمالي = أول أيام الشهر الجاي، فيها التحصيل بس (فلوس آخر أوردرات الشهر لما تتسلم) عشان يتضاف لتحصيل الشهر.</p>
+
+      ${adsHtml}
 
       <h4 style="margin:16px 0 6px">🎬 4) الكريتيف — كام ونوعه إيه</h4>
       <p style="margin:0 0 8px;font-size:14px">أول أسبوع: <b>${W.cr} كريتيف جديد</b> (≈ ${F(W.cr / 7)} في اليوم) وبعد ما توصل للمعدل <b>${Math.max(1, Math.ceil(Math.ceil(aT / perCre) / life))} كل يوم</b> — عشان يفضل عندك ${Math.ceil(aT / perCre)} كريتيف شغال والقديم بيتحرق بعد ${life} أيام.</p>
