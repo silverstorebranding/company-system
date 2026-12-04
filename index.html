@@ -21898,7 +21898,7 @@ table.cs tr.cs-open td{background:#fff7dd}
      🏢 المكتب لايف: خريطة المكتب والموظفين شخصيات بأساميهم
      - الحضور: من 🕘 الحضور والانصراف (مسجلة حضور = على مكتبها · مسجلتش / مشيت = عند الباب)
      - الشغل: أوردرات Squad النهارده لكل موظفة (آخر أوردر من قد إيه) + مشاكل الأوردرات
-     - كل واحدة في قسم: app_kv office_map = { <user_id>: 'cs' | 'prep' | 'wh' | 'mgmt' | 'hide' } (الأدمن بيغيّرها)
+     - كل واحدة في قسم: app_kv office_map = { <user_id>: 'cs' | 'prep' | 'mgmt' | 'hide', g_<user_id>: 'f' | 'm' } (الأدمن بيغيّرها)
      - الحركة (رايحة الاستراحة / المخزن وراجعة) شكل بس — اللي فوق راسها هو الحقيقي
      ===================================================================== -->
 <style>
@@ -21936,18 +21936,21 @@ table.cs tr.cs-open td{background:#fff7dd}
     cs:   { l:'💬 خدمة العملاء', sub:'تسجيل الأوردرات والرد على العملاء', x:2,  y:4,  w:46, h:48, c:'rgba(79,143,216,.13)' },
     prep: { l:'📦 التجهيز والتغليف', sub:'تجهيز الأوردرات للشحن',        x:52, y:4,  w:46, h:48, c:'rgba(176,141,87,.16)' },
     mgmt: { l:'👔 الإدارة',          sub:'',                               x:2,  y:56, w:22, h:40, c:'rgba(47,125,85,.13)' },
-    brk:  { l:'☕ الاستراحة',        sub:'',                               x:26, y:56, w:14, h:40, c:'rgba(212,120,156,.13)' },
-    wh:   { l:'🏬 المخزن',           sub:'',                               x:42, y:56, w:20, h:40, c:'rgba(138,79,176,.12)' },
+    brk:  { l:'☕ الكوفي كورنر',     sub:'',                               x:26, y:56, w:17, h:40, c:'rgba(212,120,156,.13)' },
+    balc: { l:'🌿 البلكونة',         sub:'',                               x:45, y:56, w:17, h:40, c:'rgba(90,170,110,.14)' },
     door: { l:'🚪 برا المكتب',       sub:'لسه ماسجلتش حضور / مشيت',       x:64, y:56, w:34, h:40, c:'rgba(0,0,0,.05)' },
   };
-  const ZONE_OPTS = [['cs', '💬 خدمة العملاء'], ['prep', '📦 التجهيز'], ['wh', '🏬 المخزن'], ['mgmt', '👔 الإدارة'], ['hide', '🙈 مش ظاهرة']];
+  const ZONE_OPTS = [['cs', '💬 خدمة العملاء'], ['prep', '📦 التجهيز'], ['mgmt', '👔 الإدارة'], ['hide', '🙈 مش ظاهرة']];
   const S = { people:null, att:{}, ord:{}, iss:{}, map:{}, err:'', at:null, pos:{}, walk:{}, set:false, busy:false };
   const cairoDay = () => new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
   const hm = t => new Date(t).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' });
   const ago = t => { const m = Math.round((Date.now() - new Date(t)) / 60000); return m < 1 ? 'دلوقتي' : m < 60 ? 'من ' + m + ' د' : 'من ' + Math.floor(m / 60) + ' س' + (m % 60 ? ' و' + (m % 60) + ' د' : ''); };
   const hash = s => { let h = 0; for(const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
   const HAIR = ['#2b1d14', '#4a2e1b', '#6b3f22', '#1c1c1c', '#8a5a2b', '#3d2a1e'], SKIN = ['#f1c9a5', '#e0ac85', '#c68b62', '#f5d5b8'];
-  const SHIRT = { cs:'#4f8fd8', prep:'#b08d57', wh:'#8a4fb0', mgmt:'#2f7d55' };
+  const SHIRT = { cs:'#4f8fd8', prep:'#b08d57', mgmt:'#2f7d55' }, DRESS = { cs:'#d65d8f', prep:'#c9783e', mgmt:'#7a4fb0' };
+  // 👧/👦 — الافتراضي بنت، والأدمن يقدر يغيّر من الإعدادات (بيتحفظ في office_map بمفتاح g_<id>)
+  const BOYS = /^(fady|peter|فادي|بيتر)/i;
+  const isGirl = p => { const g = S.map['g_' + p.id]; return g ? g === 'f' : !BOYS.test(String(p.name).trim()); };
 
   async function load(){
     if(S.busy) return; S.busy = true;
@@ -21962,7 +21965,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         sb().from('order_issues').select('created_by, created_at').gte('created_at', start),
       ]);
       if(pr.error) throw pr.error;
-      S.people = (pr.data || []).map(p => ({ id:p.id, name:p.full_name || p.username || '—', admin:!!p.is_admin }));
+      S.people = (pr.data || []).filter(p => !/^admin$/i.test(String(p.full_name || p.username || '').trim()) && !/^admin$/i.test(String(p.username || '').trim())).map(p => ({ id:p.id, name:p.full_name || p.username || '—', admin:!!p.is_admin }));
       S.att = {}; (at.data || []).forEach(a => { const x = S.att[a.user_id] = S.att[a.user_id] || {}; if(a.kind === 'in'){ if(!x.in) x.in = a.at; x.state = 'in'; } else { x.out = a.at; x.state = 'out'; } });
       S.ord = {}; (od.data || []).forEach(o => { if(o.status === 'cancelled') return; const x = S.ord[o.agent_id] = S.ord[o.agent_id] || { n:0, last:null }; x.n++; x.last = o.created_at; });
       S.sellers = new Set((rc.data || []).map(o => o.agent_id));
@@ -21972,7 +21975,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     }catch(e){ S.err = e.message || String(e); }
     S.busy = false; draw();
   }
-  const zoneOf = p => S.map[p.id] || (p.admin ? 'mgmt' : S.sellers && S.sellers.has(p.id) ? 'cs' : 'prep');
+  const zoneOf = p => (S.map[p.id] && S.map[p.id] !== 'wh' ? S.map[p.id] : S.map[p.id] === 'wh' ? 'prep' : null) || (p.admin ? 'mgmt' : S.sellers && S.sellers.has(p.id) ? 'cs' : 'prep');
   // مين جوه المكتب: مسجلة حضور ومامشيتش (الإدارة بتظهر على مكتبها حتى من غير تسجيل)
   const present = p => { const a = S.att[p.id]; if(a) return a.state === 'in'; return zoneOf(p) === 'mgmt' || !!S.ord[p.id]; };
   function status(p){
@@ -21999,9 +22002,18 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   function person(p, at){
     const h = hash(p.id), z = zoneOf(p), st = status(p), o = S.ord[p.id], iss = S.iss[p.id];
-    const svg = `<svg viewBox="0 0 40 56" width="40" height="56"><rect class="lg1" x="14" y="38" width="5" height="14" rx="2" fill="#2b3440"/><rect class="lg2" x="21" y="38" width="5" height="14" rx="2" fill="#2b3440"/>
-      <rect x="10" y="20" width="20" height="21" rx="7" fill="${SHIRT[z] || '#7a7466'}"/><circle cx="20" cy="12" r="9" fill="${SKIN[h % SKIN.length]}"/>
-      <path d="M11 12 Q11 2 20 2 Q29 2 29 12 Q29 7 20 6 Q12 7 11 12Z" fill="${HAIR[h % HAIR.length]}"/><circle cx="17" cy="12" r="1.1" fill="#222"/><circle cx="23" cy="12" r="1.1" fill="#222"/>
+    const skin = SKIN[h % SKIN.length], hair = HAIR[h % HAIR.length], girl = isGirl(p);
+    const svg = girl
+      ? `<svg viewBox="0 0 40 56" width="40" height="56"><path d="M10 13 Q8 30 12 33 L28 33 Q32 30 30 13Z" fill="${hair}"/>
+      <rect class="lg1" x="15" y="40" width="4" height="12" rx="2" fill="${skin}"/><rect class="lg2" x="21" y="40" width="4" height="12" rx="2" fill="${skin}"/>
+      <rect x="14" y="50" width="6" height="3" rx="1.5" fill="#2b3440"/><rect x="20" y="50" width="6" height="3" rx="1.5" fill="#2b3440"/>
+      <path d="M14 20 Q20 18 26 20 L31 42 Q20 45 9 42Z" fill="${DRESS[z] || '#b0607a'}"/><circle cx="20" cy="12" r="8.5" fill="${skin}"/>
+      <path d="M11 13 Q10 2 20 2 Q30 2 29 13 Q27 6 20 6 Q14 6 12 11Z" fill="${hair}"/><circle cx="27" cy="5" r="2.4" fill="#ff7aa8"/>
+      <circle cx="17" cy="12" r="1.1" fill="#222"/><circle cx="23" cy="12" r="1.1" fill="#222"/><path d="M15.6 10.6 l-1 -.8 M24.4 10.6 l1 -.8" stroke="#222" stroke-width=".7"/>
+      <circle cx="15" cy="15" r="1.4" fill="#f4a0a8" opacity=".6"/><circle cx="25" cy="15" r="1.4" fill="#f4a0a8" opacity=".6"/><path d="M17.5 16 Q20 18 22.5 16" stroke="#c0505a" stroke-width="1.1" fill="none"/></svg>`
+      : `<svg viewBox="0 0 40 56" width="40" height="56"><rect class="lg1" x="14" y="38" width="5" height="14" rx="2" fill="#2b3440"/><rect class="lg2" x="21" y="38" width="5" height="14" rx="2" fill="#2b3440"/>
+      <rect x="10" y="20" width="20" height="21" rx="7" fill="${SHIRT[z] || '#7a7466'}"/><circle cx="20" cy="12" r="9" fill="${skin}"/>
+      <path d="M11 12 Q11 2 20 2 Q29 2 29 12 Q29 7 20 6 Q12 7 11 12Z" fill="${hair}"/><circle cx="17" cy="12" r="1.1" fill="#222"/><circle cx="23" cy="12" r="1.1" fill="#222"/>
       <path d="M17 16 Q20 18 23 16" stroke="#8a4a3a" stroke-width="1.1" fill="none"/></svg>`;
     return `<div class="ol-p ${present(p) ? '' : 'off'} ${S.walk[p.id] ? 'walk' : ''}" id="olp_${esc(p.id)}" style="left:${at.x}%;top:${at.y}%" title="${esc(p.name + (st ? ' — ' + st.t : ''))}">
       ${st && present(p) ? `<div class="ol-bub ${st.k}">${esc(st.t)}</div>` : ''}<div class="ol-nm">${esc(p.name)}</div>${st && !present(p) ? `<div style="font-size:10px;color:#6b6457;white-space:nowrap;text-align:center">${esc(st.t)}</div>` : ''}
@@ -22018,12 +22030,12 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(S.attErr) h += `<div class="mono-note">⚠️ مقدرناش نقرا الحضور — اتأكد إن attendance.sql اتشغّل.</div>`;
     const L = S.pos = Object.assign({}, layout(), S.pos.__keep || {});
     h += `<div class="ol-scroll"><div class="ol-wrap" id="olWrap">${Object.entries(Z).map(([k, q]) => `<div class="ol-zone" style="left:${q.x}%;top:${q.y}%;width:${q.w}%;height:${q.h}%;background:${q.c}">${q.l}${q.sub ? `<small>${q.sub}</small>` : ''}</div>`).join('')}
-      ${P.filter(p => present(p) && zoneOf(p) !== 'mgmt' || present(p)).map(p => { const s = L[p.id]; return s && s.z !== 'door' && s.z !== 'brk' ? `<div class="ol-desk" style="left:${s.x - 3.5}%;top:${s.y + 1}%"></div>` : ''; }).join('')}
+      ${P.filter(p => present(p) && zoneOf(p) !== 'mgmt' || present(p)).map(p => { const s = L[p.id]; return s && s.z !== 'door' && s.z !== 'brk' && s.z !== 'balc' ? `<div class="ol-desk" style="left:${s.x - 3.5}%;top:${s.y + 1}%"></div>` : ''; }).join('')}
       ${P.map(p => L[p.id] ? person(p, L[p.id]) : '').join('')}</div></div>
-      <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي للاستراحة والمخزن شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
+      <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي للكوفي كورنر والبلكونة شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
     if(me().is_admin) h += `<details class="card ol-set" style="margin-top:12px" ${S.set ? 'open' : ''} id="olSet"><summary style="cursor:pointer;font-weight:800">⚙️ كل واحدة في أنهي قسم</summary>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13.5px">${esc(p.name)}
-        <select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${zoneOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></details>`;
+        <span style="display:flex;gap:4px"><select data-olg="${esc(p.id)}"><option value="f" ${isGirl(p) ? 'selected' : ''}>👧</option><option value="m" ${isGirl(p) ? '' : 'selected'}>👦</option></select><select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${zoneOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>`).join('')}</div></details>`;
     return h;
   }
   async function setZone(id, z){
@@ -22036,13 +22048,14 @@ table.cs tr.cs-open td{background:#fff7dd}
     const st = document.getElementById('olSet'); if(st) S.set = st.open;
     main.innerHTML = view();
     main.querySelectorAll('[data-olz]').forEach(s => s.onchange = () => setZone(s.dataset.olz, s.value));
+    main.querySelectorAll('[data-olg]').forEach(s => s.onchange = () => setZone('g_' + s.dataset.olg, s.value));
   }
-  // 🚶 حركة: كل شوية واحدة من اللي في المكتب تروح الاستراحة أو المخزن وترجع مكانها
+  // 🚶 حركة: كل شوية واحدة من اللي في المكتب تروح الكوفي كورنر أو البلكونة وترجع مكانها
   function wander(){
     if(!isOL() || !S.people || document.hidden) return;
     const P = S.people.filter(p => zoneOf(p) !== 'hide' && present(p) && !S.walk[p.id]); if(!P.length) return;
     const p = P[Math.floor(Math.random() * P.length)], el = document.getElementById('olp_' + p.id), home = S.pos[p.id]; if(!el || !home) return;
-    const to = zoneOf(p) === 'prep' && Math.random() < .6 ? 'wh' : 'brk', Q = Z[to];
+    const to = Math.random() < .5 ? 'balc' : 'brk', Q = Z[to];
     const tx = Q.x + Q.w * (.2 + Math.random() * .6), ty = Q.y + 14 + (Q.h - 18) * Math.random();
     S.walk[p.id] = 1; el.classList.add('walk'); el.style.left = tx + '%'; el.style.top = ty + '%';
     setTimeout(() => { el.classList.remove('walk');
