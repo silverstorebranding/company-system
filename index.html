@@ -1561,7 +1561,11 @@ function prGuideItems(m){
   const OB=window.OrderBreakdown;
   if(m.length===1&&PR_BD_KEY[m[0]]&&OB&&OB.analyzeOrders){ const b=m[0];
     const del=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered");
-    try{ const a=OB.analyzeOrders(del.map(r=>({contents:r[PR_contentsCol-1],price:r[PR_priceCol-1]})),PR_BD_KEY[b]);
+    try{ // 📦 الأوردر اللي مكتوب فيه "عدد القطع N" = مفهوم والعدد هو N (التحليل بيتعمل على التفاصيل بس للأصناف)
+      const tg=r=>window.piecesTag(r[PR_contentsCol-1]), tagged=del.filter(r=>tg(r)>0), untag=del.filter(r=>!(tg(r)>0));
+      const aAll=OB.analyzeOrders(del.map(r=>({contents:window.piecesStrip(r[PR_contentsCol-1]),price:r[PR_priceCol-1]})),PR_BD_KEY[b]);
+      const aU=OB.analyzeOrders(untag.map(r=>({contents:r[PR_contentsCol-1],price:r[PR_priceCol-1]})),PR_BD_KEY[b]);
+      const a={products:aAll.products, pieces:tagged.reduce((s0,r)=>s0+tg(r),0)+(aU.pieces||0), unknown:aU.unknown||0};
       const p=Object.entries(a.products).sort((x,y)=>y[1]-x[1]).map(([n,q])=>`${n} ${prFmt(q)}`).join(' · ');
       return `<a href="#" class="gPcs" onclick="prPiecesModal('${b}');return false" title="دوس تشوف كل أوردر اتعدّ إزاي">${prFmt(a.pieces)} قطعة 🔍</a>${p?': '+p:''}${a.unknown?` · <a href="#" class="gPcs bad" onclick="prPiecesModal('${b}',true);return false">⚠️ ${a.unknown} سطر مش مفهوم (اتحسب قطعة)</a>`:''}`; }catch(e){} }
   let n=0,ins=0; m.forEach(b=>{const del=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered"); n+=del.length; ins+=del.filter(r=>prHasInsial(r[PR_contentsCol-1])).length;});
@@ -1658,7 +1662,10 @@ function prPiecesModal(b, onlyBad){
   const bk=PR_BD_KEY[b], rows=(C.byBrand[b]||[]);
   const isDel=r=>r[PR_statusCol-1]==="Delivered";
   // كل أوردرات البراند (مش المتسلّم بس) عشان نعرف اتسلم كام من كل مقاس وشكل
-  const L=rows.map(r=>({r,del:isDel(r),x:OB.explain(r[PR_contentsCol-1],r[PR_priceCol-1],bk)}));
+  // 📦 "عدد القطع N" مكتوب في الأوردر ← ده العدد، والأوردر مفهوم (التحليل للتفاصيل بس: المقاسات والأشكال)
+  const L=rows.map(r=>{ const c=r[PR_contentsCol-1], t=window.piecesTag(c); let x=OB.explain(t>0?window.piecesStrip(c):c,r[PR_priceCol-1],bk);
+    if(t>0) x={...x, n:t, unknown:[], items:['📦 مكتوب في الأوردر: عدد القطع '+t].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️/.test(i)))};
+    return {r,del:isDel(r),x}; });
   const esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const F={st:'del',n:onlyBad?'bad':'',size:'',color:''};
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
@@ -10269,18 +10276,25 @@ table.pr tr.bd-cat td{background:var(--slate-l);font-weight:700}
     rulesReady: () => B.custom !== null,
     loadRules: () => loadRules(),
     analyzeOrders(list, bk){
-      const a = analyzeBrand(list.map(x => ({ shipment_contents:x.contents, total_amount:x.price })), bk);
-      const products = {}; Object.entries(a.products).forEach(([n, p]) => products[n] = p.qty);
+      // 📦 الأوردر اللي مكتوب فيه "عدد القطع N" ← العدد N والأوردر مفهوم
+      const tag = x => (window.piecesTag ? window.piecesTag(x.contents) : 0), T = list.filter(x => tag(x) > 0), U = list.filter(x => !(tag(x) > 0));
+      const all = analyzeBrand(list.map(x => ({ shipment_contents:x.contents, total_amount:x.price })), bk);
+      const a = analyzeBrand(U.map(x => ({ shipment_contents:x.contents, total_amount:x.price })), bk);
+      const products = {}; Object.entries(all.products).forEach(([n, p]) => products[n] = p.qty);
       let extra = 0, unknown = 0; a.rows.forEach(r => { unknown += r.unknown.length; extra += r.unknown.reduce((s, raw) => s + itemMult(raw), 0); });
-      return { products, pieces: a.pieces + extra, unknown };
+      return { products, pieces: a.pieces + extra + T.reduce((s, x) => s + tag(x), 0), unknown };
     },
     // 🔍 إزاي اتعدّت قطع أوردر واحد (للمراجعة)
     explain(contents, price, bk){
+      const tg = window.piecesTag ? window.piecesTag(contents) : 0;
+      if(tg > 0){ const a = analyzeBrand([{ shipment_contents:contents, total_amount:price }], bk), r = a.rows[0] || { items:[], unknown:[] };
+        return { n: tg, items: ['📦 مكتوب في الأوردر: عدد القطع ' + tg].concat((r.items || []).filter(t => !/مش مفهوم|⚠️|كل سطر قطعة|من السعر/.test(t))), unknown: [], guessed: 0, sizes: r.sizes || {}, colors: r.colors || {} }; }
       const a = analyzeBrand([{ shipment_contents:contents, total_amount:price }], bk), r = a.rows[0] || { items:[], unknown:[] };
       const extra = r.unknown.reduce((s, raw) => s + itemMult(raw), 0);
       return { n: a.pieces + extra, items: r.items, unknown: r.unknown, guessed: extra, sizes: r.sizes || {}, colors: r.colors || {} };
     },
     countPieces(contents, price, bk){
+      { const tg = window.piecesTag ? window.piecesTag(contents) : 0; if(tg > 0) return { n: tg, unknown: 0 }; }
       const a = analyzeBrand([{ shipment_contents:contents, total_amount:price }], bk), r = a.rows[0] || { unknown:[] };
       return { n: a.pieces + r.unknown.reduce((s, raw) => s + itemMult(raw), 0), unknown: r.unknown.length };
     } };
@@ -10292,6 +10306,7 @@ table.pr tr.bd-cat td{background:var(--slate-l);font-weight:700}
       o.comps[name] = (o.comps[name] || 0) + q;
     };
     cells.forEach(raw => {
+      if(window.piecesStrip) raw = window.piecesStrip(raw);   // 📦 "عدد القطع N :" مش سطر بضاعة
       const o = { raw: raw.trim(), comps:{}, unknown:[], sets:0, jewelry:false, prods:{} };
       raw.split('\n').map(s => s.trim()).filter(Boolean).forEach(line => {
         const l = norm(line); if(!l) return;
@@ -10407,6 +10422,7 @@ table.pr tr.bd-cat td{background:var(--slate-l);font-weight:700}
       if(ss.size) p.sizes[ss.size] = (p.sizes[ss.size] || 0) + q; if(ss.shape) p.shapes[ss.shape] = (p.shapes[ss.shape] || 0) + q; return p; };
     const cKey = cust.filter(r => r.anyN.length || r.allN.length), cPrice = cust.filter(r => !r.anyN.length && !r.allN.length && priceRange(r.price));
     orders.forEach((o, oi) => {
+      if(window.piecesStrip && window.piecesTag(o.shipment_contents) > 0) o = { ...o, shipment_contents: window.piecesStrip(o.shipment_contents) };   // 📦 "عدد القطع N :" مش سطر بضاعة
       const row = { o, items:[], unknown:[] }, oPrice = parseFloat(String(o.total_amount ?? o.price ?? '').replace(/[^\d.]/g, '')) || 0;
       // 🩳 بيجامات Kidzzly / RS: الأوردر كله بيتحسب مرة واحدة (إلا لو فيه قاعدة منك بتطابق)
       if(bk === 'rs' && typeof rsCount === 'function'){
