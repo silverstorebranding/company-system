@@ -22192,6 +22192,29 @@ table.cs tr.cs-open td{background:#fff7dd}
 @keyframes olBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
 @keyframes olLeg{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
 .ol-p svg{overflow:visible}
+.ol-emo{position:absolute;top:22px;right:-8px;font-size:20px;line-height:1;z-index:3;animation:olPop .45s ease-out,olFloat 1.4s ease-in-out .45s infinite alternate;pointer-events:none}
+.ol-emo.mid{right:auto;left:100%;top:40px;font-size:24px;margin-left:-4px}
+.ol-p.act-l .ol-emo{right:auto;left:-8px}
+.ol-p.act-l .ol-emo.mid,.ol-p.act-r .ol-emo.mid{left:100%;right:auto;top:40px;margin-left:-2px}
+.ol-p[class*="act-"] .ol-bub{display:none}
+@keyframes olPop{0%{transform:scale(0)}70%{transform:scale(1.3)}100%{transform:scale(1)}}
+@keyframes olFloat{from{transform:translateY(0)}to{transform:translateY(-5px)}}
+.ol-p.act-talk svg{animation:olNod .6s ease-in-out infinite alternate}
+.ol-p.act-gossip svg{animation:olLean 1.2s ease-in-out infinite alternate}
+.ol-p.act-gossip.act-l svg{--lean:6deg}.ol-p.act-gossip.act-r svg{--lean:-6deg}
+.ol-p.act-laugh svg{animation:olLaugh .25s ease-in-out infinite alternate}
+.ol-p.act-fight.act-l svg{animation:olPunchL .32s ease-in-out infinite alternate}
+.ol-p.act-fight.act-r svg{animation:olPunchR .32s ease-in-out infinite alternate}
+.ol-p.act-hi5 svg{animation:olJump .5s ease-in-out infinite alternate}
+.ol-p.act-cheers svg{animation:olNod 1s ease-in-out infinite alternate}
+.ol-p.act-dance svg{animation:olDance .4s ease-in-out infinite alternate}
+@keyframes olNod{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+@keyframes olLean{from{transform:rotate(0)}to{transform:rotate(var(--lean,5deg))}}
+@keyframes olLaugh{from{transform:translateY(0) scaleY(1)}to{transform:translateY(-3px) scaleY(.97)}}
+@keyframes olPunchL{from{transform:translateX(0) rotate(0)}to{transform:translateX(9px) rotate(6deg)}}
+@keyframes olPunchR{from{transform:translateX(0) rotate(0)}to{transform:translateX(-9px) rotate(-6deg)}}
+@keyframes olJump{from{transform:translateY(0)}to{transform:translateY(-10px)}}
+@keyframes olDance{0%{transform:rotate(-8deg) translateY(0)}100%{transform:rotate(8deg) translateY(-4px)}}
 .ol-p .lg1,.ol-p .lg2{transform-origin:50% 0;transform-box:fill-box}
 .ol-p.off{opacity:.45;filter:grayscale(1)}
 .ol-nm.boss{background:linear-gradient(90deg,#b8862b,#e0b84a);color:#1c2321}
@@ -22350,7 +22373,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     h += `<div class="ol-scroll"><div class="ol-wrap" id="olWrap">${Object.entries(Z).map(([k, q]) => `<div class="ol-zone" style="left:${q.x}%;top:${q.y}%;width:${q.w}%;height:${q.h}%;background:${q.c}">${q.l}${q.sub ? `<small>${q.sub}</small>` : ''}</div>`).join('')}
       ${P.filter(p => present(p) && zoneOf(p) !== 'mgmt' || present(p)).map(p => { const s = L[p.id]; return s && s.z !== 'door' && s.z !== 'brk' && s.z !== 'balc' ? `<div class="ol-desk" style="left:${s.x - 3.5}%;top:${s.y + 1}%"></div>` : ''; }).join('')}
       ${P.map(p => L[p.id] ? person(p, L[p.id]) : '').join('')}</div></div>
-      <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي للكوفي كورنر والبلكونة شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
+      <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي والقعدات في الكوفي كورنر والبلكونة (كلام / ضحك / خناق هزار / هاي فايف 🙌) شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
     if(me().is_admin) h += `<details class="card ol-set" style="margin-top:12px" ${S.set ? 'open' : ''} id="olSet"><summary style="cursor:pointer;font-weight:800">⚙️ كل واحدة في أنهي قسم</summary>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13.5px">${esc(p.name)}
         <span style="display:flex;gap:4px"><select data-olg="${esc(p.id)}">${[['f', '👧'], ['boss', '👩‍💼 مديرة'], ['m', '👦']].map(([k, l]) => `<option value="${k}" ${gOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${zoneOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>`).join('')}</div></details>`;
@@ -22369,16 +22392,41 @@ table.cs tr.cs-open td{background:#fff7dd}
     main.querySelectorAll('[data-olg]').forEach(s => s.onchange = () => setZone('g_' + s.dataset.olg, s.value));
   }
   // 🚶 حركة: كل شوية واحدة من اللي في المكتب تروح الكوفي كورنر أو البلكونة وترجع مكانها
+  // 🎭 حركات: إيموجي فوق الراس + كلاس للأنيميشن
+  const emo = (el, e, cls) => { if(!el) return; el.querySelectorAll('.ol-emo').forEach(x => x.remove()); if(e){ const sp = document.createElement('span'); sp.className = 'ol-emo' + (cls ? ' ' + cls : ''); sp.textContent = e; el.appendChild(sp); } };
+  const ACTS = ['talk', 'laugh', 'fight', 'hi5', 'cheers', 'gossip', 'dance'];
+  const ACT_EMO = { talk:[['💬', '🗨️'], ''], laugh:[['😂', '🤣'], '😆'], fight:[['😤', '😠'], '💥'], hi5:[['😄', '😁'], '🙌'], cheers:[['☕', '🥤'], '✨'], gossip:[['🤫', '👀'], '🫢'], dance:[['🕺', '💃'], '🎶'] };
+  const walkTo = (id, x, y) => { const e = document.getElementById('olp_' + id); if(!e) return null; e.classList.add('walk'); e.style.left = x + '%'; e.style.top = y + '%'; return e; };
+  const goHome = id => { const e = document.getElementById('olp_' + id), h = S.pos[id]; if(!e || !h){ delete S.walk[id]; return; }
+    emo(e); e.className = e.className.replace(/\bact-\S+/g, '').trim(); e.classList.add('walk'); e.style.left = h.x + '%'; e.style.top = h.y + '%';
+    setTimeout(() => { delete S.walk[id]; const e3 = document.getElementById('olp_' + id); if(e3) e3.classList.remove('walk'); }, 2700); };
+  // 👯 اتنين يتقابلوا في الكوفي كورنر أو البلكونة: يتكلموا / يضحكوا / يتخانقوا هزار / هاي فايف / يشربوا قهوة / نميمة / يرقصوا
+  function meet(a, b){
+    const to = Math.random() < .5 ? 'balc' : 'brk', Q = Z[to], cx = Q.x + Q.w * (.35 + Math.random() * .3), cy = Q.y + 16 + (Q.h - 22) * Math.random(), dx = Math.min(4.5, Q.w * .22);
+    const act = ACTS[Math.floor(Math.random() * ACTS.length)], [pair, mid] = ACT_EMO[act];
+    S.walk[a.id] = S.walk[b.id] = 1; walkTo(a.id, cx - dx, cy); walkTo(b.id, cx + dx, cy);
+    setTimeout(() => {
+      const ea = document.getElementById('olp_' + a.id), eb = document.getElementById('olp_' + b.id);
+      [ea, eb].forEach((e, k) => { if(!e) return; e.classList.remove('walk'); e.classList.add('act-' + act, k ? 'act-r' : 'act-l'); emo(e, pair[k]); });
+      if(mid && ea) setTimeout(() => emo(ea, mid, 'mid'), 1800);
+      if(act === 'talk' && eb) setTimeout(() => emo(eb, '😂'), 2600);   // واحدة تحكي والتانية تضحك
+      if(act === 'fight' && eb) setTimeout(() => { emo(eb, '😵'); if(ea) emo(ea, '😆'); }, 3400);   // وبعدين يضحكوا عادي 😆
+      setTimeout(() => { goHome(a.id); setTimeout(() => goHome(b.id), 500); }, 6500 + Math.random() * 3000);
+    }, 2700);
+  }
+  // 🚶 لوحدها: تروح تشرب قهوة أو تشم هوا في البلكونة
+  function solo(p){
+    const to = Math.random() < .5 ? 'balc' : 'brk', Q = Z[to];
+    const tx = Q.x + Q.w * (.2 + Math.random() * .6), ty = Q.y + 16 + (Q.h - 22) * Math.random();
+    S.walk[p.id] = 1; walkTo(p.id, tx, ty);
+    setTimeout(() => { const e = document.getElementById('olp_' + p.id); if(e){ e.classList.remove('walk'); emo(e, to === 'brk' ? ['☕', '🍪', '🧋'][Math.floor(Math.random() * 3)] : ['🌤️', '😮‍💨', '📱', '🌿'][Math.floor(Math.random() * 4)]); }
+      setTimeout(() => goHome(p.id), 4000 + Math.random() * 5000); }, 2700);
+  }
   function wander(){
     if(!isOL() || !S.people || document.hidden) return;
-    const P = S.people.filter(p => zoneOf(p) !== 'hide' && present(p) && !S.walk[p.id]); if(!P.length) return;
-    const p = P[Math.floor(Math.random() * P.length)], el = document.getElementById('olp_' + p.id), home = S.pos[p.id]; if(!el || !home) return;
-    const to = Math.random() < .5 ? 'balc' : 'brk', Q = Z[to];
-    const tx = Q.x + Q.w * (.2 + Math.random() * .6), ty = Q.y + 14 + (Q.h - 18) * Math.random();
-    S.walk[p.id] = 1; el.classList.add('walk'); el.style.left = tx + '%'; el.style.top = ty + '%';
-    setTimeout(() => { el.classList.remove('walk');
-      setTimeout(() => { const e2 = document.getElementById('olp_' + p.id); if(!e2){ delete S.walk[p.id]; return; } e2.classList.add('walk'); e2.style.left = home.x + '%'; e2.style.top = home.y + '%';
-        setTimeout(() => { delete S.walk[p.id]; const e3 = document.getElementById('olp_' + p.id); if(e3) e3.classList.remove('walk'); }, 2700); }, 4000 + Math.random() * 6000); }, 2700);
+    const P = S.people.filter(p => zoneOf(p) !== 'hide' && present(p) && !S.walk[p.id] && S.pos[p.id] && document.getElementById('olp_' + p.id)); if(!P.length) return;
+    const pick = () => P.splice(Math.floor(Math.random() * P.length), 1)[0];
+    if(P.length >= 2 && Math.random() < .55) meet(pick(), pick()); else solo(pick());
   }
   setInterval(wander, 7000);
   setInterval(() => { if(isOL() && !document.hidden) load(); }, 60000);
