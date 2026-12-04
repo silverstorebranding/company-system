@@ -1709,7 +1709,9 @@ function prGuideHow(G,k,c,C){
 }
 /* 🚚 البضاعة اللي عند QP دلوقتي (جدول) — نسب التسليم قابلة للتعديل */
 window.__prExp={}; window.__prExpData={};
-const PR_MIN_DEL=0.5;   // ⚖️ أقل نسبة تسليم بعد التوقع (اللي اتسلم + المتوقع ÷ كل الأوردرات)
+const PR_MIN_DEL=0.5;
+// 🎯 نسبة تسليم ثابتة بعد التوقع لبراندات معيّنة (اللي اتسلم + المتوقع ÷ كل الأوردرات) — بتكسب على الـ 50%
+const PR_DEL_TARGET={g_dream:0.34, g_cara:0.34};   // 💍 الإيطالي 34%   // ⚖️ أقل نسبة تسليم بعد التوقع (اللي اتسلم + المتوقع ÷ كل الأوردرات)
 const prQPRates=()=>{try{return JSON.parse(localStorage.getItem('pr_qp_rates')||'{}');}catch(e){return {};}};
 function prGuideAtQP(G){
   const C=window.__prCtx; if(!C) return '';
@@ -1764,16 +1766,21 @@ function prQPRecalc(gk){
   // ⚖️ لو اللي اتسلم + المتوقع أقل من 50% من كل الأوردرات → بنرفعه لـ 50% (من اللي لسه عند QP ماعدا الـ Undelivered)، ولو أكتر بيفضل زي ما هو
   const C0=window.__gCalc[gk]||{}, N0=(C0.n||0)+D.data.filter(d=>d.extra).reduce((s0,d)=>s0+d.n,0), Dl0=C0.delivered||0;
   let en0=0, rem=0; D.data.forEach((d,j)=>{ en0+=d.n*RT[j]; if(d.k!=='undel') rem+=d.n*(1-RT[j]); });
-  const need=Math.max(0,PR_MIN_DEL*N0-Dl0-en0), fx=rem>0?Math.min(1,need/rem):0, floored=fx>0;
-  D.data.forEach((d,j)=>{ const r=RT[j]+(d.k!=='undel'?(1-RT[j])*fx:0);
+  const TG=PR_DEL_TARGET[gk], way0=D.data.filter(d=>d.k!=='undel').reduce((s0,d)=>s0+d.n,0);
+  let need=0, fx=0, floored=false, kT=null;
+  if(TG!=null){ // 🎯 المتوقع يتسلم = اللي يكمّل لحد النسبة الثابتة بالظبط
+    const want=Math.max(0,Math.min(way0,TG*N0-Dl0)); floored=true;
+    kT=en0>0?want/en0:null; if(kT==null) fx=way0>0?want/way0:0; }
+  else { need=Math.max(0,PR_MIN_DEL*N0-Dl0-en0); fx=rem>0?Math.min(1,need/rem):0; floored=fx>0; }
+  D.data.forEach((d,j)=>{ const r=d.k==='undel'?(kT!=null?RT[j]*0:RT[j]):(kT!=null?Math.min(1,RT[j]*kT):RT[j]+(TG!=null?fx:(1-RT[j])*fx));
     en+=d.n*r; ev+=d.v*r; eg+=d.g*r; if(d.k!=='undel'){ way+=d.n; enWay+=d.n*r; }
     const a=box.querySelector(`[data-qen="${gk}|${d.k}"]`), v=box.querySelector(`[data-qev="${gk}|${d.k}"]`);
     if(a) a.textContent=r?F1(d.n*r)+(floored&&d.k!=='undel'?` (${Math.round(r*100)}%)`:''):'—'; if(v) v.textContent=r?F(d.v*r):'—'; });
-  const a=box.querySelector(`[data-qen="${gk}|tot"]`), v=box.querySelector(`[data-qev="${gk}|tot"]`); if(a) a.innerHTML=F1(en)+(floored?`<br><small style="color:#b7791f">⚖️ اترفع عشان التسليم بعد التوقع يبقى ${Math.round(PR_MIN_DEL*100)}% على الأقل</small>`:''); if(v) v.textContent=F(ev);
+  const a=box.querySelector(`[data-qen="${gk}|tot"]`), v=box.querySelector(`[data-qev="${gk}|tot"]`); if(a) a.innerHTML=F1(en)+(floored?`<br><small style="color:#b7791f">${TG!=null?`🎯 متظبط عشان التسليم بعد التوقع يبقى ${Math.round(TG*100)}% بالظبط`:`⚖️ اترفع عشان التسليم بعد التوقع يبقى ${Math.round(PR_MIN_DEL*100)}% على الأقل`}</small>`:''); if(v) v.textContent=F(ev);
   // (الـ Undelivered شحنه البايظ محسوب أصلاً في الربح الحالي)
   const brokenN=Math.max(0,way-enWay), expShip=en*D.avgShip, expBroken=brokenN*PR_UNDEL_SHIP, expWaste=ev*PR_WASTE_PCT;
   window.__prExp[gk]={rev:ev, cost:eg+expShip+expBroken+expWaste, n:en, eg, expShip, expBroken, expWaste, enN:en, brokenN, avgShip:D.avgShip,
-    floored, how:(floored?`⚖️ التسليم بعد التوقع كان أقل من ${Math.round(PR_MIN_DEL*100)}% فاترفع لـ ${Math.round(PR_MIN_DEL*100)}% — `:'')+`بيع متوقع ${F(ev)} − بضاعة ${F(eg)} − شحن ${F1(en)} أوردر × ${F(D.avgShip)} = ${F(expShip)} − شحن بايظ للي مش هيتسلم ${F1(brokenN)} × ${PR_UNDEL_SHIP} = ${F(expBroken)} − هوالك ${F(expWaste)}`};
+    floored, how:(floored?(TG!=null?`🎯 التسليم بعد التوقع متثبّت على ${Math.round(TG*100)}% — `:`⚖️ التسليم بعد التوقع كان أقل من ${Math.round(PR_MIN_DEL*100)}% فاترفع لـ ${Math.round(PR_MIN_DEL*100)}% — `):'')+`بيع متوقع ${F(ev)} − بضاعة ${F(eg)} − شحن ${F1(en)} أوردر × ${F(D.avgShip)} = ${F(expShip)} − شحن بايظ للي مش هيتسلم ${F1(brokenN)} × ${PR_UNDEL_SHIP} = ${F(expBroken)} − هوالك ${F(expWaste)}`};
   prGuideRecalc();
 }
 function prQPReset(gk){ const all=prQPRates(); delete all[gk]; try{localStorage.setItem('pr_qp_rates',JSON.stringify(all));}catch(e){} prBuildGuide(); }
