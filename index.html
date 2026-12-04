@@ -1252,6 +1252,47 @@ function prGetBrand(note){
   if(n.startsWith("wa"))return"cara wa"; // ملاحظة "wa" لوحدها = براند جديد
   return null;
 }
+// 📌 أوردرات من غير براند اتحدد براندها بإيدك (app_kv: pr_order_brand = {map:{<مفتاح الأوردر>:<براند أو none>}})
+window.__prOrderBrand={};
+function prOrderKey(r){ if(r.oid) return 'qp:'+r.oid; const d=r[PR_dateCol-1], dt=d instanceof Date?d.getTime():String(d||'');
+  return 'x:'+[r[0],dt,prNum(r[PR_priceCol-1]),String(r[PR_contentsCol-1]||'').replace(/\s+/g,' ').trim().slice(0,80)].join('|'); }
+async function prOBLoad(){ try{ const ls=JSON.parse(localStorage.getItem('pr_order_brand')||'{}'); window.__prOrderBrand=ls; }catch(e){}
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
+  try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_order_brand').maybeSingle(); if(data&&data.value&&data.value.map){ window.__prOrderBrand=data.value.map; try{localStorage.setItem('pr_order_brand',JSON.stringify(data.value.map));}catch(e){} } }catch(e){} }
+async function prOBSave(key,brand){
+  const M=window.__prOrderBrand=window.__prOrderBrand||{}; if(brand) M[key]=brand; else delete M[key];
+  try{localStorage.setItem('pr_order_brand',JSON.stringify(M));}catch(e){}
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return 'local';
+  const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
+  try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_order_brand').maybeSingle(); const map={...((data&&data.value&&data.value.map)||{})};
+    if(brand) map[key]=brand; else delete map[key];
+    const {error}=await c.from('app_kv').upsert({key:'pr_order_brand',value:{map},updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''});
+    if(error) throw error; window.__prOrderBrand=map; try{localStorage.setItem('pr_order_brand',JSON.stringify(map));}catch(e){} return 'ok'; }catch(e){ return 'err'; } }
+function prUnbrandedModal(){
+  const all=(window.__prLastRows||[]), esc=x=>String(x??'').replace(/[<>&"]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
+  const OPTS=[['','❔ مش متحدد'],...PR_COLS.filter(c=>c.type==='brand').map(c=>[c.key,c.h]),['none','🚫 مش محسوب']];
+  const fd=d=>{ if(d instanceof Date&&!isNaN(d)) return d.toLocaleDateString('en-GB'); return String(d||'').slice(0,10); };
+  const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
+  wrap.onclick=e=>{ if(e.target===wrap) wrap.remove(); };
+  const L=all.filter(r=>r.__ob||prUnbranded.includes(r));
+  const draw=()=>{
+    const M=window.__prOrderBrand||{};
+    wrap.innerHTML=`<div class="gpm-box"><div class="gpm-h"><b>❔ أوردرات من غير براند — ${L.length} أوردر</b><button onclick="this.closest('.gpm').remove()">✕</button></div>
+      <p style="margin:8px 16px;font-size:13px;color:var(--muted)">اختار البراند قدام كل أوردر — بيتسيف على طول وبيتحسب تبعه في الأرباح كل مرة. (اللي اخترتله قبل كده بيفضل ظاهر هنا عشان تقدر تغيّره.)</p>
+      <div class="gpm-t"><table class="pr" style="min-width:0;width:100%"><tr><th>#</th><th>البراند</th><th>رقم الأوردر</th><th>التاريخ</th><th>العميل</th><th>الموبايل</th><th>المحافظة</th><th>الـ notes</th><th>السعر</th><th>الحالة</th><th>المحتوى</th></tr>
+      ${L.map((r,i)=>{ const k=prOrderKey(r), v=M[k]||'';
+        return `<tr${v?' style="background:#eef8f1"':''}><td>${i+1}</td><td><select data-obk="${esc(k)}" style="font-family:inherit;padding:4px">${OPTS.map(([o,l])=>`<option value="${o}"${o===v?' selected':''}>${esc(l)}</option>`).join('')}</select></td>
+          <td>${esc(r.oid||r[0]||'—')}</td><td style="white-space:nowrap">${fd(r[PR_dateCol-1])}</td><td>${esc(r.cust||'—')}</td><td dir="ltr">${esc(r.phone||'—')}</td><td>${esc(r.city||'—')}</td>
+          <td style="white-space:normal">${esc(String(r[PR_notesCol-1]||'').trim()||'(فاضية)')}</td><td>${prFmt(prNum(r[PR_priceCol-1]))}</td><td>${esc(r[PR_statusCol-1]||'')}</td>
+          <td style="white-space:normal;text-align:right;font-size:12.5px;min-width:180px">${esc(r[PR_contentsCol-1]||'—')}</td></tr>`; }).join('')||'<tr><td colspan="11" class="none">مفيش 👌</td></tr>'}
+      </table></div><p class="gpm-n" data-obmsg style="padding:8px 16px;margin:0;font-size:13px"></p></div>`;
+    wrap.querySelectorAll('[data-obk]').forEach(sel=>sel.onchange=async()=>{ const msg=wrap.querySelector('[data-obmsg]'); msg.textContent='⏳ بيتسيف...';
+      const res=await prOBSave(sel.dataset.obk,sel.value);
+      msg.textContent=res==='ok'?'✅ اتسيف واتحسب في الأرباح':res==='local'?'💾 اتسيف على الجهاز ده بس (مش متصل بالسيستم)':'⚠️ ماتسيفش على السيستم — اتسيف على الجهاز ده بس، جرّب تاني';
+      try{ prProcess(window.__prLastRows); }catch(e){} draw(); wrap.querySelector('[data-obmsg]').textContent=msg.textContent; });
+  };
+  draw();
+}
 const prHasInsial=c=>String(c||"").includes("انسيال");
 const prNum=v=>parseFloat(String(v).replace(/[^\d.-]/g,""))||0;
 
@@ -1283,7 +1324,9 @@ function prProcess(rows){
   const byBrand={}; PR_BRANDS.forEach(b=>byBrand[b]=[]);
   prUnbranded=[]; prHiddenRows=[]; prTotalRows=rows.length;
   // 🏆 أوردرات Squad اللي ملقيناش مصدرها بتتحسب على DREAM — وأي براند مش في الأرباح (Socky / Bloom ...) مش محسوب
-  prSquadN={}; rows.forEach(r=>{let b=prGetBrand(r[PR_notesCol-1]); if(b==='squad'){b='dream'; r.squad=true;} if(r.squad&&b) prSquadN[b]=(prSquadN[b]||0)+1; if(PR_HIDDEN_BRANDS.includes(b)){prHiddenRows.push(r);return;} if(b&&byBrand[b])byBrand[b].push(r); else prUnbranded.push(r);});
+  if(!window.__prOBLoaded&&!window.__prOBLoading){ window.__prOBLoading=true; prOBLoad().then(()=>{ window.__prOBLoaded=true; if(Object.keys(window.__prOrderBrand||{}).length&&window.__prLastRows)prProcess(window.__prLastRows); }); }
+  const OBM=window.__prOrderBrand||{};
+  prSquadN={}; rows.forEach(r=>{const ob=OBM[prOrderKey(r)]; r.__ob=ob||''; if(ob==='none'){prHiddenRows.push(r);return;} let b=ob||prGetBrand(r[PR_notesCol-1]); if(b==='squad'){b='dream'; r.squad=true;} if(r.squad&&b) prSquadN[b]=(prSquadN[b]||0)+1; if(PR_HIDDEN_BRANDS.includes(b)){prHiddenRows.push(r);return;} if(b&&byBrand[b])byBrand[b].push(r); else prUnbranded.push(r);});
 
   function calcOne(brand){
     const rs=byBrand[brand];
@@ -1809,7 +1852,8 @@ function prBuildGuide(){
   if(list.length){ const tv=list.reduce((s,x)=>s+x.v,0);
     h+=`<div class="gUnknown"><b>❔ فيه مبيعات بـ ${prFmt(Math.round(tv))} ج مش معروف هي تبع أنهي براند من البراندات اللي فوق:</b>
       <table class="pr"><tr><th>البيان</th><th>أوردرات</th><th>اتسلم</th><th>المبيعات</th></tr>${list.map(x=>`<tr><td class="lbl">${x.l}</td><td>${x.n}</td><td>${x.d}</td><td>${prFmt(Math.round(x.v))}</td></tr>`).join('')}</table>
-      <p style="margin:6px 0 0;font-size:12.5px">قولّي كل واحد فيهم تبع أنهي براند (DREAM ولا CARA ولا ...) وأضمّه.</p></div>`; }
+      <p style="margin:6px 0 0;font-size:12.5px"><button type="button" class="mockbtn" onclick="prUnbrandedModal()">🔎 شوف تفاصيل الأوردرات وحدد البراند لكل واحد</button></p></div>`; }
+  else if(Object.keys(window.__prOrderBrand||{}).length) h+=`<p style="margin:8px 0;font-size:12.5px"><button type="button" class="mockbtn" onclick="prUnbrandedModal()">📌 الأوردرات اللي حددتلها براند بإيدك</button></p>`;
   // 🔘 البراندات زراير جنب بعض فوق — اللي تدوس عليه بيفتح تفاصيله بس
   const tabs=PR_GUIDE_GROUPS.map(G=>{const m=G.m.filter(b=>prBrandCalc[b]), n=m.reduce((s0,b)=>s0+prBrandCalc[b].n,0); return {k:G.k,l:G.l,n};}).filter(x=>x.n);
   if(kbOk) tabs.push({k:'kbExp',l:'🔮 Kidzzly × Bunny بعد التوقع',n:''});
@@ -1908,7 +1952,7 @@ function prBuildTotalCard(){
   [['S_sq_dream',['dream','dream msg site','dream wa']],['S_sq_kidzzly',['kidzzly']],['S_sq_bunny',['bunny']]].forEach(([id,bs])=>{const e=document.getElementById(id); if(!e)return; const v=bs.reduce((a,b)=>a+n(b),0), q=sqOf(bs);
     e.textContent=`${v.toLocaleString('ar-EG')} أوردر · 🏆 منهم ${q.toLocaleString('ar-EG')} من Squad`;});
   PR_BRANDS.filter(b=>!used.has(b)).forEach(b=>rows.push(['🏷️ '+b.toUpperCase(),n(b),'#5aa9a0']));   // براندات جديدة
-  const hidN={}; prHiddenRows.forEach(r=>{const b=prGetBrand(r[PR_notesCol-1]); hidN[b]=(hidN[b]||0)+1;});
+  const hidN={}; prHiddenRows.forEach(r=>{const b=r.__ob==='none'?'🚫 بإيدك':(prGetBrand(r[PR_notesCol-1])||'—'); hidN[b]=(hidN[b]||0)+1;});
   rows.push(['🙈 مخفي (RS KIDS) — مش محسوب',prHiddenRows.length,'#9a9a9a',Object.entries(hidN).map(([b,c])=>b.toUpperCase()+' '+c).join(' · ')]);
   const unk={}; prUnbranded.forEach(r=>{const x=String(r[PR_notesCol-1]??'').trim().split('\n')[0]||'(notes فاضية)'; unk[x]=(unk[x]||0)+1;});
   rows.push(['❔ من غير براند — مش محسوب',prUnbranded.length,'#c0392b',Object.entries(unk).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([x,c])=>x.replace(/[<>&]/g,'')+' '+c).join(' · ')+(Object.keys(unk).length>8?' ...':'')]);
@@ -6728,6 +6772,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       r[10] = new Date(o.order_date);       // K
       r[11] = o.shipment_contents || '';    // L
       r[14] = (QP_CATS[catOf(o)] || { pr:'Pending' }).pr; // O
+      r.oid = o.serial || ''; r.cust = o.full_name || ''; r.phone = o.phone || ''; r.city = o.city || '';   // 🔎 لتفاصيل الأوردرات اللي من غير براند
       return r;
     });
   }
