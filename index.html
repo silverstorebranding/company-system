@@ -16693,7 +16693,14 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   }
   // 🧾 الديون (من 📍 احنا فين) + 📦 قيمة المخزن الحالي بالتكلفة (رصيد كل صنف × سعر تكلفته)
   async function loadDebtStock(){
-    const [{ data:d }, { data:c }] = await Promise.all([sb().from('app_kv').select('value').eq('key', 'where_debts').maybeSingle(), sb().from('app_kv').select('value').eq('key', 'where_cfg').maybeSingle()]);
+    let { data:d } = await sb().from('app_kv').select('value').eq('key', 'where_debts').maybeSingle();
+    // 🧾 مرة واحدة بس: الديون = وليد 250,000 (القايمة القديمة بتتحفظ نسخة منها في where_debts_bak)
+    try{ const { data:f } = await sb().from('app_kv').select('key').eq('key', 'debts_seed_waleed_v1').maybeSingle();
+      if(!f && me().is_admin){ const by = me().full_name || me().username || '', at = new Date().toISOString();
+        if(d && d.value) await sb().from('app_kv').upsert({ key:'where_debts_bak', value:d.value, updated_at:at, updated_by_name:by });
+        const nv = { list:[{ id:'waleed', name:'وليد', amount:250000, note:'' }] };
+        const { error } = await sb().from('app_kv').upsert({ key:'where_debts', value:nv, updated_at:at, updated_by_name:by });
+        if(!error){ await sb().from('app_kv').upsert({ key:'debts_seed_waleed_v1', value:{ at }, updated_at:at, updated_by_name:by }); d = { value:nv }; } } }catch(e){}
     const L = (d && d.value && d.value.list) || [], num = v => Number(String(v ?? '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.-]/g, '')) || 0;
     H.debts = { v:L.reduce((a, x) => a + num(x.amount), 0), n:L.length, top:[...L].sort((a, b) => num(b.amount) - num(a.amount)).slice(0, 3).map(x => ({ name:x.name, v:num(x.amount) })) };
     let st = null;
@@ -16701,9 +16708,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       const by = {}; let v = 0, noCost = 0, pcs = 0;
       out.forEach(i => { const q = Number(i.qty) || 0; if(q <= 0) return; pcs += q; if(i.cost == null || i.cost === ''){ noCost++; return; } const x = q * Number(i.cost); v += x; by[i.brand || '—'] = (by[i.brand || '—'] || 0) + x; });
       st = { v, pcs, noCost, by, src:'inv' }; }catch(e){}
-    const cf = (c && c.value) || {};
-    if(!st || !st.v) st = cf.stock ? { v:num(cf.stock), src:'manual', at:cf.stock_at } : st;
-    H.stock = st;
+    H.stock = st;   // 📦 من المخزن بس
   }
   async function loadAcc(){
     // 🏦 رصيد شيت الخزنة الجديد (💼 الحسابات)
@@ -16763,7 +16768,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(can('where')){
       const Dt = H.debts, St = H.stock;
       k.push(`<a class="hm-kpi" href="#/where" style="--bc:#b3261e"><div class="l">🧾 الديون (اللي علينا)</div><div class="n">${Dt ? fmt(Dt.v) + ' ج' : '⏳'}</div><div class="s">${Dt ? (Dt.n ? `${fmt(Dt.n)} بند · ` + Dt.top.map(x => esc(x.name) + ' ' + fmt(x.v)).join(' · ') : 'مفيش ديون متسجلة') : ''}</div></a>`);
-      k.push(`<a class="hm-kpi" href="#/dept/warehouse" style="--bc:#8a6d3b"><div class="l">📦 قيمة المخزن الحالي</div><div class="n">${St ? fmt(St.v) + ' ج' : (H.debts ? '—' : '⏳')}</div><div class="s">${St ? (St.src === 'inv' ? `${fmt(St.pcs)} قطعة بسعر التكلفة${St.noCost ? ` · ⚠️ ${fmt(St.noCost)} صنف من غير تكلفة` : ''}` : 'المكتوب في 📍 احنا فين' + (St.at ? ' · ' + new Date(St.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' }) : '')) : ''}</div></a>`);
+      k.push(`<a class="hm-kpi" href="#/dept/warehouse" style="--bc:#8a6d3b"><div class="l">📦 قيمة المخزن الحالي</div><div class="n">${St ? fmt(St.v) + ' ج' : (H.debts ? '—' : '⏳')}</div><div class="s">${St ? `${fmt(St.pcs)} قطعة بسعر التكلفة (من 🏬 المخزن)${St.noCost ? ` · ⚠️ ${fmt(St.noCost)} صنف من غير تكلفة` : ''}` : (H.debts ? 'مقدرتش أقرا المخزن' : '')}</div></a>`);
     }
     // 🏦 الفلوس في الخزنة — كارت صغير
     if(can('accounts')){ const tot = H.acc ? H.acc.reduce((a, x) => a + (x.total || 0), 0) : null;
