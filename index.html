@@ -22191,6 +22191,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 .ol-p.walk .lg1{animation:olLeg .35s infinite alternate}.ol-p.walk .lg2{animation:olLeg .35s infinite alternate-reverse}
 @keyframes olBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
 @keyframes olLeg{from{transform:rotate(-14deg)}to{transform:rotate(14deg)}}
+.ol-p svg{overflow:visible}
 .ol-p .lg1,.ol-p .lg2{transform-origin:50% 0;transform-box:fill-box}
 .ol-p.off{opacity:.45;filter:grayscale(1)}
 .ol-nm.boss{background:linear-gradient(90deg,#b8862b,#e0b84a);color:#1c2321}
@@ -22313,9 +22314,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     const glasses = '<rect x="13.6" y="9.6" width="5.8" height="4.6" rx="1.6" fill="#0d0d0d"/><rect x="20.6" y="9.6" width="5.8" height="4.6" rx="1.6" fill="#0d0d0d"/><path d="M19.4 11 h1.2 M13.6 10.6 l-2 -.6 M26.4 10.6 l2 -.6" stroke="#0d0d0d" stroke-width="1.1"/><path d="M14.6 10.6 l1.6 0 M21.6 10.6 l1.6 0" stroke="#fff" stroke-width=".6" opacity=".55"/>';   // 🕶️ نضارة سودا
     let prop = '';
     if(boss) prop = `<g><rect x="18" y="25" width="13" height="16" rx="1" fill="#8a5a2b"/><rect x="21.5" y="24" width="6" height="2.4" rx=".8" fill="#c9c9c9"/><rect x="19.3" y="27" width="10.4" height="12.6" fill="#fff"/><path d="M20.8 30 h7.4 M20.8 32.4 h7.4 M20.8 34.8 h5.4 M20.8 37.2 h6.4" stroke="#9aa3ad" stroke-width=".8"/><circle cx="19" cy="34" r="1.9" fill="${skin}"/></g>`;   // 📋 المديرين ماسكين ورق
-    else if(isFady){   // 🧔 فادي: شعر طويل كيرلي + نضارة سودا + شنطة سودا
-      const C = [[11,6],[14,3.2],[17.5,1.8],[21,1.6],[24.5,2.4],[27.5,4.4],[29.5,7.5],[10,9.5],[30.5,11],[9.5,13.5],[30.8,15],[10,17.5],[30.4,19],[10.8,21.2],[29.6,22.6],[12.2,24],[28,25]];
-      prop = C.map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="${k < 7 ? 3.1 : 2.7}" fill="${hair}"/>`).join('') + C.slice(0, 7).map(([x, y]) => `<circle cx="${x - .8}" cy="${y - .8}" r="1" fill="#fff" opacity=".12"/>`).join('') + glasses
+    else if(isFady){   // 🧔 فادي: شعر كيرلي عالي لفوق (مش طويل) + نضارة سودا + شنطة سودا
+      const C = [[12,-3],[16,-5],[20,-5.6],[24,-5],[28,-3],[10.5,1],[14,-1],[18,-2],[22,-2],[26,-1],[29.5,1],[11,5],[15,3],[20,2.4],[25,3],[29,5],[10.4,8.6],[29.6,8.6]];
+      prop = C.map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="${k < 5 ? 2.9 : 3.2}" fill="${hair}"/>`).join('') + C.slice(0, 11).map(([x, y]) => `<circle cx="${x - .8}" cy="${y - .8}" r="1" fill="#fff" opacity=".12"/>`).join('') + glasses
         + `<g class="ol-bag"><path d="M30.5 33 q0 -3 3 -3 q3 0 3 3" stroke="#111" stroke-width="1.4" fill="none"/><rect x="28" y="33" width="11" height="10" rx="1.6" fill="#15171a"/><rect x="28" y="36.5" width="11" height="1" fill="#2c3036"/><rect x="32.7" y="36" width="1.6" height="2" rx=".4" fill="#c9a24a"/><circle cx="29" cy="32.5" r="1.8" fill="${skin}"/></g>`;
     }
     else if(isPeter) prop =   // 😎 بيتر: لبس روش (جاكيت بومبر + تيشيرت أبيض + سلسلة + كوتشي أبيض + شعر مرفوع) ولاب توب كبير باين
@@ -22333,7 +22334,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     else if(!boss && z === 'prep') prop = `<g><rect x="10" y="26" width="20" height="13" rx="1" fill="#c79a5b"/><path d="M10 29.5 h20" stroke="#a87b40" stroke-width="1"/><rect x="18" y="26" width="4" height="13" fill="#e8d3a6" opacity=".9"/><circle cx="10" cy="32" r="1.9" fill="${skin}"/><circle cx="30" cy="32" r="1.9" fill="${skin}"/></g>`;
     if(prop) svg = svg.replace(/<\/svg>\s*$/, prop + '</svg>');
     return `<div class="ol-p ${present(p) ? '' : 'off'} ${S.walk[p.id] ? 'walk' : ''}" id="olp_${esc(p.id)}" style="left:${at.x}%;top:${at.y}%" title="${esc(p.name + (st ? ' — ' + st.t : ''))}">
-      ${st && present(p) ? `<div class="ol-bub ${st.k}">${esc(st.t)}</div>` : ''}<div class="ol-nm${boss ? ' boss' : ''}">${boss ? '👑 ' : ''}${esc(String(p.name).trim().split(/\s+/)[0])}</div>${boss ? '<div class="ol-role">مديرة</div>' : ''}${st && !present(p) ? `<div style="font-size:10px;color:#6b6457;white-space:nowrap;text-align:center">${esc(st.t)}</div>` : ''}
+      ${st && present(p) ? `<div class="ol-bub ${st.k}">${esc(st.t)}</div>` : ''}<div class="ol-nm${boss ? ' boss' : ''}"${isFady ? ' style="transform:translateY(-13px)"' : ''}>${boss ? '👑 ' : ''}${esc(String(p.name).trim().split(/\s+/)[0])}</div>${boss ? '<div class="ol-role">مديرة</div>' : ''}${st && !present(p) ? `<div style="font-size:10px;color:#6b6457;white-space:nowrap;text-align:center">${esc(st.t)}</div>` : ''}
       <div style="position:relative">${svg}${o ? `<span class="ol-cnt" title="أوردرات النهارده">${o.n}</span>` : ''}${iss ? `<span class="ol-cnt" style="right:auto;left:4px;background:#c0392b" title="مشاكل أوردرات سجلتها النهارده">🧩${iss}</span>` : ''}</div></div>`;
   }
   function view(){
