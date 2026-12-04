@@ -22749,7 +22749,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const g = {};
     GROUPS.forEach(([k]) => { const s = GS[k], c = GC[k] || {}, e = GE[k]; if(!s || !c.n) return;
       const rows = {}; if(e && e.rows) e.rows.forEach(([, v], i) => { rows[rowKeys[i]] = v || 0; });
-      g[k] = { n:c.n, del:c.delivered || 0, D2:e ? (e.D2 || c.delivered || 0) : (c.delivered || 0), rev:s.rev, r2:s.r2 || s.rev, n2:s.n2, ads:s.ads || 0, cost2:e ? e.cost2 : (s.r2 - s.n2), rows,
+      g[k] = { n:c.n, del:c.delivered || 0, D2:e ? (e.D2 || c.delivered || 0) : (c.delivered || 0), rev:s.rev, cost:s.cost, net:s.net, r2:s.r2 || s.rev, n2:s.n2, ads:s.ads || 0, cost2:e ? e.cost2 : (s.r2 - s.n2), rows,
         pieces:((typeof prBrandCalc !== 'undefined' ? prBrandCalc : {})[k === 'g_kid' ? 'kidzzly' : k === 'g_bunny' ? 'bunny' : ''] || {}).pieces || 0,
         pieceCost:(typeof PR_PIECE_COST !== 'undefined' && (k === 'g_kid' ? PR_PIECE_COST.kidzzly : k === 'g_bunny' ? PR_PIECE_COST.bunny : 0)) || 0 }; });
     const fixed = {}; try{ FIXED_KEYS.forEach(k => fixed[k] = k === 'utils' ? (+PR_FIXED.power || 0) + (+PR_FIXED.net || 0) + (+PR_FIXED.mobile || 0) : (+PR_FIXED[k] || 0)); }catch(e){}
@@ -22788,7 +22788,15 @@ table.cs tr.cs-open td{background:#fff7dd}
     const D = sn.days || 3, MD = 30;
     const fixedNow = Object.values(sn.fixed || {}).reduce((a, x) => a + (+x || 0), 0);
     const B = [];
-    GROUPS.filter(([k]) => PLAN_GROUPS.includes(k)).forEach(([k, l]) => { const g = sn.g[k]; if(!g) return;
+    GROUPS.filter(([k]) => PLAN_GROUPS.includes(k)).forEach(([k, l]) => { let g = sn.g[k]; if(!g) return;
+      // 🎯 التسليم بعد التوقع المتثبّت (50% أطفال / 35% إيطالي): لو الأرقام المتسيفة على نسبة تانية بنظبط الجزء المتوقع عليها
+      { const TG = typeof PR_DEL_TARGET !== 'undefined' ? PR_DEL_TARGET[k] : null;
+        if(TG != null && g.n){ const D2t = Math.max(g.del || 0, TG * g.n), expN = (g.D2 || 0) - (g.del || 0);
+          if(Math.abs(D2t - (g.D2 || 0)) > .05 && expN > 0){ const f = (D2t - (g.del || 0)) / expN, rev = g.rev || 0, r2 = g.r2 || 0;
+            const cost = g.cost != null ? g.cost : (r2 ? (g.cost2 || 0) * rev / r2 : 0), expCost = (g.cost2 || 0) - cost;
+            const r2t = rev + (r2 - rev) * f, cost2t = cost + expCost * f, sc = r2 ? r2t / r2 : 1;
+            const rows = { ...g.rows }; if(rows.cogs != null) rows.cogs *= sc; ['shipDel','shipUndel','waste'].forEach(x => { if(rows[x] != null) rows[x] *= sc; });
+            g = { ...g, D2:D2t, r2:r2t, cost2:cost2t, n2:r2t - cost2t, rows }; } } }
       const fixedIn = FIXED_KEYS.reduce((a, x) => a + (g.rows[x] || 0), 0);
       const ads = g.rows.ads != null ? g.rows.ads : g.ads, cogs = g.rows.cogs || 0;
       const nonAdsVar = Math.max(0, (g.cost2 || 0) - fixedIn - ads);
