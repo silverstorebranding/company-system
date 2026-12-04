@@ -22965,6 +22965,61 @@ table.cs tr.cs-open td{background:#fff7dd}
         <li>5. كريتيفس النهارده نزلت؟ (${days[0] ? days[0].fresh : 0} النهارده).</li>
         <li>📍 <b>كل أسبوع:</b> دوس ⚙️ احسب في الخطة بمدة الأسبوع اللي فات وقارن بالجدول — لو متأخر أكتر من 10% زوّد الكريتيف والعروض قبل الصرف.</li>
       </ul></div>`;
+    // 🏁 الأهداف اللي لازم تتحقق — كل هدف: الرقم والميعاد وليه وإزاي (خطوات بتتعلّم ✔️ وتتسيف)
+    const dayAt = n => days[Math.min(days.length - 1, n)] || days[days.length - 1];
+    const by = n => fd(dayAt(n).dt);
+    const creNow = days[0] ? days[0].fresh : 1, creT = Math.max(1, Math.ceil(Math.ceil(aT / perCre) / life));
+    const hire1 = hireMarks[0], piecesW = (days.slice(0, 7).reduce((a, x) => a + x.sent, 0)) * ppo;
+    const hero = offRows.filter(o => o.best).map(o => `${o.b.l} ${o.best.n} قطع بـ ${F(o.best.p)}`).join(' · ');
+    const G = [
+      { id:'cpa', t:'💸 الـ CPA تحت الحد', target:`≤ ${F(cpaMax)} ج لكل أوردر اتبعت (≤ ${F(cpaMaxDel)} لكل متسلم)`, when:`من النهارده وكل يوم`, now:`دلوقتي ${F(cpaNow)}`,
+        why:'لو عدّاه الصافي بيقل عن الهدف حتى لو المبيعات وصلت — ده أخطر رقم.',
+        steps:[`اقفل أي إعلان الـ CPA بتاعه فوق ${F(cpaMax * 1.3)} يومين ورا بعض`, `كل كريتيف جديد بياخد تست ${F(Math.max(300, cpaMax * 2))} ج بس — اللي مكسبش يتقفل`, 'الإعلانات الكسبانة تزيد +20% كل يومين بس (مش مرة واحدة)', 'كل كريتيف كسبان يتعمل منه 3 هوكس جديدة', 'راجع أسوأ 3 محافظات في الـ CPA والتسليم واستبعدها لو بتخسر'] },
+      { id:'aov', t:'💰 متوسط الأوردر (AOV)', target:`≥ ${F(aovPlan)} ج`, when:`خلال أسبوع (${by(7)})`, now:`دلوقتي ${F(now.D2 ? now.r2 / now.D2 : 0)}`,
+        why:'كل جنيه زيادة في الأوردر بيدخل صافي على نفس الإعلان.',
+        steps:[`العرض الأساسي في الإعلانات واللاندينج: ${hero || '4 قطع'}`, 'الباكدج الأكبر يبقى متعلّم عليه من الأول في اللاندينج', 'إضافة "ضيف قطعة بسعر خاص" بعد الطلب', 'سكريبت لخدمة العملاء: عرض الترقية لـ 4 أو 6 قطع في مكالمة التأكيد', 'هدية صغيرة / شحن مجاني على 6 قطع', 'تابع AOV كل يوم الصبح — لو نزل راجع العرض المعلَّم'] },
+      { id:'del', t:'🚚 التسليم بعد التوقع', target:`≥ ${P(Math.min(.65, delR + .05))}`, when:`خلال أسبوعين (${by(14)})`, now:`دلوقتي ${P(delR)}`,
+        why:`كل +5% بتوفّر حوالي ${M(dl5)} إعلانات في الشهر على نفس المبيعات.`,
+        steps:['كل أوردر يتأكد بمكالمة/واتساب خلال ساعة من الطلب', 'الأوردر اللي مارديش على التأكيد 3 مرات مايتشحنش', 'متابعة الـ OFD والهولد كل يوم الصبح (باني لوست / المتابعة)', 'العميل اللي رفض قبل كده مرتين → عربون أو مايتشحنش', 'العنوان والموبايل التاني يتسجلوا كاملين قبل الشحن', 'راجع نسبة التسليم لكل بنت في خدمة العملاء أسبوعيًا'] },
+      { id:'orders', t:'📦 الأوردرات في اليوم', target:`${F(X.sentD)} أوردر يتبعت في اليوم`, when:reachDate ? `يوم ${fd(reachDate)}` : 'لما توصل للمعدل', now:`دلوقتي ${F(now.opd)}`,
+        why:'ده الحجم اللي بيجيب الـ 10 مليون بالتسليم والـ AOV المطلوبين.',
+        steps:[`آخر الأسبوع الأول (${by(6)}): ${F(dayAt(6).sent)} أوردر/يوم — صرف ${F(dayAt(6).spend)} ج/يوم`, `آخر الأسبوع التاني (${by(13)}): ${F(dayAt(13).sent)} أوردر/يوم — صرف ${F(dayAt(13).spend)} ج/يوم`, `آخر الأسبوع التالت (${by(20)}): ${F(dayAt(20).sent)} أوردر/يوم — صرف ${F(dayAt(20).spend)} ج/يوم`, `زوّد الصرف ${(g * 100).toFixed(1)}% كل يوم حسب جدول يوم بيوم`, 'لو الأوردرات أقل من الجدول بـ 15% يومين ← زوّد كريتيف وعروض مش صرف'] },
+      { id:'cre', t:'🎬 إنتاج الكريتيف', target:`${creT} كريتيف جديد كل يوم (عند المعدل)`, when:`تبدأ بـ ${creNow}/يوم من النهارده`, now:`${Math.ceil(aT / perCre)} كريتيف شغال عند المعدل`,
+        why:'الإعلان بيتحرق بعد أسبوع — من غير كريتيف جديد الـ CPA بيعلى والسكيل بيقف.',
+        steps:['اتفق مع 3–5 أمهات (UGC) يصوّروا فيديوهات كل أسبوع', 'جلسة تصوير أسبوعية في البيت: الأطفال لابسين وبيلعبوا', 'كل منتج جديد يطلع معاه 5 كريتيفس على الأقل', 'كل كريتيف كسبان → 3 هوكس + نسخة ستاتيك بالعرض', 'جمّع ريفيوهات العملاء من خدمة العملاء كل يوم', 'شيت متابعة: اسم الكريتيف / النوع / الصرف / الـ CPA / اتقفل ولا لأ'] },
+      { id:'prod', t:'🆕 منتجات جديدة', target:'منتج/تصميم جديد كل 7 أيام (4 في الشهر)', when:`أول واحد ${by(3)}`, now:'',
+        why:'الجديد بيجيب CPA أرخص ويخلّي العميلة القديمة ترجع تشتري.',
+        steps:['اختار 4 تصميمات شتوي للشهر ده (دفايات / بيجامات تقيلة / أطقم)', 'اطلب عينات وصوّرها قبل الإطلاق بأسبوع', 'الإطلاق يكون يوم أحد/اتنين عشان ياخد الويك إند', 'ابعت للعملاء القدام واتساب بالجديد', 'بعد 5 أيام: الضعيف يتشال والقوي يتعمله كريتيفس أكتر'] },
+      { id:'staff', t:'👥 موظفات التجهيز', target:`${X.staffNeed} موظفة (+${X.hires})`, when:hire1 ? `ابدأ التعيين ${by(hire1.day)}` : 'الحالي يكفي', now:`دلوقتي ${X.staffNow} × ${F(+c.cap || X.cap)} أوردر`,
+        why:'لو التجهيز اتأخر الأوردرات بتتأخر والتسليم بيقع.',
+        steps:hireMarks.length ? hireMarks.slice(0, 6).map(x => `موظفة #${x.n}: انشر الإعلان ${by(x.day)} — تبدأ وتتدرّب قبل ما الحمل يعدّي الطاقة بأسبوع`).concat(['تدريب يوم كامل مع أقدم موظفة تجهيز', 'تابع كام أوردر بتجهز كل موظفة في اليوم']) : ['الموظفات الحاليين يكفوا — راجع الحمل كل أسبوع'] },
+      { id:'stock', t:'📦 البضاعة', target:`${F(X.piecesM)} قطعة في الشهر — مخزون ${c.stockDays || 15} يوم`, when:`أول طلبية ${by(0)} (~${F(piecesW)} قطعة للأسبوع)`, now:'',
+        why:'لو البضاعة خلصت الإعلانات بتتصرف على الفاضي.',
+        steps:['طلبية أسبوعية ثابتة مع المورد (نفس اليوم كل أسبوع)', `مخزون أمان ${c.stockDays || 15} يوم من أكتر 10 أصناف بتتباع`, 'جرد سريع كل يومين للأصناف الكسبانة', 'أي صنف مخزونه أقل من 5 أيام ← وقّف إعلانه أو اطلب فورًا', 'اتفق على سعر أقل مع المورد على الكمية الكبيرة'] },
+      { id:'cash', t:'💵 الكاش', target:`${M(X.cash)} جاهزين`, when:`قبل ${by(7)}`, now:'',
+        why:'الإعلانات والبضاعة بيتدفعوا قبل ما فلوس QP توصل.',
+        steps:[`إعلانات ${c.collectDays || 10} أيام قدام: ${M(X.adsPlan / MD * (+c.collectDays || 10))}`, `بضاعة ${c.stockDays || 15} يوم: ${M(X.cogsPlan / MD * (+c.stockDays || 15))}`, 'اسحب فلوس QP أول بأول (مرتين في الأسبوع)', 'قسّط البضاعة مع المورد لو ينفع'] },
+    ];
+    const done = c.done || {};
+    const all = G.reduce((a, x) => a + x.steps.length, 0), ok = G.reduce((a, x) => a + x.steps.filter((_, i) => done[x.id + ':' + i]).length, 0);
+    h += `<div class="card"><h3 style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">🏁 الأهداف اللي لازم تتحقق — وكل هدف إزاي <small style="font-weight:600;color:#2f7d55">✔️ ${ok} من ${all} خطوة</small></h3>
+      <p class="pl-note" style="margin-top:0">علّم ✔️ على الخطوة لما تخلص — بتتسيف لوحدها. الأرقام بتتحدّث لما تحسب الخطة تاني.</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px">
+      ${G.map((x, gi) => { const n = x.steps.filter((_, i) => done[x.id + ':' + i]).length;
+        return `<div style="border:1.5px solid ${n === x.steps.length ? '#2f7d55' : 'var(--line)'};border-radius:12px;padding:12px 14px;background:${n === x.steps.length ? '#f3faf5' : 'var(--panel)'}">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:15.5px">${gi + 1}) ${x.t}</b><small style="color:${n === x.steps.length ? '#2f7d55' : 'var(--muted)'};font-weight:700">${n}/${x.steps.length}</small></div>
+          <div style="margin:6px 0;font-size:14px">🎯 <b>${x.target}</b></div>
+          <div style="font-size:12.5px;color:var(--muted)">⏰ ${x.when}${x.now ? ' · ' + x.now : ''}</div>
+          <div style="font-size:12.5px;margin:6px 0 8px">💡 ${x.why}</div>
+          <div style="font-size:13px;font-weight:700;margin-bottom:4px">الخطوات:</div>
+          ${x.steps.map((st, i) => `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;margin:4px 0;cursor:pointer;${done[x.id + ':' + i] ? 'color:#2f7d55;text-decoration:line-through' : ''}"><input type="checkbox" data-pdone="${x.id}:${i}" ${done[x.id + ':' + i] ? 'checked' : ''} style="margin-top:4px"><span>${i + 1}. ${st}</span></label>`).join('')}
+        </div>`; }).join('')}
+      </div>
+      <h4 style="margin:16px 0 6px">📍 نقط المراجعة كل أسبوع</h4>
+      <div class="pl-t"><table class="pr"><tr><th>آخر الأسبوع</th><th>صرف في اليوم</th><th>أوردرات تتبعت في اليوم</th><th>مبيعات في اليوم</th><th>تراكمي الشهر</th><th>كريتيف جديد في اليوم</th></tr>
+        ${[6, 13, 20, 27].filter(n => n < days.length).map((n, i) => { const x = dayAt(n); return `<tr><td class="lbl">الأسبوع ${i + 1} — ${fd(x.dt)}</td><td>${F(x.spend)}</td><td>${F(x.sent)}</td><td>${F(x.sales)}</td><td>${x.month ? M(x.cum) : 'الشهر الجاي'}</td><td>${x.fresh}</td></tr>`; }).join('')}
+      </table></div>
+      <p class="pl-note">لو في نقطة المراجعة الأوردرات أقل من الرقم بأكتر من 10% → زوّد الكريتيف والعروض الأول، ولو الـ CPA فوق الحد → اقفل الخاسرين قبل ما تزوّد الصرف.</p></div>`;
     return h;
   }
   function recs(X){
@@ -23036,8 +23091,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     const b = m.querySelector('#plCalc'); if(b) b.onclick = recalc;
     m.querySelectorAll('[data-pc]').forEach(i => i.onchange = () => { S.cfg[i.dataset.pc] = i.value === '' ? null : +i.value; draw(); });
     m.querySelectorAll('[data-psh]').forEach(i => i.onchange = () => { S.cfg.share[i.dataset.psh] = i.value === '' ? null : +i.value; draw(); });
+    m.querySelectorAll('[data-pdone]').forEach(i => i.onchange = async () => { S.cfg.done = { ...(S.cfg.done || {}) }; if(i.checked) S.cfg.done[i.dataset.pdone] = new Date().toISOString(); else delete S.cfg.done[i.dataset.pdone]; draw(); await kvSet('plan10m_cfg', S.cfg); });
     const sv = m.querySelector('#plSave'); if(sv) sv.onclick = async () => { const r = await kvSet('plan10m_cfg', S.cfg); const e = document.getElementById('plSaveMsg'); if(e) e.textContent = r === 'ok' ? '✅ اتسيف' : r === 'local' ? '💾 اتسيف على الجهاز ده بس' : '⚠️ ماتسيفش — جرّب تاني'; };
-    const rs = m.querySelector('#plReset'); if(rs) rs.onclick = () => { S.cfg = { ...DEF, share:{} }; draw(); };
+    const rs = m.querySelector('#plReset'); if(rs) rs.onclick = () => { S.cfg = { ...DEF, share:{}, done:S.cfg.done || {} }; draw(); };
   }
   function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/plan10m')); draw(); if(!S.loaded){ S.loaded = true; load(); } }
   const _render = render;
