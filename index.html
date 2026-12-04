@@ -16541,6 +16541,22 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
 .hm-wsplit{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12.5px;color:var(--muted)}
 .hm-wsplit b{color:var(--ink)}
 .hm-wprof{margin-top:6px;font-size:13px;color:#2f7d55}.hm-wprof b{font-size:15px}
+.hm-pb{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12.5px}.hm-pb span{white-space:nowrap}.hm-pb b{color:var(--c1);font-size:15px}
+/* 📱 الموبايل: الرئيسية مضغوطة عشان تظهر كلها قدامك من غير سكرول كتير — ومن غير كارت "مستني الرفع لكل براند" (الأعداد بقت فوق في كارت الرفع) */
+@media (max-width:760px){
+  .hm-shops{display:none!important}
+  .hm-head{margin-bottom:8px;gap:6px;align-items:center}.hm-head h1{font-size:18px}.hm-head p{font-size:12px;margin-top:2px}.hm-head .hm-btn{padding:6px 10px;font-size:12.5px}
+  .hm-kpis{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+  .hm-kpi{padding:8px 10px;border-top-width:3px;border-radius:10px}
+  .hm-kpi .l{font-size:11.5px}.hm-kpi .n{font-size:19px;margin-top:1px}.hm-kpi .s{font-size:10.5px;margin-top:1px;line-height:1.35}
+  .hm-pb{font-size:11px;gap:2px 8px}.hm-pb b{font-size:12.5px}
+  .hm-wsplit{font-size:10.5px;gap:2px 8px;margin-top:4px}.hm-wprof{font-size:11px;margin-top:3px}.hm-wprof b{font-size:12px}
+  .hm-grid{grid-template-columns:1fr;gap:8px}
+  .hm-grid .card{padding:10px 12px}
+  .hm-card h3{font-size:14.5px;margin:0 0 4px}.hm-card h3 .hm-btn{padding:4px 9px;font-size:11.5px}
+  .hm-row{padding:4px 0;font-size:12.5px}.hm-row b{font-size:13.5px}
+  .hm-note{font-size:11px;margin-top:4px}.hm-big{font-size:24px}
+}
 </style>
 <script>
 /* =====================================================================
@@ -16719,7 +16735,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     // صف الأرقام السريعة
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
     const k = [];
-    if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div></a>`);
+    if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}</div>` : ''}</a>`);
     if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : '⏳')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
       const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('')
         + (D.walletBy.other && D.walletBy.other.names ? `<span style="flex-basis:100%;font-size:11.5px;opacity:.85">❔ غيره = ${Object.entries(D.walletBy.other.names).sort((a, b) => b[1].v - a[1].v).map(([nm, x]) => esc(nm) + ' (' + fmt(x.n) + ')').join('، ')}</span>` : '');
