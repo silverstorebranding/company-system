@@ -22746,7 +22746,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     ['⭐ ريفيوهات العملاء (سكرين شوت واتساب)', .10, 'من البنات في خدمة العملاء — بعد إذن العميلة'],
     ['🔥 ترند / ريلز بصوت ترند', .05, 'تجربة — لو كسب بيتعمله نسخ'],
   ];
-  const DEF = { sales:10000000, net:2000000, cpaUp:15, salary:8000, stockDays:15, collectDays:10, staff:5, cap:100, share:{} };   // 📦 التجهيز: 5 موظفات بيجهزوا 500 أوردر في اليوم (خدمة العملاء بتكفي)
+  const DEF = { sales:10000000, net:2000000, cpaUp:15, salary:8000, stockDays:15, delivDays:3, staff:5, cap:100, share:{} };   // 📦 التجهيز: 5 موظفات بيجهزوا 500 أوردر في اليوم (خدمة العملاء بتكفي)
   let S = { snap:null, cfg:{ ...DEF }, busy:false, msg:'' };
 
   const pad = n => String(n).padStart(2, '0');
@@ -22846,8 +22846,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     const cpaCut = gap > 0 && adsPlan ? Math.min(1, gap / adsPlan) : 0;
     const priceUp = gap > 0 ? gap / cfg.sales : 0;
     const cogsPlan = P_('cogsM');
-    const cash = adsPlan / MD * (+cfg.collectDays || 10) + cogsPlan / MD * (+cfg.stockDays || 15);
-    return { D, MD, B, plan, now, fixedNow, fixedPlan, staffNow, cap, staffNeed, hires, contribPlan, netPlan, adsPlan, gap, cpaCut, priceUp, cogsPlan, cash, sentD, prepD, otherOpd, delD:P_('delD'), piecesM:P_('piecesM'), fixedPlanV:fixedPlan, contribPlanV:contribPlan };
+    const dDays = cfg.delivDays != null && cfg.delivDays !== '' ? +cfg.delivDays : DEF.delivDays;
+    const cash = adsPlan / MD * dDays + cogsPlan / MD * (+cfg.stockDays || 15);
+    return { D, MD, B, plan, now, fixedNow, fixedPlan, staffNow, cap, staffNeed, hires, contribPlan, netPlan, adsPlan, gap, cpaCut, priceUp, cogsPlan, cash, dDays, sentD, prepD, otherOpd, delD:P_('delD'), piecesM:P_('piecesM'), fixedPlanV:fixedPlan, contribPlanV:contribPlan };
   }
 
   // 🚀 خطة السكيل الكاملة: المعادلة ← العروض ← يوم بيوم ← الكريتيف ← التسليم ← قواعد يومية
@@ -22878,7 +22879,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const preDays = nextM ? 0 : startDay - 1;                    // أيام الشهر اللي فاتت (فعلي)
     const aovNow = now.D2 ? now.r2 / now.D2 : aovPlan;
     const PT = B.reduce((a, b) => a + b.T, 0) || 1, nonAdsR = B.reduce((a, b) => a + b.nonAds, 0) / PT, fixD = X.fixedPlanV / MD;
-    const collD = Math.max(0, Math.round(+c.collectDays || 10));
+    const collD = Math.max(0, Math.round(c.delivDays != null && c.delivDays !== '' ? +c.delivDays : DEF.delivDays));
     // 🧮 الصرف عند المعدل (aT) بيتحسب بحيث مجموع مبيعات الشهر المستهدف = الهدف بالظبط
     const sim = aT => { let g = aT > a0 ? Math.pow(aT / a0, 1 / reach) - 1 : 0; const capped = g > cap; if(capped) g = cap;
       let cum = preDays * now.spd; const L = [];
@@ -22897,7 +22898,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const preSales = d => d < 0 ? now.spd : 0;
     SIM.L.forEach((x, d) => { const dt = x.dt, dd = dt.getDate(), wd = dt.getDay();
       if(x.spend >= aT * .999 && reachedAt == null) reachedAt = d;
-      const coll = d - collD >= 0 ? SIM.L[d - collD].sales : now.spd;   // التحصيل = مبيعات اتبعتت من ${collD} يوم
+      const coll = d - collD >= 0 ? SIM.L[d - collD].sales : now.spd;   // التحصيل يومي من QP = مبيعات الأوردرات اللي اتبعتت من collD يوم (وقت التوصيل)
       const profit = x.sales - x.spend - x.sales * nonAdsR - fixD; if(x.month) cumP += profit;
       const active = Math.ceil(x.spend / perCre), fresh = Math.max(1, Math.ceil(active / life));
       const act = [];
@@ -22990,7 +22991,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         ${days.map((x, i) => { const tot = x.month && !(days[i + 1] && days[i + 1].month) ? `<tr style="background:#2f5f73;color:#fff;font-weight:800"><td class="lbl" style="color:#fff">إجمالي ${mName}</td><td>${F(TOT.spend)}</td><td>—</td><td>${F(TOT.sent ? TOT.spend / TOT.sent : 0)}</td><td>${F(TOT.sent)}</td><td>${F(TOT.dl)}</td><td>${F(TOT.sales)}</td><td>${F(TOT.coll)}</td><td>${F(TOT.profit)}</td><td>${M(TOT.sales)}</td><td>${M(TOT.profit)}</td><td>—</td><td>${MR.reduce((a, y) => a + y.fresh, 0)}</td><td>—</td></tr>` : '';
           return `<tr style="${x.month ? '' : 'opacity:.6'}"><td class="lbl">${fd(x.dt)}</td><td><b>${F(x.spend)}</b></td><td>${i ? '+' + F(x.spend - days[i - 1].spend) : '—'}</td><td>${F(x.cpa)}</td><td>${F(x.sent)}</td><td>${F(x.dl)}</td><td>${F(x.sales)}</td><td>${F(x.coll)}</td><td style="color:${x.profit >= 0 ? '#2f7d55' : '#b3261e'}">${F(x.profit)}</td><td>${x.month ? M(x.cum) : '—'}</td><td>${x.month ? M(x.cumP) : '—'}</td><td>${x.active}</td><td><b>${x.fresh}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px;min-width:220px">${x.act.join('<br>') || '—'}</td></tr>` + tot; }).join('')}
       </table></div>
-      <p class="pl-note">المبيعات = أوردرات اليوم × التسليم × متوسط الأوردر (بيعلى تدريجيًا للهدف). التحصيل = مبيعات الأوردرات اللي اتبعتت من ${collD} يوم (أيام التحصيل من الإعدادات). ربح اليوم = المبيعات − الإعلانات − باقي التكاليف المتغيرة (${P(nonAdsR)} من المبيعات: بضاعة وشحن وعمولة…) − نصيب اليوم من الثابت (${F(fixD)} ج). الصفوف الباهتة = بعد الشهر المستهدف.</p>
+      <p class="pl-note">المبيعات = أوردرات اليوم × التسليم × متوسط الأوردر (بيعلى تدريجيًا للهدف). التحصيل = فلوس QP اللي بتيجي يوميًا = مبيعات الأوردرات اللي اتبعتت من ${collD} يوم (وقت التوصيل من الإعدادات). ربح اليوم = المبيعات − الإعلانات − باقي التكاليف المتغيرة (${P(nonAdsR)} من المبيعات: بضاعة وشحن وعمولة…) − نصيب اليوم من الثابت (${F(fixD)} ج). الصفوف الباهتة = بعد الشهر المستهدف.</p>
 
       <h4 style="margin:16px 0 6px">🎬 4) الكريتيف — كام ونوعه إيه</h4>
       <p style="margin:0 0 8px;font-size:14px">أول أسبوع: <b>${W.cr} كريتيف جديد</b> (≈ ${F(W.cr / 7)} في اليوم) وبعد ما توصل للمعدل <b>${Math.max(1, Math.ceil(Math.ceil(aT / perCre) / life))} كل يوم</b> — عشان يفضل عندك ${Math.ceil(aT / perCre)} كريتيف شغال والقديم بيتحرق بعد ${life} أيام.</p>
@@ -23061,7 +23062,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         steps:['طلبية أسبوعية ثابتة مع المورد (نفس اليوم كل أسبوع)', `مخزون أمان ${c.stockDays || 15} يوم من أكتر 10 أصناف بتتباع`, 'جرد سريع كل يومين للأصناف الكسبانة', 'أي صنف مخزونه أقل من 5 أيام ← وقّف إعلانه أو اطلب فورًا', 'اتفق على سعر أقل مع المورد على الكمية الكبيرة'] },
       { id:'cash', t:'💵 الكاش', target:`${M(X.cash)} جاهزين`, when:`قبل ${by(7)}`, now:'',
         why:'الإعلانات والبضاعة بيتدفعوا قبل ما فلوس QP توصل.',
-        steps:[`إعلانات ${c.collectDays || 10} أيام قدام: ${M(X.adsPlan / MD * (+c.collectDays || 10))}`, `بضاعة ${c.stockDays || 15} يوم: ${M(X.cogsPlan / MD * (+c.stockDays || 15))}`, 'اسحب فلوس QP أول بأول (مرتين في الأسبوع)', 'قسّط البضاعة مع المورد لو ينفع'] },
+        steps:[`إعلانات ${X.dDays} أيام قدام (لحد ما الأوردر يتسلم وفلوسه تيجي من QP): ${M(X.adsPlan / MD * X.dDays)}`, `بضاعة ${c.stockDays || 15} يوم: ${M(X.cogsPlan / MD * (+c.stockDays || 15))}`, 'اسحب فلوس QP أول بأول (مرتين في الأسبوع)', 'قسّط البضاعة مع المورد لو ينفع'] },
     ];
     const done = c.done || {};
     const all = G.reduce((a, x) => a + x.steps.length, 0), ok = G.reduce((a, x) => a + x.steps.filter((_, i) => done[x.id + ':' + i]).length, 0);
@@ -23097,7 +23098,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const pcs = X.plan.filter(p => p.piecesM > 0);
     if(pcs.length) out.push(['w', `📦 <b>البضاعة:</b> محتاج حوالي <b>${F(X.piecesM)} قطعة في الشهر</b> (${pcs.map(p => `${p.l} ${F(p.piecesM)}`).join(' · ')}) = ${F(X.piecesM / X.MD)} قطعة في اليوم. خلّي عندك مخزون يكفي ${c.stockDays} يوم على الأقل (≈ ${F(X.piecesM / X.MD * c.stockDays)} قطعة) واتفق مع المورد على توريد أسبوعي.`]);
     out.push(['', `🧾 تكلفة البضاعة الإجمالية للخطة حوالي <b>${M(X.cogsPlan)}</b> في الشهر.`]);
-    out.push(['w', `💵 <b>الكاش اللي محتاجه يكون جاهز:</b> حوالي <b>${M(X.cash)}</b> = إعلانات ${c.collectDays} يوم (لحد ما فلوس QP توصل) + بضاعة ${c.stockDays} يوم.`]);
+    out.push(['w', `💵 <b>الكاش اللي محتاجه يكون جاهز:</b> حوالي <b>${M(X.cash)}</b> = إعلانات ${X.dDays} يوم (لحد ما الأوردر يتسلم — فلوس QP بتيجي يوميًا) + بضاعة ${c.stockDays} يوم.`]);
     X.plan.filter(p => p.delR && p.delR < .45).forEach(p => out.push(['r', `🚚 ${p.l}: نسبة التسليم بعد التوقع <b>${P(p.delR)}</b> — ضعيفة. كل أوردر مش بيتسلم بتدفع إعلانه وشحنه على الفاضي. ركّز على تأكيد الأوردرات بالتليفون/واتساب قبل الشحن، وراجع المحافظات اللي بترجع كتير.`]));
     X.plan.filter(p => p.contrib < 0).forEach(p => out.push(['r', `⛔ ${p.l}: بيخسر قبل المصاريف الثابتة (${M(p.contrib)} في ${X.D} أيام). ماتزوّدش إعلاناته غير لما الـ CPA ينزل أو السعر/الباكدج يتظبط.`]));
     const best = X.plan.filter(p => p.r2 > 0).sort((a, b) => (b.contrib / b.r2) - (a.contrib / a.r2))[0];
@@ -23137,7 +23138,7 @@ table.cs tr.cs-open td{background:#fff7dd}
       <tr class="total"><td class="lbl">الإجمالي</td><td>${F1(X.now.opd)}</td><td>${P(X.now.n ? X.now.D2 / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.r2 / X.now.D2 : 0)}</td><td>${F(X.now.spd)}</td><td>${F(X.now.apd)}</td><td>${F(X.now.n ? X.now.ads / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.ads / X.now.D2 : 0)}</td><td>${F(X.now.n2)}</td><td>${P(X.now.r2 ? X.now.n2 / X.now.r2 : 0)}</td></tr></table></div>
       <p class="pl-note">📦 <b>تسليم بعد التوقع</b> = (اللي اتسلم فعلًا + اللي متوقع يتسلم من الأوردرات اللي لسه عند QP) ÷ كل الأوردرات اللي اتبعتت. متثبّت في الأرباح على 50% لـ Kidzzly و Bunny — لو شايف رقم تاني يبقى الأرقام دي اتحسبت قبل التعديل: دوس ⚙️ احسب تاني.</p></div>`;
     h += `<div class="card"><h3>🗺️ الخطة لكل براند (في الشهر)</h3>
-      <div class="pl-row" style="margin-bottom:10px">🎯 هدف المبيعات ${inp('sales', c.sales, 120)} · صافي الربح ${inp('net', c.net, 120)} · زيادة الـ CPA مع التوسع ${inp('cpaUp', c.cpaUp, 60)}% · مرتب الموظفة الجديدة ${inp('salary', c.salary)} · موظفات التجهيز دلوقتي ${inp('staff', c.staff ?? X.staffNow, 60)} · أوردرات تجهزها الواحدة في اليوم ${inp('cap', c.cap ?? X.cap, 70)} · مخزون يكفي ${inp('stockDays', c.stockDays, 60)} يوم · فلوس QP بتوصل بعد ${inp('collectDays', c.collectDays, 60)} يوم</div>
+      <div class="pl-row" style="margin-bottom:10px">🎯 هدف المبيعات ${inp('sales', c.sales, 120)} · صافي الربح ${inp('net', c.net, 120)} · زيادة الـ CPA مع التوسع ${inp('cpaUp', c.cpaUp, 60)}% · مرتب الموظفة الجديدة ${inp('salary', c.salary)} · موظفات التجهيز دلوقتي ${inp('staff', c.staff ?? X.staffNow, 60)} · أوردرات تجهزها الواحدة في اليوم ${inp('cap', c.cap ?? X.cap, 70)} · مخزون يكفي ${inp('stockDays', c.stockDays, 60)} يوم · الأوردر بيتسلم بعد ${inp('delivDays', c.delivDays ?? DEF.delivDays, 60)} يوم (وفلوس QP بتيجي يوميًا)</div>
       <div class="pl-t"><table class="pr"><tr><th>البراند</th><th>نصيبه من المبيعات</th><th>المبيعات</th><th>أوردرات تتبعت/يوم</th><th>تتسلم/يوم</th><th>إعلانات/الشهر</th><th>إعلانات/يوم</th><th>بضاعة/الشهر</th><th>قطع/الشهر</th><th>ربح قبل الثابت</th></tr>
       ${X.plan.map(p => `<tr><td class="lbl">${p.l}</td><td><input class="pl-in${c.share[p.k] != null && c.share[p.k] !== '' ? ' ed' : ''}" data-psh="${p.k}" type="number" step="1" value="${Math.round(p.share * 1000) / 10}" style="width:70px">%</td><td>${M(p.T)}</td><td>${F1(p.sentD)}</td><td>${F1(p.delD)}</td><td>${M(p.adsM)}</td><td>${F(p.adsD)}</td><td>${M(p.cogsM)}</td><td>${p.piecesM ? F(p.piecesM) : '—'}</td><td style="color:${p.contribM >= 0 ? '#2f7d55' : '#b3261e'};font-weight:700">${M(p.contribM)}</td></tr>`).join('')}
       <tr class="total"><td class="lbl">الإجمالي</td><td>100%</td><td>${M(c.sales)}</td><td>${F1(X.sentD)}</td><td>${F1(X.delD)}</td><td>${M(X.adsPlan)}</td><td>${F(X.adsPlan / X.MD)}</td><td>${M(X.cogsPlan)}</td><td>${X.piecesM ? F(X.piecesM) : '—'}</td><td>${M(X.contribPlan)}</td></tr>
