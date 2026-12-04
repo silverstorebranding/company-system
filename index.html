@@ -7092,10 +7092,11 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         // 🛵 مبيعات مناديب الدفع المقدم (مش على QP) — بتتضاف للأرباح بنفس البراند من الملاحظة
         let pp = [], ppMsg = '';
         try{ const c = window.__sbClient || (window.AuthGate && window.AuthGate.sb);
-          if(c){ const { data, error } = await c.from('prepaid_orders').select('id, order_date, amount, notes, contents, status, customer_name, phone, city').gte('order_date', from).lte('order_date', to).limit(5000);
+          if(c){ const { data, error } = await c.from('prepaid_orders').select('id, order_date, amount, notes, contents, status, status_at, customer_name, phone, city').gte('order_date', from).lte('order_date', to).limit(5000);
             if(error) throw error; pp = data || []; } }catch(e){ ppMsg = '<br>⚠️ مقدرناش نجيب أوردرات مناديب الدفع المقدم: ' + (e.message || ''); }
         const ppRows = pp.map(o => { const r = new Array(15).fill('');
-          r[4] = num(o.amount); r[5] = 0; r[9] = o.notes || ''; r[10] = new Date(o.order_date); r[11] = o.contents || '';
+          // 🛵 المندوب بياخد 60 ج على الأوردر المتسلم وصفر على اللي رجع (بيتحسب مرتجع من غير شحن بايظ)
+          r[4] = num(o.amount); r[5] = o.status === 'failed' ? 0 : 60; if(o.status === 'failed') r[8] = o.status_at || o.order_date; r[9] = o.notes || ''; r[10] = new Date(o.order_date); r[11] = o.contents || '';
           r[14] = o.status === 'delivered' ? 'Delivered' : o.status === 'failed' ? 'Undelivered' : 'Out for Delivery';
           r.oid = 'PP-' + o.id; r.cust = o.customer_name || ''; r.phone = o.phone || ''; r.city = o.city || ''; r.pp = true; return r; });
         if(pp.length){ const dl = pp.filter(o => o.status === 'delivered'), fl = pp.filter(o => o.status === 'failed').length;
