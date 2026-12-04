@@ -22733,6 +22733,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const F = x => Math.round(x || 0).toLocaleString('ar-EG'), F1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('ar-EG'), P = x => isFinite(x) ? (x * 100).toFixed(1) + '%' : '—';
   const M = x => { const v = Math.abs(x || 0); return (x < 0 ? '-' : '') + (v >= 1e6 ? (v / 1e6).toFixed(2) + ' مليون' : v >= 1e3 ? Math.round(v / 1e3).toLocaleString('ar-EG') + ' ألف' : F(v)); };
   const GROUPS = [['g_dream','💍 DREAM'],['g_cara','💎 CARA'],['g_kid','🧸 KIDZZLY'],['g_bunny','🐰 BUNNY'],['g_ersal','📨 إرسال صفحة'],['g_bloom','🌸 BLOOM']];
+  const PLAN_GROUPS = ['g_kid','g_bunny'];   // 🧸🐰 خطة الـ 10 مليون للأطفال بس (الإيطالي وإرسال صفحة برا الحسبة)
   const FIXED_KEYS = ['salaries','rent','software','ops','utils'];
   const DEF = { sales:10000000, net:2000000, cpaUp:15, salary:8000, stockDays:15, collectDays:10, staff:5, cap:100, share:{} };   // 📦 التجهيز: 5 موظفات بيجهزوا 500 أوردر في اليوم (خدمة العملاء بتكفي)
   let S = { snap:null, cfg:{ ...DEF }, busy:false, msg:'' };
@@ -22787,7 +22788,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const D = sn.days || 3, MD = 30;
     const fixedNow = Object.values(sn.fixed || {}).reduce((a, x) => a + (+x || 0), 0);
     const B = [];
-    GROUPS.forEach(([k, l]) => { const g = sn.g[k]; if(!g) return;
+    GROUPS.filter(([k]) => PLAN_GROUPS.includes(k)).forEach(([k, l]) => { const g = sn.g[k]; if(!g) return;
       const fixedIn = FIXED_KEYS.reduce((a, x) => a + (g.rows[x] || 0), 0);
       const ads = g.rows.ads != null ? g.rows.ads : g.ads, cogs = g.rows.cogs || 0;
       const nonAdsVar = Math.max(0, (g.cost2 || 0) - fixedIn - ads);
@@ -22810,12 +22811,14 @@ table.cs tr.cs-open td{background:#fff7dd}
       return { ...b, share, T, delM, sentM, sentD:sentM / MD, delD:delM / MD, adsM, adsD:adsM / MD, nonAds, cogsM, contribM:T - nonAds - adsM,
         piecesM:b.pieceCost ? cogsM / b.pieceCost : 0 }; });
     const P_ = k => plan.reduce((a, b) => a + (b[k] || 0), 0);
-    const sentD = P_('sentD');
+    // 📦 التجهيز بيجهز كمان أوردرات البراندات التانية (الإيطالي / إرسال ...) بنفس معدلها دلوقتي
+    const otherOpd = GROUPS.filter(([k]) => !PLAN_GROUPS.includes(k)).reduce((a, [k]) => a + ((sn.g[k] || {}).n || 0) / D, 0);
+    const sentD = P_('sentD'), prepD = sentD + otherOpd;
     // 👥 الموظفين: الطاقة الحالية = أوردرات اليوم ÷ عدد الموظفين (لو مااتكتبتش)
     // 📦 موظفات التجهيز: العدد × طاقة الواحدة في اليوم (خدمة العملاء بتكفي على الحجم ده)
     const staffNow = cfg.staff != null && cfg.staff !== '' ? +cfg.staff : DEF.staff;
     const cap = cfg.cap != null && cfg.cap !== '' ? +cfg.cap : DEF.cap;
-    const staffNeed = cap ? Math.ceil(sentD / cap) : staffNow, hires = Math.max(0, staffNeed - staffNow);
+    const staffNeed = cap ? Math.ceil(prepD / cap) : staffNow, hires = Math.max(0, staffNeed - staffNow);
     const fixedPlan = fixedNow + hires * (+cfg.salary || 8000);
     const contribPlan = P_('contribM'), netPlan = contribPlan - fixedPlan;
     // 🔧 لو الصافي أقل من الهدف: الـ CPA لازم ينزل قد إيه، أو هامش البيع يزيد قد إيه
@@ -22824,7 +22827,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const priceUp = gap > 0 ? gap / cfg.sales : 0;
     const cogsPlan = P_('cogsM');
     const cash = adsPlan / MD * (+cfg.collectDays || 10) + cogsPlan / MD * (+cfg.stockDays || 15);
-    return { D, MD, B, plan, now, fixedNow, fixedPlan, staffNow, cap, staffNeed, hires, contribPlan, netPlan, adsPlan, gap, cpaCut, priceUp, cogsPlan, cash, sentD, delD:P_('delD'), piecesM:P_('piecesM') };
+    return { D, MD, B, plan, now, fixedNow, fixedPlan, staffNow, cap, staffNeed, hires, contribPlan, netPlan, adsPlan, gap, cpaCut, priceUp, cogsPlan, cash, sentD, prepD, otherOpd, delD:P_('delD'), piecesM:P_('piecesM') };
   }
 
   function recs(X){
@@ -22833,8 +22836,8 @@ table.cs tr.cs-open td{background:#fff7dd}
     const mult = X.now.spd ? (c.sales / X.MD) / X.now.spd : 0;
     out.push([mult > 1.5 ? 'w' : 'g', `📈 المبيعات دلوقتي ماشية <b>${F(X.now.spd)} ج في اليوم</b> (يعني حوالي ${M(X.now.monthSales)} في الشهر). الهدف محتاج <b>${F(c.sales / X.MD)} ج في اليوم</b> = <b>×${mult.toFixed(1)}</b> من الحالي.`]);
     out.push(['', `📢 الإعلانات: دلوقتي ${F(X.now.apd)} ج في اليوم ← محتاجة حوالي <b>${F(X.adsPlan / X.MD)} ج في اليوم</b> (${M(X.adsPlan)} في الشهر)، على أساس إن الـ CPA هيزيد ${c.cpaUp}% مع التوسع. زوّد الصرف على مراحل (مثلًا +30% كل أسبوع) وعلى البراندات اللي هامشها أعلى الأول.`]);
-    if(X.hires > 0) out.push(['w', `📦 <b>محتاج تعيّن ${X.hires} موظفة تجهيز</b>: الخطة محتاجة تجهيز <b>${F(X.sentD)} أوردر في اليوم</b>، والـ ${X.staffNow} موظفات دلوقتي بيجهزوا ${F(X.staffNow * X.cap)} (${F1(X.cap)} للواحدة) ← محتاج ${X.staffNeed} موظفة. ده هيزوّد الرواتب ${M(X.hires * (+c.salary || 8000))} في الشهر — عيّنهم قبل ما تزوّد الإعلانات بأسبوع عشان التدريب.`]);
-    else out.push(['g', `📦 موظفات التجهيز الحاليين (${X.staffNow}) بيجهزوا ${F(X.staffNow * X.cap)} أوردر في اليوم — يكفوا الـ ${F(X.sentD)} أوردر اللي الخطة محتاجاها (${P(X.cap * X.staffNow ? X.sentD / (X.cap * X.staffNow) : 0)} من طاقتهم).`]);
+    if(X.hires > 0) out.push(['w', `📦 <b>محتاج تعيّن ${X.hires} موظفة تجهيز</b>: التجهيز هيبقى <b>${F(X.prepD)} أوردر في اليوم</b> (${F(X.sentD)} أطفال بالخطة + ${F(X.otherOpd)} إيطالي وباقي البراندات بمعدلهم دلوقتي)، والـ ${X.staffNow} موظفات دلوقتي بيجهزوا ${F(X.staffNow * X.cap)} (${F1(X.cap)} للواحدة) ← محتاج ${X.staffNeed} موظفة. ده هيزوّد الرواتب ${M(X.hires * (+c.salary || 8000))} في الشهر — عيّنهم قبل ما تزوّد الإعلانات بأسبوع عشان التدريب.`]);
+    else out.push(['g', `📦 موظفات التجهيز الحاليين (${X.staffNow}) بيجهزوا ${F(X.staffNow * X.cap)} أوردر في اليوم — يكفوا الـ ${F(X.prepD)} أوردر (${F(X.sentD)} أطفال + ${F(X.otherOpd)} باقي البراندات) — ${P(X.cap * X.staffNow ? X.prepD / (X.cap * X.staffNow) : 0)} من طاقتهم.`]);
     out.push(['g', `💬 خدمة العملاء: بتكفي على الحجم ده من غير تعيين.`]);
     const pcs = X.plan.filter(p => p.piecesM > 0);
     if(pcs.length) out.push(['w', `📦 <b>البضاعة:</b> محتاج حوالي <b>${F(X.piecesM)} قطعة في الشهر</b> (${pcs.map(p => `${p.l} ${F(p.piecesM)}`).join(' · ')}) = ${F(X.piecesM / X.MD)} قطعة في اليوم. خلّي عندك مخزون يكفي ${c.stockDays} يوم على الأقل (≈ ${F(X.piecesM / X.MD * c.stockDays)} قطعة) واتفق مع المورد على توريد أسبوعي.`]);
@@ -22855,7 +22858,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(!window.planOK()){ main.innerHTML = '<div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1></div><div class="card"><p class="none">القسم ده لفادي وبيتر بس.</p></div>'; return; }
     const c = S.cfg, sn = S.snap, X = compute(), R = first3();
     const inp = (k, v, w) => `<input class="pl-in${S.cfg[k] != null && S.cfg[k] !== '' && S.cfg[k] !== DEF[k] ? ' ed' : ''}" data-pc="${k}" type="number" value="${v ?? ''}" ${w ? `style="width:${w}px"` : ''}>`;
-    let h = `<div class="pl-wrap"><div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1><p>هدف الشهر: <b>${M(c.sales)} مبيعات</b> و <b>${M(c.net)} صافي ربح</b> — محسوبة من أرقام أول 3 أيام في الشهر (بعد التوقع).</p></div>
+    let h = `<div class="pl-wrap"><div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1><p>هدف الشهر للأطفال (🧸 Kidzzly + 🐰 Bunny): <b>${M(c.sales)} مبيعات</b> و <b>${M(c.net)} صافي ربح</b> — محسوبة من أرقام أول 3 أيام في الشهر (بعد التوقع). الإيطالي وإرسال صفحة برا الحسبة. المصاريف الثابتة كلها محسوبة على الأطفال (حسبة متحفظة).</p></div>
       <div class="card"><h3>⚙️ الأرقام اللي الخطة مبنية عليها</h3>
         <div class="pl-row"><button class="mockbtn" id="plCalc" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳ بيحسب...' : `⚙️ احسب أول 3 أيام (${R.from.slice(8)}–${R.to.slice(8)} ${R.from.slice(0, 7)})`}</button>
           ${sn ? `<span>آخر حسبة: <b>${esc(sn.from)} ← ${esc(sn.to)}</b> (${sn.days} أيام) · ${new Date(sn.at).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })}${sn.by ? ' · ' + esc(sn.by) : ''}</span>` : '<span>لسه مفيش أرقام — دوس ⚙️ احسب.</span>'}
@@ -22868,12 +22871,12 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div class="pl-k hi"><span>المطلوب في اليوم</span><b>${F(c.sales / X.MD)} ج</b><small>×${(X.now.spd ? c.sales / X.MD / X.now.spd : 0).toFixed(1)} من الحالي</small></div>
         <div class="pl-k ${X.now.monthNet >= 0 ? 'good' : 'bad'}"><span>الصافي لو كملنا كده</span><b>${M(X.now.monthNet)}</b><small>في الشهر</small></div>
         <div class="pl-k ${X.netPlan >= c.net ? 'good' : 'bad'}"><span>الصافي المتوقع بالخطة</span><b>${M(X.netPlan)}</b><small>الهدف ${M(c.net)}</small><div class="pl-bar"><i style="width:${Math.round(pct * 100)}%;background:${pct >= 1 ? '#2f7d55' : '#d69e2e'}"></i></div></div>
-        <div class="pl-k"><span>أوردرات تتبعت في اليوم</span><b>${F(X.sentD)}</b><small>دلوقتي ${F(X.now.opd)}</small></div>
+        <div class="pl-k"><span>أوردرات أطفال تتبعت في اليوم</span><b>${F(X.sentD)}</b><small>دلوقتي ${F(X.now.opd)}</small></div>
         <div class="pl-k"><span>إعلانات في الشهر</span><b>${M(X.adsPlan)}</b><small>${F(X.adsPlan / X.MD)} ج في اليوم</small></div>
         <div class="pl-k ${X.hires ? 'bad' : 'good'}"><span>موظفات تجهيز</span><b>${X.staffNeed}</b><small>${X.hires ? `+${X.hires} عن الحالي (${X.staffNow})` : 'زي الحالي'} · ${F(X.cap)} أوردر للواحدة</small></div>
         <div class="pl-k"><span>كاش لازم يكون جاهز</span><b>${M(X.cash)}</b><small>إعلانات + بضاعة</small></div>
       </div></div>`;
-    h += `<div class="card"><h3>📍 الوضع الحالي (أول ${X.D} أيام — بعد التوقع)</h3><div class="pl-t"><table class="pr"><tr><th>البراند</th><th>أوردرات/يوم</th><th>تسليم بعد التوقع</th><th>AOV</th><th>مبيعات/يوم</th><th>إعلانات/يوم</th><th>CPA (لكل أوردر اتبعت)</th><th>CPA (لكل متسلم)</th><th>صافي بعد التوقع</th><th>هامش الصافي</th></tr>
+    h += `<div class="card"><h3>📍 الوضع الحالي للأطفال (أول ${X.D} أيام — بعد التوقع)</h3><div class="pl-t"><table class="pr"><tr><th>البراند</th><th>أوردرات/يوم</th><th>تسليم بعد التوقع</th><th>AOV</th><th>مبيعات/يوم</th><th>إعلانات/يوم</th><th>CPA (لكل أوردر اتبعت)</th><th>CPA (لكل متسلم)</th><th>صافي بعد التوقع</th><th>هامش الصافي</th></tr>
       ${X.B.map(b => `<tr><td class="lbl">${b.l}</td><td>${F1(b.opd)}</td><td>${P(b.delR)}</td><td>${F(b.aov)}</td><td>${F(b.spd)}</td><td>${F(b.apd)}</td><td>${F(b.cpa)}</td><td>${F(b.cpaDel)}</td><td style="color:${b.n2 >= 0 ? '#2f7d55' : '#b3261e'};font-weight:700">${F(b.n2)}</td><td>${P(b.margin)}</td></tr>`).join('')}
       <tr class="total"><td class="lbl">الإجمالي</td><td>${F1(X.now.opd)}</td><td>${P(X.now.n ? X.now.D2 / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.r2 / X.now.D2 : 0)}</td><td>${F(X.now.spd)}</td><td>${F(X.now.apd)}</td><td>${F(X.now.n ? X.now.ads / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.ads / X.now.D2 : 0)}</td><td>${F(X.now.n2)}</td><td>${P(X.now.r2 ? X.now.n2 / X.now.r2 : 0)}</td></tr></table></div></div>`;
     h += `<div class="card"><h3>🗺️ الخطة لكل براند (في الشهر)</h3>
