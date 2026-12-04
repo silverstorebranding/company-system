@@ -546,6 +546,7 @@ body:has(#vaBanner){padding-top:38px}
       <a class="navlink" href="#/suppliers">🏭 الموردين</a>
       <a class="navlink" href="#/orders-map">🗺️ خريطة الأوردرات</a>
       <a class="navlink" href="#/profits">💰 الأرباح</a>
+      <a class="navlink" href="#/plan10m" style="display:none">🎯 خطة الـ 10 مليون</a>
       <a class="navlink" href="#/payroll">💵 الرواتب</a>
       <a class="navlink" href="#/transfers">💳 التحويلات</a>
       <a class="navlink" href="#/brands">🏷️ Brands</a>
@@ -2270,6 +2271,7 @@ function render(){
   else if(route==='dept') html = viewDept(param);
   else if(route==='flow') html = viewCompanyFlow();
   else if(route==='profits') html = viewProfits();
+  else if(route==='plan10m') html = '<div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1></div>';
   else if(route==='squad') html = '<div id="sq-root"></div>';
   else if(route==='sop') html = viewSopLibrary();
   else if(route==='sopdetail') html = viewSopDetail(param);
@@ -7074,10 +7076,13 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         prProcess(qpToProfitRows(list));
         const res = document.getElementById('prResults'); if(res) res.style.display = 'block';
         let adsMsg = '';
+        const __lc = { from, to };
         try{
           qpEnsureAdsBox();
           if(window.Ads && typeof window.Ads.fill === 'function'){ const txt = await window.Ads.fill(true); adsMsg = txt ? '<br>📢 الإعلانات اتجابت لوحدها من الشيت لنفس المدة واتحطت في الجدول: <b>' + txt + '</b>' : ''; }
         }catch(e){ adsMsg = '<br>⚠️ مقدرناش نجيب الإعلانات من الشيت: ' + (e.message || '') + ' — دوس 🔄 "احسب" تاني أو املأها من صف "📢 إعلانات"'; }
+        try{ if(typeof prGuideRecalc === 'function') prGuideRecalc(); }catch(e){}
+        window.__prLastCalc = { ...__lc, at:Date.now() };
         const atTxt = new Date().toLocaleString('ar-EG', { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
         if(st) st.innerHTML = '<div style="font-size:14px;font-weight:800;color:var(--ink);margin-bottom:4px">🕒 آخر تحديث: ' + atTxt + ' <span style="font-weight:500;color:var(--muted)">— الأرقام دي مش بتتحدّث لوحدها، دوس ⚙️ احسب عشان تحدّثها</span></div>✅ تم الحساب من <b>' + list.length + '</b> أوردر QP للمدة من ' + from + ' لـ ' + to + '.' + adsMsg;
         if(res && res.scrollIntoView) res.scrollIntoView({ behavior:'smooth', block:'start' });
@@ -7364,6 +7369,7 @@ async function exportToSheet(btn) {
   function canSee(hash){
     if(!me) return false;
     const { r, p } = parse(hash);
+    if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 فادي وبيتر بس
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
@@ -22691,6 +22697,212 @@ table.cs tr.cs-open td{background:#fff7dd}
   render = function(){ _render.apply(this, arguments); if(isOL()) mount(); };
   window.addEventListener('hashchange', () => { if(isOL()) setTimeout(mount, 0); });
   const w = setInterval(() => { if(me().id && sb()){ clearInterval(w); if(isOL()) mount(); } }, 700);
+})();
+</script>
+
+<!-- =====================================================================
+     🎯 خطة الـ 10 مليون — لفادي وبيتر بس
+     بتاخد أرقام أول 3 أيام في الشهر من حسبة الأرباح (بعد التوقع) وتطلع منها:
+     الوضع الحالي لكل براند ← الخطة لـ 10 مليون مبيعات و 2 مليون صافي ← الموظفين والبضاعة والإعلانات والكاش ← توصيات
+     app_kv: plan10m_snap = آخر أرقام اتحسبت · plan10m_cfg = الأهداف والافتراضات اللي اتعدلت
+     ===================================================================== -->
+<style>
+.pl-wrap .card{margin-bottom:14px}
+.pl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.pl-k{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}
+.pl-k span{display:block;font-size:12.5px;color:var(--muted)}.pl-k b{display:block;font-size:21px;margin-top:2px}.pl-k small{font-size:12px;color:var(--muted)}
+.pl-k.good b{color:#2f7d55}.pl-k.bad b{color:#b3261e}.pl-k.hi{border-color:#c9a227;background:#fffbea}
+.pl-t{overflow-x:auto}.pl-t table{min-width:0!important;width:100%}.pl-t td,.pl-t th{white-space:nowrap;padding:7px 9px;text-align:center}
+.pl-t td.lbl{text-align:right;font-weight:700}
+.pl-in{width:92px;padding:5px 7px;font:inherit;border:1.5px solid var(--line);border-radius:7px;text-align:center}
+.pl-in.ed{border-color:#2f7d55;background:#eef8f1}
+.pl-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13.5px}
+.pl-rec{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.pl-rec li{border-inline-start:4px solid #2b6cb0;background:#f5f8fc;border-radius:8px;padding:9px 12px;font-size:14px;line-height:1.7}
+.pl-rec li.w{border-color:#d69e2e;background:#fffaf0}.pl-rec li.r{border-color:#b3261e;background:#fdf2f2}.pl-rec li.g{border-color:#2f7d55;background:#eef8f1}
+.pl-note{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+.pl-bar{height:10px;border-radius:6px;background:#eee;overflow:hidden;margin-top:6px}.pl-bar i{display:block;height:100%;background:#2f7d55}
+</style>
+<script>
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const who = () => { try{ const A = window.AuthGate; return (A && A.realMe && A.realMe()) || (A && A.me && A.me()) || {}; }catch(e){ return {}; } };
+  window.planOK = () => { const u = who(); return /فادي|فادى|fady|peter|بيتر/i.test((u.full_name || '') + ' ' + (u.username || '')); };
+  const isPL = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'plan10m';
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const F = x => Math.round(x || 0).toLocaleString('ar-EG'), F1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('ar-EG'), P = x => isFinite(x) ? (x * 100).toFixed(1) + '%' : '—';
+  const M = x => { const v = Math.abs(x || 0); return (x < 0 ? '-' : '') + (v >= 1e6 ? (v / 1e6).toFixed(2) + ' مليون' : v >= 1e3 ? Math.round(v / 1e3).toLocaleString('ar-EG') + ' ألف' : F(v)); };
+  const GROUPS = [['g_dream','💍 DREAM'],['g_cara','💎 CARA'],['g_kid','🧸 KIDZZLY'],['g_bunny','🐰 BUNNY'],['g_ersal','📨 إرسال صفحة'],['g_bloom','🌸 BLOOM']];
+  const FIXED_KEYS = ['salaries','rent','software','ops','utils'];
+  const DEF = { sales:10000000, net:2000000, cpaUp:15, salary:8000, stockDays:15, collectDays:10, staff:null, cap:null, share:{} };
+  let S = { snap:null, cfg:{ ...DEF }, busy:false, msg:'' };
+
+  const pad = n => String(n).padStart(2, '0');
+  const first3 = () => { const d = new Date(); const y = d.getFullYear(), m = pad(d.getMonth() + 1); return { from:`${y}-${m}-01`, to:`${y}-${m}-03` }; };
+
+  // 📸 الأرقام من آخر حسبة أرباح (بعد التوقع)
+  function takeSnap(){
+    const GS = window.__gSum || {}, GC = window.__gCalc || {}, GE = window.__gExpRows || {}, C = window.__prCtx || {}, L = window.__prLastCalc || {};
+    if(!Object.keys(GS).length) return null;
+    const rowKeys = (typeof PR_GUIDE_ROWS !== 'undefined' ? PR_GUIDE_ROWS : []).map(r => r[0]);
+    const g = {};
+    GROUPS.forEach(([k]) => { const s = GS[k], c = GC[k] || {}, e = GE[k]; if(!s || !c.n) return;
+      const rows = {}; if(e && e.rows) e.rows.forEach(([, v], i) => { rows[rowKeys[i]] = v || 0; });
+      g[k] = { n:c.n, del:c.delivered || 0, D2:e ? (e.D2 || c.delivered || 0) : (c.delivered || 0), rev:s.rev, r2:s.r2 || s.rev, n2:s.n2, ads:s.ads || 0, cost2:e ? e.cost2 : (s.r2 - s.n2), rows,
+        pieces:((typeof prBrandCalc !== 'undefined' ? prBrandCalc : {})[k === 'g_kid' ? 'kidzzly' : k === 'g_bunny' ? 'bunny' : ''] || {}).pieces || 0,
+        pieceCost:(typeof PR_PIECE_COST !== 'undefined' && (k === 'g_kid' ? PR_PIECE_COST.kidzzly : k === 'g_bunny' ? PR_PIECE_COST.bunny : 0)) || 0 }; });
+    const fixed = {}; try{ FIXED_KEYS.forEach(k => fixed[k] = k === 'utils' ? (+PR_FIXED.power || 0) + (+PR_FIXED.net || 0) + (+PR_FIXED.mobile || 0) : (+PR_FIXED[k] || 0)); }catch(e){}
+    return { from:L.from || '', to:L.to || '', days:C.days || 3, at:new Date().toISOString(), by:who().full_name || who().username || '', g, fixed };
+  }
+  async function kvGet(k){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; }catch(e){ return null; } }
+  async function kvSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} if(!sb()) return 'local'; try{ const { error } = await sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name:who().full_name || who().username || '' }); return error ? 'err' : 'ok'; }catch(e){ return 'err'; } }
+  async function load(){
+    let snap = null, cfg = null; try{ snap = JSON.parse(localStorage.getItem('plan10m_snap') || 'null'); cfg = JSON.parse(localStorage.getItem('plan10m_cfg') || 'null'); }catch(e){}
+    if(sb()){ const [a, b] = await Promise.all([kvGet('plan10m_snap'), kvGet('plan10m_cfg')]); if(a) snap = a; if(b) cfg = b; }
+    if(snap) S.snap = snap; S.cfg = { ...DEF, ...(cfg || {}), share:{ ...((cfg && cfg.share) || {}) } }; draw();
+  }
+
+  // ⚙️ يحسب أول 3 أيام: بيفتح الأرباح، يحط المدة، يحسب، ويرجع هنا بالأرقام
+  async function recalc(){
+    if(S.busy) return; S.busy = true; S.msg = '⏳ بيحسب أول 3 أيام في الشهر من QP والإعلانات...'; draw();
+    const R = first3(), t0 = Date.now();
+    location.hash = '#/profits';
+    let tries = 0; while(!(document.getElementById('prAutoFrom') && window.QP && QP.calcProfitsRange) && tries++ < 40) await new Promise(r => setTimeout(r, 250));
+    const f = document.getElementById('prAutoFrom'), t = document.getElementById('prAutoTo');
+    if(!f || !t){ S.busy = false; S.msg = '⚠️ مقدرتش أفتح الأرباح.'; location.hash = '#/plan10m'; return; }
+    f.value = R.from; t.value = R.to;
+    try{ await QP.calcProfitsRange(); }catch(e){}
+    await new Promise(r => setTimeout(r, 600));
+    const L = window.__prLastCalc || {};
+    const ok = L.at && L.at >= t0 && L.from === R.from && L.to === R.to;
+    const snap = ok ? takeSnap() : null;
+    if(snap){ S.snap = snap; const res = await kvSet('plan10m_snap', snap); S.msg = res === 'ok' ? '✅ اتحسبت واتسيفت' : '💾 اتحسبت (اتسيفت على الجهاز ده بس)'; }
+    else S.msg = '⚠️ الحسبة ماخلصتش — اتأكد إنك داخل QP من قسم 🚚 QP، وبص على رسالة الأرباح، وجرّب تاني.';
+    S.busy = false; location.hash = '#/plan10m';
+  }
+
+  // 🧮 الحسبة
+  function compute(){
+    const sn = S.snap, cfg = S.cfg; if(!sn) return null;
+    const D = sn.days || 3, MD = 30;
+    const fixedNow = Object.values(sn.fixed || {}).reduce((a, x) => a + (+x || 0), 0);
+    const B = [];
+    GROUPS.forEach(([k, l]) => { const g = sn.g[k]; if(!g) return;
+      const fixedIn = FIXED_KEYS.reduce((a, x) => a + (g.rows[x] || 0), 0);
+      const ads = g.rows.ads != null ? g.rows.ads : g.ads, cogs = g.rows.cogs || 0;
+      const nonAdsVar = Math.max(0, (g.cost2 || 0) - fixedIn - ads);
+      const r2 = g.r2 || 0, n = g.n, D2 = g.D2 || 0;
+      B.push({ k, l, n, D2, del:g.del, r2, ads, cogs, nonAdsVar, fixedIn, n2:g.n2,
+        opd:n / D, delR:n ? D2 / n : 0, aov:D2 ? r2 / D2 : 0, spd:r2 / D, apd:ads / D, cpa:n ? ads / n : 0, cpaDel:D2 ? ads / D2 : 0,
+        margin:r2 ? g.n2 / r2 : 0, nonAdsR:r2 ? nonAdsVar / r2 : 0, cogsR:r2 ? cogs / r2 : 0, contrib:r2 - nonAdsVar - ads,
+        pieces:g.pieces, pieceCost:g.pieceCost, ppo:g.del ? g.pieces / g.del : 0 }); });
+    if(!B.length) return null;
+    const tot = k => B.reduce((a, b) => a + (b[k] || 0), 0);
+    const R2 = tot('r2'), now = { r2:R2, n:tot('n'), D2:tot('D2'), ads:tot('ads'), n2:tot('n2'), contrib:tot('contrib') };
+    now.opd = now.n / D; now.spd = R2 / D; now.apd = now.ads / D;
+    now.monthSales = now.spd * MD; now.monthNet = now.contrib / D * MD - fixedNow;
+    // 🎯 التوزيع على البراندات: النسبة اللي اتكتبت أو نفس نسب المبيعات الحالية
+    const shareRaw = B.map(b => { const v = cfg.share[b.k]; return v != null && v !== '' ? +v / 100 : (R2 ? b.r2 / R2 : 0); });
+    const sh = shareRaw.reduce((a, x) => a + x, 0) || 1;
+    const up = 1 + (+cfg.cpaUp || 0) / 100;
+    const plan = B.map((b, i) => { const share = shareRaw[i] / sh, T = cfg.sales * share;
+      const delM = b.aov ? T / b.aov : 0, sentM = b.delR ? delM / b.delR : 0, adsM = sentM * b.cpa * up, nonAds = T * b.nonAdsR, cogsM = T * b.cogsR;
+      return { ...b, share, T, delM, sentM, sentD:sentM / MD, delD:delM / MD, adsM, adsD:adsM / MD, nonAds, cogsM, contribM:T - nonAds - adsM,
+        piecesM:b.pieceCost ? cogsM / b.pieceCost : 0 }; });
+    const P_ = k => plan.reduce((a, b) => a + (b[k] || 0), 0);
+    const sentD = P_('sentD');
+    // 👥 الموظفين: الطاقة الحالية = أوردرات اليوم ÷ عدد الموظفين (لو مااتكتبتش)
+    const staffNow = cfg.staff != null && cfg.staff !== '' ? +cfg.staff : Math.max(1, Math.round((sn.fixed.salaries || 0) / (+cfg.salary || 8000)));
+    const cap = cfg.cap != null && cfg.cap !== '' ? +cfg.cap : (staffNow ? now.opd / staffNow : 0);
+    const staffNeed = cap ? Math.ceil(sentD / cap) : staffNow, hires = Math.max(0, staffNeed - staffNow);
+    const fixedPlan = fixedNow + hires * (+cfg.salary || 8000);
+    const contribPlan = P_('contribM'), netPlan = contribPlan - fixedPlan;
+    // 🔧 لو الصافي أقل من الهدف: الـ CPA لازم ينزل قد إيه، أو هامش البيع يزيد قد إيه
+    const adsPlan = P_('adsM'), gap = cfg.net - netPlan;
+    const cpaCut = gap > 0 && adsPlan ? Math.min(1, gap / adsPlan) : 0;
+    const priceUp = gap > 0 ? gap / cfg.sales : 0;
+    const cogsPlan = P_('cogsM');
+    const cash = adsPlan / MD * (+cfg.collectDays || 10) + cogsPlan / MD * (+cfg.stockDays || 15);
+    return { D, MD, B, plan, now, fixedNow, fixedPlan, staffNow, cap, staffNeed, hires, contribPlan, netPlan, adsPlan, gap, cpaCut, priceUp, cogsPlan, cash, sentD, delD:P_('delD'), piecesM:P_('piecesM') };
+  }
+
+  function recs(X){
+    const out = [], c = S.cfg;
+    out.push(['', `📏 الأرقام دي مبنية على <b>${X.D} أيام بس</b> — اعتبرها اتجاه مش حقيقة. كل ما الشهر يمشي دوس ⚙️ احسب تاني بمدة أطول عشان الخطة تبقى أدق.`]);
+    const mult = X.now.spd ? (c.sales / X.MD) / X.now.spd : 0;
+    out.push([mult > 1.5 ? 'w' : 'g', `📈 المبيعات دلوقتي ماشية <b>${F(X.now.spd)} ج في اليوم</b> (يعني حوالي ${M(X.now.monthSales)} في الشهر). الهدف محتاج <b>${F(c.sales / X.MD)} ج في اليوم</b> = <b>×${mult.toFixed(1)}</b> من الحالي.`]);
+    out.push(['', `📢 الإعلانات: دلوقتي ${F(X.now.apd)} ج في اليوم ← محتاجة حوالي <b>${F(X.adsPlan / X.MD)} ج في اليوم</b> (${M(X.adsPlan)} في الشهر)، على أساس إن الـ CPA هيزيد ${c.cpaUp}% مع التوسع. زوّد الصرف على مراحل (مثلًا +30% كل أسبوع) وعلى البراندات اللي هامشها أعلى الأول.`]);
+    if(X.hires > 0) out.push(['w', `👥 <b>محتاج تعيّن حوالي ${X.hires} موظف</b> (خدمة عملاء + تجهيز): عشان توصل لـ ${F(X.sentD)} أوردر في اليوم، والموظف دلوقتي بيشيل حوالي ${F1(X.cap)} أوردر في اليوم (${X.staffNow} موظف). ده هيزوّد الرواتب ${M(X.hires * (+c.salary || 8000))} في الشهر — ابدأ بالتعيين قبل ما تزوّد الإعلانات بأسبوع عشان التدريب.`]);
+    else out.push(['g', `👥 الموظفين الحاليين (${X.staffNow}) يكفوا الحجم المطلوب على الطاقة الحالية.`]);
+    const pcs = X.plan.filter(p => p.piecesM > 0);
+    if(pcs.length) out.push(['w', `📦 <b>البضاعة:</b> محتاج حوالي <b>${F(X.piecesM)} قطعة في الشهر</b> (${pcs.map(p => `${p.l} ${F(p.piecesM)}`).join(' · ')}) = ${F(X.piecesM / X.MD)} قطعة في اليوم. خلّي عندك مخزون يكفي ${c.stockDays} يوم على الأقل (≈ ${F(X.piecesM / X.MD * c.stockDays)} قطعة) واتفق مع المورد على توريد أسبوعي.`]);
+    out.push(['', `🧾 تكلفة البضاعة الإجمالية للخطة حوالي <b>${M(X.cogsPlan)}</b> في الشهر.`]);
+    out.push(['w', `💵 <b>الكاش اللي محتاجه يكون جاهز:</b> حوالي <b>${M(X.cash)}</b> = إعلانات ${c.collectDays} يوم (لحد ما فلوس QP توصل) + بضاعة ${c.stockDays} يوم.`]);
+    X.plan.filter(p => p.delR && p.delR < .45).forEach(p => out.push(['r', `🚚 ${p.l}: نسبة التسليم بعد التوقع <b>${P(p.delR)}</b> — ضعيفة. كل أوردر مش بيتسلم بتدفع إعلانه وشحنه على الفاضي. ركّز على تأكيد الأوردرات بالتليفون/واتساب قبل الشحن، وراجع المحافظات اللي بترجع كتير.`]));
+    X.plan.filter(p => p.contrib < 0).forEach(p => out.push(['r', `⛔ ${p.l}: بيخسر قبل المصاريف الثابتة (${M(p.contrib)} في ${X.D} أيام). ماتزوّدش إعلاناته غير لما الـ CPA ينزل أو السعر/الباكدج يتظبط.`]));
+    const best = X.plan.filter(p => p.r2 > 0).sort((a, b) => (b.contrib / b.r2) - (a.contrib / a.r2))[0];
+    if(best) out.push(['g', `⭐ أعلى هامش دلوقتي: <b>${best.l}</b> (${P(best.contrib / best.r2)} بعد الإعلانات والتكاليف المتغيرة) — ده أولى براند تزوّد عليه الصرف. تقدر تعلّي نصيبه في جدول الخطة وتشوف الصافي بيتغير إزاي.`]);
+    if(X.gap > 0) out.push(['r', `🎯 بالأرقام الحالية الصافي المتوقع <b>${M(X.netPlan)}</b> — ناقص <b>${M(X.gap)}</b> عن الـ ${M(c.net)}. عشان توصل: يا إما الـ CPA ينزل <b>${P(X.cpaCut)}</b>، يا إما متوسط الأوردر يزيد حوالي <b>${P(X.priceUp)}</b> (أبسيل / باكدجات أكبر / رفع سعر)، أو خليط منهم — وتحسين نسبة التسليم بيقلل الاتنين.`]);
+    else out.push(['g', `🎯 بالأرقام الحالية الصافي المتوقع <b>${M(X.netPlan)}</b> — فوق هدف الـ ${M(c.net)} بـ ${M(-X.gap)}. التحدي الحقيقي هو الحجم (الإعلانات والموظفين والبضاعة) مش الهامش.`]);
+    out.push(['', `🏢 المصاريف الثابتة بعد التعيين حوالي ${M(X.fixedPlan)} في الشهر = ${P(X.fixedPlan / c.sales)} من المبيعات — مع الحجم الكبير بتبقى نسبة صغيرة، فالتوسع نفسه بيحسّن الهامش.`]);
+    return out;
+  }
+
+  function draw(){
+    if(!isPL()) return; const main = document.getElementById('main'); if(!main) return;
+    if(!window.planOK()){ main.innerHTML = '<div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1></div><div class="card"><p class="none">القسم ده لفادي وبيتر بس.</p></div>'; return; }
+    const c = S.cfg, sn = S.snap, X = compute(), R = first3();
+    const inp = (k, v, w) => `<input class="pl-in${S.cfg[k] != null && S.cfg[k] !== '' && S.cfg[k] !== DEF[k] ? ' ed' : ''}" data-pc="${k}" type="number" value="${v ?? ''}" ${w ? `style="width:${w}px"` : ''}>`;
+    let h = `<div class="pl-wrap"><div class="pagehead"><h1>🎯 خطة الـ 10 مليون</h1><p>هدف الشهر: <b>${M(c.sales)} مبيعات</b> و <b>${M(c.net)} صافي ربح</b> — محسوبة من أرقام أول 3 أيام في الشهر (بعد التوقع).</p></div>
+      <div class="card"><h3>⚙️ الأرقام اللي الخطة مبنية عليها</h3>
+        <div class="pl-row"><button class="mockbtn" id="plCalc" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳ بيحسب...' : `⚙️ احسب أول 3 أيام (${R.from.slice(8)}–${R.to.slice(8)} ${R.from.slice(0, 7)})`}</button>
+          ${sn ? `<span>آخر حسبة: <b>${esc(sn.from)} ← ${esc(sn.to)}</b> (${sn.days} أيام) · ${new Date(sn.at).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })}${sn.by ? ' · ' + esc(sn.by) : ''}</span>` : '<span>لسه مفيش أرقام — دوس ⚙️ احسب.</span>'}
+          <span style="font-weight:700">${esc(S.msg)}</span></div>
+        <p class="pl-note">الزرار بيفتح الأرباح ويحسب المدة دي (محتاج تكون داخل QP) ويرجعك هنا. الأرقام بتتسيف فتقدر تفتح الخطة بعد كده من غير ما تحسب تاني.</p></div>`;
+    if(!X){ main.innerHTML = h + '</div>'; wire(); return; }
+    const pct = Math.max(0, Math.min(1, X.netPlan / c.net));
+    h += `<div class="card"><h3>📊 الصورة في سطرين</h3><div class="pl-kpis">
+        <div class="pl-k"><span>المبيعات في اليوم دلوقتي</span><b>${F(X.now.spd)} ج</b><small>≈ ${M(X.now.monthSales)} في الشهر</small></div>
+        <div class="pl-k hi"><span>المطلوب في اليوم</span><b>${F(c.sales / X.MD)} ج</b><small>×${(X.now.spd ? c.sales / X.MD / X.now.spd : 0).toFixed(1)} من الحالي</small></div>
+        <div class="pl-k ${X.now.monthNet >= 0 ? 'good' : 'bad'}"><span>الصافي لو كملنا كده</span><b>${M(X.now.monthNet)}</b><small>في الشهر</small></div>
+        <div class="pl-k ${X.netPlan >= c.net ? 'good' : 'bad'}"><span>الصافي المتوقع بالخطة</span><b>${M(X.netPlan)}</b><small>الهدف ${M(c.net)}</small><div class="pl-bar"><i style="width:${Math.round(pct * 100)}%;background:${pct >= 1 ? '#2f7d55' : '#d69e2e'}"></i></div></div>
+        <div class="pl-k"><span>أوردرات تتبعت في اليوم</span><b>${F(X.sentD)}</b><small>دلوقتي ${F(X.now.opd)}</small></div>
+        <div class="pl-k"><span>إعلانات في الشهر</span><b>${M(X.adsPlan)}</b><small>${F(X.adsPlan / X.MD)} ج في اليوم</small></div>
+        <div class="pl-k ${X.hires ? 'bad' : 'good'}"><span>موظفين</span><b>${X.staffNeed}</b><small>${X.hires ? `+${X.hires} عن الحالي (${X.staffNow})` : 'زي الحالي'}</small></div>
+        <div class="pl-k"><span>كاش لازم يكون جاهز</span><b>${M(X.cash)}</b><small>إعلانات + بضاعة</small></div>
+      </div></div>`;
+    h += `<div class="card"><h3>📍 الوضع الحالي (أول ${X.D} أيام — بعد التوقع)</h3><div class="pl-t"><table class="pr"><tr><th>البراند</th><th>أوردرات/يوم</th><th>تسليم بعد التوقع</th><th>AOV</th><th>مبيعات/يوم</th><th>إعلانات/يوم</th><th>CPA (لكل أوردر اتبعت)</th><th>CPA (لكل متسلم)</th><th>صافي بعد التوقع</th><th>هامش الصافي</th></tr>
+      ${X.B.map(b => `<tr><td class="lbl">${b.l}</td><td>${F1(b.opd)}</td><td>${P(b.delR)}</td><td>${F(b.aov)}</td><td>${F(b.spd)}</td><td>${F(b.apd)}</td><td>${F(b.cpa)}</td><td>${F(b.cpaDel)}</td><td style="color:${b.n2 >= 0 ? '#2f7d55' : '#b3261e'};font-weight:700">${F(b.n2)}</td><td>${P(b.margin)}</td></tr>`).join('')}
+      <tr class="total"><td class="lbl">الإجمالي</td><td>${F1(X.now.opd)}</td><td>${P(X.now.n ? X.now.D2 / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.r2 / X.now.D2 : 0)}</td><td>${F(X.now.spd)}</td><td>${F(X.now.apd)}</td><td>${F(X.now.n ? X.now.ads / X.now.n : 0)}</td><td>${F(X.now.D2 ? X.now.ads / X.now.D2 : 0)}</td><td>${F(X.now.n2)}</td><td>${P(X.now.r2 ? X.now.n2 / X.now.r2 : 0)}</td></tr></table></div></div>`;
+    h += `<div class="card"><h3>🗺️ الخطة لكل براند (في الشهر)</h3>
+      <div class="pl-row" style="margin-bottom:10px">🎯 هدف المبيعات ${inp('sales', c.sales, 120)} · صافي الربح ${inp('net', c.net, 120)} · زيادة الـ CPA مع التوسع ${inp('cpaUp', c.cpaUp, 60)}% · مرتب الموظف الجديد ${inp('salary', c.salary)} · عدد الموظفين دلوقتي ${inp('staff', c.staff ?? X.staffNow, 60)} · أوردرات/موظف/يوم ${inp('cap', c.cap ?? Math.round(X.cap * 10) / 10, 70)} · مخزون يكفي ${inp('stockDays', c.stockDays, 60)} يوم · فلوس QP بتوصل بعد ${inp('collectDays', c.collectDays, 60)} يوم</div>
+      <div class="pl-t"><table class="pr"><tr><th>البراند</th><th>نصيبه من المبيعات</th><th>المبيعات</th><th>أوردرات تتبعت/يوم</th><th>تتسلم/يوم</th><th>إعلانات/الشهر</th><th>إعلانات/يوم</th><th>بضاعة/الشهر</th><th>قطع/الشهر</th><th>ربح قبل الثابت</th></tr>
+      ${X.plan.map(p => `<tr><td class="lbl">${p.l}</td><td><input class="pl-in${c.share[p.k] != null && c.share[p.k] !== '' ? ' ed' : ''}" data-psh="${p.k}" type="number" step="1" value="${Math.round(p.share * 1000) / 10}" style="width:70px">%</td><td>${M(p.T)}</td><td>${F1(p.sentD)}</td><td>${F1(p.delD)}</td><td>${M(p.adsM)}</td><td>${F(p.adsD)}</td><td>${M(p.cogsM)}</td><td>${p.piecesM ? F(p.piecesM) : '—'}</td><td style="color:${p.contribM >= 0 ? '#2f7d55' : '#b3261e'};font-weight:700">${M(p.contribM)}</td></tr>`).join('')}
+      <tr class="total"><td class="lbl">الإجمالي</td><td>100%</td><td>${M(c.sales)}</td><td>${F1(X.sentD)}</td><td>${F1(X.delD)}</td><td>${M(X.adsPlan)}</td><td>${F(X.adsPlan / X.MD)}</td><td>${M(X.cogsPlan)}</td><td>${X.piecesM ? F(X.piecesM) : '—'}</td><td>${M(X.contribPlan)}</td></tr>
+      <tr><td class="lbl">🏢 المصاريف الثابتة</td><td colspan="9" style="text-align:right"><b style="color:#b3261e">-${M(X.fixedPlan)}</b> <small style="color:var(--muted)">(رواتب + إيجار + برامج + تشغيل + كهربا${X.hires ? ` — شاملة ${X.hires} موظف جديد` : ''})</small></td></tr>
+      <tr class="total"><td class="lbl">✅ صافي الربح المتوقع</td><td colspan="9" style="text-align:right"><b style="color:${X.netPlan >= c.net ? '#2f7d55' : '#b3261e'};font-size:16px">${M(X.netPlan)}</b> <small>الهدف ${M(c.net)} · ${X.netPlan >= c.net ? '✅ فوقه بـ ' + M(X.netPlan - c.net) : '⚠️ ناقص ' + M(c.net - X.netPlan)}</small></td></tr></table></div>
+      <p class="pl-note">النصيب الافتراضي = نسبة كل براند من المبيعات دلوقتي. غيّره (الخانة بتخضر) وكل الأرقام بتتحسب على طول. الإعلانات = الأوردرات اللي هتتبعت × الـ CPA الحالي × زيادة التوسع. البضاعة والشحن والهوالك والعمولة بنفس نسبتهم من المبيعات دلوقتي.</p>
+      <div class="pl-row" style="margin-top:8px"><button class="mockbtn" id="plSave">💾 احفظ الأرقام دي</button><button class="mockbtn" id="plReset">↺ رجّع الافتراضي</button><span id="plSaveMsg" style="font-weight:700"></span></div></div>`;
+    h += `<div class="card"><h3>💡 توصيات — محتاج تزوّد إيه؟</h3><ul class="pl-rec">${recs(X).map(([cl, t]) => `<li class="${cl}">${t}</li>`).join('')}</ul></div></div>`;
+    main.innerHTML = h; wire();
+  }
+  function wire(){
+    const m = document.getElementById('main'); if(!m) return;
+    const b = m.querySelector('#plCalc'); if(b) b.onclick = recalc;
+    m.querySelectorAll('[data-pc]').forEach(i => i.onchange = () => { S.cfg[i.dataset.pc] = i.value === '' ? null : +i.value; draw(); });
+    m.querySelectorAll('[data-psh]').forEach(i => i.onchange = () => { S.cfg.share[i.dataset.psh] = i.value === '' ? null : +i.value; draw(); });
+    const sv = m.querySelector('#plSave'); if(sv) sv.onclick = async () => { const r = await kvSet('plan10m_cfg', S.cfg); const e = document.getElementById('plSaveMsg'); if(e) e.textContent = r === 'ok' ? '✅ اتسيف' : r === 'local' ? '💾 اتسيف على الجهاز ده بس' : '⚠️ ماتسيفش — جرّب تاني'; };
+    const rs = m.querySelector('#plReset'); if(rs) rs.onclick = () => { S.cfg = { ...DEF, share:{} }; draw(); };
+  }
+  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/plan10m')); draw(); if(!S.loaded){ S.loaded = true; load(); } }
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); if(isPL()) mount(); };
+  window.addEventListener('hashchange', () => { if(isPL()) setTimeout(mount, 0); });
+  // 🔒 اللينك في القائمة: فادي وبيتر بس
+  const navFix = () => { const a = document.querySelector('#sidebar a.navlink[href="#/plan10m"]'); if(a) a.style.display = window.planOK() ? '' : 'none'; };
+  setInterval(navFix, 1500);
+  const w = setInterval(() => { if(who().id && sb()){ clearInterval(w); navFix(); if(isPL()) mount(); } }, 700);
+  window.Plan10M = { compute:() => compute(), takeSnap, setSnap:s => { S.snap = s; draw(); }, state:() => S };
 })();
 </script>
 
