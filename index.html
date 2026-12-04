@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -1664,7 +1664,7 @@ function prPiecesModal(b, onlyBad){
   // كل أوردرات البراند (مش المتسلّم بس) عشان نعرف اتسلم كام من كل مقاس وشكل
   // 📦 "عدد القطع N" مكتوب في الأوردر ← ده العدد، والأوردر مفهوم (التحليل للتفاصيل بس: المقاسات والأشكال)
   const L=rows.map(r=>{ const c=r[PR_contentsCol-1], t=window.piecesTag(c); let x=OB.explain(t>0?window.piecesStrip(c):c,r[PR_priceCol-1],bk);
-    if(t>0) x={...x, n:t, unknown:[], items:['📦 مكتوب في الأوردر: عدد القطع '+t].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️/.test(i)))};
+    if(t>0) x={...x, n:t, unknown:[], items:['📦 مكتوب في الأوردر: عدد القطع '+t].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️|مش مفهوم|من السعر/.test(i)))};
     return {r,del:isDel(r),x}; });
   const esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const F={st:'del',n:onlyBad?'bad':'',size:'',color:''};
