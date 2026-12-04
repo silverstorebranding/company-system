@@ -1037,7 +1037,23 @@ window.piecesStrip = c => String(c||'').replace(/^\s*عدد\s*القطع\s*[:：
 window.piecesLine = (n, c) => { const d = window.piecesStrip(c); return n > 0 ? ('عدد القطع ' + n + ' : ' + d).trim() : d; };
 window.piecesTag = c => { const m=/عدد\s*القطع\s*[:：]?\s*([0-9٠-٩]+)/.exec(String(c||'')); return m ? parseInt(m[1].replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10)||0 : 0; };   // 💵 سعر القطعة الطبيعي (Kidzzly / Bunny) — برا الرينج = العدّ غلط
 // عدد القطع: من تحليل المكونات لو متاح، وإلا الطريقة القديمة
+// ✍️ عدد قطع اتكتب بإيدك لأوردر مش مفهوم (app_kv: pr_pieces_fix = {map:{<براند|المحتوى|السعر>:<العدد>}}) — بيتطبق دايمًا على نفس المحتوى بنفس السعر
+window.__pcsFix={};
+const prPcsKey=(b,ct,price)=>String(b||'')+'|'+String(ct||'').replace(/\s+/g,' ').trim().toLowerCase()+'|'+Math.round(prNum(price));
+async function prPcsLoad(){ try{ window.__pcsFix=JSON.parse(localStorage.getItem('pr_pieces_fix')||'{}'); }catch(e){}
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
+  try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_pieces_fix').maybeSingle(); if(data&&data.value&&data.value.map){ window.__pcsFix=data.value.map; try{localStorage.setItem('pr_pieces_fix',JSON.stringify(data.value.map));}catch(e){} } }catch(e){} }
+async function prPcsSave(key,n){
+  const M=window.__pcsFix=window.__pcsFix||{}; if(n>0) M[key]=n; else delete M[key];
+  try{localStorage.setItem('pr_pieces_fix',JSON.stringify(M));}catch(e){}
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return 'local';
+  const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
+  try{ const {data}=await c.from('app_kv').select('value').eq('key','pr_pieces_fix').maybeSingle(); const map={...((data&&data.value&&data.value.map)||{})};
+    if(n>0) map[key]=n; else delete map[key];
+    const {error}=await c.from('app_kv').upsert({key:'pr_pieces_fix',value:{map},updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''});
+    if(error) throw error; window.__pcsFix=map; try{localStorage.setItem('pr_pieces_fix',JSON.stringify(map));}catch(e){} return 'ok'; }catch(e){ return 'err'; } }
 function prPiecesSmart(contents, price, brand){
+  {const fx=(window.__pcsFix||{})[prPcsKey(brand,contents,price)]; if(fx>0) return +fx;} // ✍️ اتحدد بإيدك
   {const lk=cbLike(brand); if(lk) return prPiecesSmart(contents, price, lk);} // 🏷️ براند جديد = نفس عدّ قطع البراند اللي بيتعامل زيه
   {const t=window.piecesTag(contents); if(t>0) return t;} // 📦 "عدد القطع: N" مكتوب في الأوردر
   {const pm=window.PR_PRICE_PCS&&window.PR_PRICE_PCS[brand], k=String(Math.round(prNum(price))); if(pm&&pm[k]!=null&&pm[k]!=='') return +pm[k];} // 💲 السعر متسجل جواه كام قطعة
@@ -1328,6 +1344,7 @@ function prProcess(rows){
   const byBrand={}; PR_BRANDS.forEach(b=>byBrand[b]=[]);
   prUnbranded=[]; prHiddenRows=[]; prTotalRows=rows.length;
   // 🏆 أوردرات Squad اللي ملقيناش مصدرها بتتحسب على DREAM — وأي براند مش في الأرباح (Socky / Bloom ...) مش محسوب
+  if(!window.__prPcsLoaded&&!window.__prPcsLoading){ window.__prPcsLoading=true; prPcsLoad().then(()=>{ window.__prPcsLoaded=true; if(Object.keys(window.__pcsFix||{}).length&&window.__prLastRows)prProcess(window.__prLastRows); }); }
   if(!window.__prOBLoaded&&!window.__prOBLoading){ window.__prOBLoading=true; prOBLoad().then(()=>{ window.__prOBLoaded=true; if(Object.keys(window.__prOrderBrand||{}).length&&window.__prLastRows)prProcess(window.__prLastRows); }); }
   const OBM=window.__prOrderBrand||{};
   prSquadN={}; rows.forEach(r=>{const ob=OBM[prOrderKey(r)]; r.__ob=ob||''; if(ob==='none'){prHiddenRows.push(r);return;} let b=ob||prGetBrand(r[PR_notesCol-1]); if(b==='squad'){b='dream'; r.squad=true;} if(r.squad&&b) prSquadN[b]=(prSquadN[b]||0)+1; if(PR_HIDDEN_BRANDS.includes(b)){prHiddenRows.push(r);return;} if(b&&byBrand[b])byBrand[b].push(r); else prUnbranded.push(r);});
@@ -1716,7 +1733,9 @@ function prPiecesModal(b, onlyBad){
   // 📦 "عدد القطع N" مكتوب في الأوردر ← ده العدد، والأوردر مفهوم (التحليل للتفاصيل بس: المقاسات والأشكال)
   const L=rows.map(r=>{ const c=r[PR_contentsCol-1], t=window.piecesTag(c); let x=OB.explain(t>0?window.piecesStrip(c):c,r[PR_priceCol-1],bk);
     if(t>0) x={...x, n:t, unknown:[], items:['📦 مكتوب في الأوردر: عدد القطع '+t].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️|مش مفهوم|من السعر/.test(i)))};
-    return {r,del:isDel(r),x}; });
+    const k=prPcsKey(b,c,r[PR_priceCol-1]), bad=!(t>0)&&!!(x.unknown.length||x.items.some(i=>/كل سطر قطعة|⚠️/.test(i)));
+    const fx=(window.__pcsFix||{})[k]; if(fx>0) x={...x, n:+fx, unknown:[], items:['✍️ اتحدد بإيدك: '+fx+' قطعة'].concat((x.items||[]).filter(i=>!/كل سطر قطعة|⚠️|مش مفهوم|من السعر/.test(i)))};
+    return {r,del:isDel(r),x,k,fix:fx>0,bad0:bad}; });
   const esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const F={st:'del',n:onlyBad?'bad':'',size:'',color:''};
   const wrap=document.createElement('div'); wrap.className='gpm'; document.body.appendChild(wrap);
@@ -1724,7 +1743,7 @@ function prPiecesModal(b, onlyBad){
   const agg=(list,field)=>{ const m={}; list.forEach(o=>Object.entries(o.x[field]||{}).forEach(([k,v])=>{ const a=m[k]=m[k]||{t:0,d:0}; a.t+=num0(v); if(o.del) a.d+=num0(v); })); return Object.entries(m).sort((a,b)=>b[1].t-a[1].t); };
   const draw=()=>{
     const base=L.filter(o=>F.st==='all'||(F.st==='del'?o.del:!o.del));
-    const R=base.filter(o=>(!F.n||(F.n==='bad'?(o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))):String(o.x.n)===F.n))&&(!F.size||(o.x.sizes||{})[F.size])&&(!F.color||(o.x.colors||{})[F.color]));
+    const R=base.filter(o=>(!F.n||(F.n==='bad'?(o.fix||o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))):String(o.x.n)===F.n))&&(!F.size||(o.x.sizes||{})[F.size])&&(!F.color||(o.x.colors||{})[F.color]));
     const tot=R.reduce((s,o)=>s+o.x.n,0), dist={}; base.forEach(o=>dist[o.x.n]=(dist[o.x.n]||0)+1);
     const SZ=agg(L.filter(o=>!F.color||(o.x.colors||{})[F.color]),'sizes'), CL=agg(L.filter(o=>!F.size||(o.x.sizes||{})[F.size]),'colors');
     const allPcs=L.reduce((s,o)=>s+o.x.n,0), delPcs=L.filter(o=>o.del).reduce((s,o)=>s+o.x.n,0);
@@ -1739,9 +1758,14 @@ function prPiecesModal(b, onlyBad){
       ${SZ.length||CL.length?`<div class="gpm-sums">${sumT(SZ,'📏 المقاس','size')}${sumT(CL,'🎨 الشكل / اللون','color')}</div><p class="gpm-n" style="padding-top:0">دوس على أي مقاس أو شكل عشان تفلتر بيه.</p>`:''}
       <div class="gpm-t"><table class="pr"><tr><th>#</th><th>الحالة</th><th>السعر</th><th>المحتوى (زي ما هو في الشيت)</th><th>اتعدّ</th><th>إزاي</th></tr>
       ${R.slice(0,800).map((o,i)=>`<tr class="${o.x.unknown.length||o.x.items.some(t=>/كل سطر قطعة|⚠️/.test(t))?'gWarn':''}"><td>${i+1}</td><td>${o.del?'✅':'⏳ '+esc2(o.r[PR_statusCol-1]||'')}</td><td>${prFmt(prNum(o.r[PR_priceCol-1]))}</td><td style="white-space:normal;text-align:right;max-width:420px;font-size:12.5px">${esc2(o.r[PR_contentsCol-1])}</td>
-        <td><b>${o.x.n}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px">${o.x.items.map(esc2).join('<br>')}${o.x.unknown.length?`<br><span style="color:#b3261e">مش مفهوم ← اتحسب ${o.x.guessed}: ${o.x.unknown.map(esc2).join(' / ')}</span>`:''}</td></tr>`).join('')}
+        <td>${(o.bad0||o.fix)?`<input type="number" min="0" step="1" value="${o.x.n}" data-pfk="${esc2(o.k)}" title="اكتب العدد الصح — بيتسيف ويتحسب في الأرباح دايمًا" style="width:62px;padding:4px;font:inherit;font-weight:700;text-align:center;border:1.5px solid ${o.fix?'#2f7d55':'#d69e2e'};border-radius:7px;background:${o.fix?'#eef8f1':'#fffaf0'}">${o.fix?'<br><small style="color:#2f7d55">✔️ متسيف</small>':''}`:`<b>${o.x.n}</b>`}</td><td style="white-space:normal;text-align:right;font-size:12.5px">${o.x.items.map(esc2).join('<br>')}${o.x.unknown.length?`<br><span style="color:#b3261e">مش مفهوم ← اتحسب ${o.x.guessed}: ${o.x.unknown.map(esc2).join(' / ')}</span>`:''}</td></tr>`).join('')}
       <tr class="total"><td colspan="4">الإجمالي (${R.length} أوردر)</td><td>${prFmt(tot)}</td><td></td></tr></table></div>
-      <p class="gpm-n">لو عدد أوردر غلط: اعمل قاعدة في 🧩 تحليل المكونات ← 🏷️ ${bk==='rs'?'👶 RS':bk==='kidzzly'?'🧸 Kidzzly':bk} ← ✍️ قواعدك، وشغّل التقرير تاني.</p></div>`;
+      <p class="gpm-n">✍️ الأوردرات المش مفهومة قدامها خانة: اكتب العدد الصح ← بيتسيف وبيتحسب في الأرباح على طول، ودايمًا أي أوردر بنفس المحتوى ونفس السعر هيتعدّ كده. <span data-pfmsg style="font-weight:700"></span></p></div>`;
+    wrap.querySelectorAll('[data-pfk]').forEach(inp=>inp.onchange=async()=>{ const n=Math.max(0,parseInt(inp.value,10)||0), k=inp.dataset.pfk, m=wrap.querySelector('[data-pfmsg]'); if(m) m.textContent='⏳ بيتسيف...';
+      const res=await prPcsSave(k,n);
+      L.forEach(o=>{ if(o.k!==k) return; if(n>0){ o.fix=true; o.x={...o.x, n, unknown:[], items:['✍️ اتحدد بإيدك: '+n+' قطعة']}; } else { o.fix=false; } });
+      try{ prProcess(window.__prLastRows); }catch(e){}
+      draw(); const m2=wrap.querySelector('[data-pfmsg]'); if(m2) m2.textContent=res==='ok'?'✅ اتسيف واتحسب في الأرباح':res==='local'?'💾 اتسيف على الجهاز ده بس':'⚠️ ماتسيفش على السيستم — جرّب تاني'; });
     wrap.querySelectorAll('[data-f]').forEach(x=>x.onclick=()=>{F.n=x.dataset.f;draw();});
     wrap.querySelectorAll('[data-st]').forEach(x=>x.onclick=()=>{F.st=x.dataset.st;draw();});
     wrap.querySelectorAll('[data-pick]').forEach(x=>x.onclick=()=>{const k=x.dataset.pick; F[k]=F[k]===x.dataset.v?'':x.dataset.v; draw();});
