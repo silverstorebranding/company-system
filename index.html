@@ -7695,6 +7695,26 @@ async function exportToSheet(btn) {
     if(me && me.is_admin) groups.push({ title:'الإدارة', items:[{ label:'⚙️ الحسابات والصلاحيات', href:'#/admin' }] });
     return groups;
   }
+  // 📋 القايمة = كل اللي ظاهر في القايمة الجانبية (بنفس مجموعاتها وبعد فلترة الصلاحيات) + أي قسم تاني من الصلاحيات مش فيها
+  function allMenuGroups(){
+    const side = document.getElementById('sidebar'), seen = new Set(), out = [];
+    const shown = el => { for(let e = el; e && e !== side; e = e.parentElement){ if(getComputedStyle(e).display === 'none') return false; } return true; };
+    const norm = h => String(h || '').trim();
+    if(side){
+      const ib = side.querySelector('#ibTop');
+      side.querySelectorAll('.grp').forEach(g => { if(!shown(g)) return;
+        const t = (g.querySelector('.grp-title') || {}).textContent || '';
+        const items = [...g.querySelectorAll('a[href^="#/"]')].filter(a => shown(a) && canSee(a.getAttribute('href'))).map(a => {
+          const c = a.cloneNode(true); c.querySelectorAll('.ib-badge').forEach(x => { if(!x.textContent.trim() || !x.classList.contains('on')) x.remove(); });
+          return { label:c.textContent.replace(/\s+/g, ' ').trim(), href:norm(a.getAttribute('href')) }; })
+          .filter(x => x.label && !seen.has(x.href) && seen.add(x.href));
+        if(items.length) out.push({ title:t.trim() || 'الأقسام', items }); });
+    }
+    // اللي في الصلاحيات ومش ظاهر في الجانبية (الرسايل، الإدارة، راتبي ...)
+    mySections().forEach(g => { const items = g.items.filter(x => !seen.has(norm(x.href)) && seen.add(norm(x.href)));
+      if(!items.length) return; const ex = out.find(o => o.title === g.title); if(ex) ex.items.push(...items); else out.push({ title:g.title, items }); });
+    return out;
+  }
   function onMenuKey(e){ if(e.key === 'Escape') closeMyMenu(); }
   function closeMyMenu(){
     const m = document.getElementById('myMenu'); if(m) m.remove();
@@ -7703,7 +7723,7 @@ async function exportToSheet(btn) {
   function openMyMenu(){
     if(!me) return;
     closeMyMenu();
-    const groups = mySections();
+    const groups = allMenuGroups();
     const count = groups.reduce((s, g) => s + g.items.length, 0);
     const cur = location.hash || '#/home';
     const bg = document.createElement('div');
