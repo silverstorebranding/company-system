@@ -22871,7 +22871,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const perCre = +c.perCre || 3000, life = +c.creLife || 7, ppo = (B.reduce((a, b) => a + (b.ppo || 0) * b.share, 0)) || 3.5;
     const capPrep = (+c.staff || X.staffNow) * (+c.cap || X.cap);
     // 🗓️ الشهر المستهدف: الشهر ده — إلا لو فاضل أقل من 10 أيام، يبقى الشهر الجاي كله
-    const nextM = dim - startDay + 1 < 10, tM = nextM ? (today.getMonth() + 1) % 12 : today.getMonth();
+    const nextM = false, tM = nextM ? (today.getMonth() + 1) % 12 : today.getMonth();
     const tDim = nextM ? new Date(today.getFullYear(), today.getMonth() + 2, 0).getDate() : dim;
     const daysToEnd = nextM ? dim - startDay + 1 + tDim : dim - startDay + 1;
     const totalDays = Math.min(70, Math.max(daysToEnd, reach + 3));
@@ -22887,8 +22887,8 @@ table.cs tr.cs-open td{background:#fff7dd}
         const dt = new Date(today); dt.setDate(today.getDate() + d); const inM = dt.getMonth() === tM; if(inM) cum += sales;
         L.push({ d, dt, spend, prog, cpa, sent, dl, sales, cum, month:inM }); }
       return { g, capped, L, cum }; };
-    let lo = a0, hi = a0 * 400, SIM = sim(lo), aT = a0;
-    if(SIM.cum < c.sales){ for(let it = 0; it < 60; it++){ const mid = (lo + hi) / 2; if(sim(mid).cum < c.sales) lo = mid; else hi = mid; } SIM = sim(hi); aT = hi; }
+    // الصرف عند المعدل = صرف شهر الـ 10 مليون ÷ 30 — والشهر ده بيقفل على اللي الزيادة التدريجية توصله
+    const aT = X.adsPlan / MD, SIM = sim(aT);
     const g = SIM.g, capped = SIM.capped, reachable = SIM.cum >= c.sales * .995;
     const loadAt = d => { const x = SIM.L[Math.min(d, SIM.L.length - 1)]; return x.sent + X.otherOpd; };
     const hireMarks = [];
@@ -22958,10 +22958,17 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div class="pl-k hi"><span>CPA لكل أوردر اتبعت</span><b>≤ ${F(cpaMax)} ج</b><small>دلوقتي ${F(cpaNow)} · لكل متسلم ≤ ${F(cpaMaxDel)}</small></div>
         <div class="pl-k hi"><span>متوسط الأوردر AOV</span><b>≥ ${F(aovPlan)} ج</b><small>دلوقتي ${F(now.D2 ? now.r2 / now.D2 : 0)}</small></div>
         <div class="pl-k hi"><span>التسليم بعد التوقع</span><b>≥ ${P(delR)}</b><small>كل +5% = توفير ~${M(dl5)} إعلانات في الشهر</small></div>
-        <div class="pl-k hi"><span>أوردرات تتبعت في اليوم (متوسط الشهر)</span><b>${F(TOT.sent * avgD)}</b><small>دلوقتي ${F(now.opd)} · في الذروة ${F(peak.sent)} · تتسلم ${F(TOT.dl * avgD)}</small></div>
-        <div class="pl-k"><span>إعلانات في اليوم</span><b>${F(TOT.spend * avgD)} ج</b><small>دلوقتي ${F(now.apd)} · في الذروة ${F(aT)} · الشهر ${M(TOT.spend)}</small></div>
-        <div class="pl-k"><span>مبيعات في اليوم</span><b>${F(TOT.sales * avgD)} ج</b><small>دلوقتي ${F(now.spd)} · في الذروة ${F(peak.sales)} · الشهر ${M(TOT.sales)}</small></div>
-        <div class="pl-k ${TOT.profit >= c.net ? 'good' : 'bad'}"><span>صافي ربح الشهر (من الجدول يوم بيوم)</span><b>${M(TOT.profit)}</b><small>الهدف ${M(c.net)} · تحصيل ${M(TOT.coll)}</small></div>
+        <div class="pl-k hi"><span>أوردرات تتبعت في اليوم (متوسط ${mName})</span><b>${F(TOT.sent * avgD)}</b><small>دلوقتي ${F(now.opd)} · تتسلم ${F(TOT.dl * avgD)} · عند المعدل ${F(X.sentD)}</small></div>
+        <div class="pl-k"><span>إعلانات في اليوم (متوسط ${mName})</span><b>${F(TOT.spend * avgD)} ج</b><small>دلوقتي ${F(now.apd)} · عند المعدل ${F(aT)}</small></div>
+        <div class="pl-k"><span>مبيعات في اليوم (متوسط ${mName})</span><b>${F(TOT.sales * avgD)} ج</b><small>دلوقتي ${F(now.spd)} · عند المعدل ${F(c.sales / MD)}</small></div>
+      </div>
+      <h4 style="margin:12px 0 6px">📅 شهر ${mName} — من الجدول يوم بيوم (بالزيادة التدريجية)</h4>
+      <div class="pl-kpis">
+        <div class="pl-k"><span>مبيعات ${mName}</span><b>${M(TOT.sales)}</b><small>${P(TOT.sales / c.sales)} من الهدف ${M(c.sales)}</small></div>
+        <div class="pl-k"><span>إعلانات ${mName}</span><b>${M(TOT.spend)}</b><small>${P(TOT.sales ? TOT.spend / TOT.sales : 0)} من المبيعات</small></div>
+        <div class="pl-k"><span>أوردرات ${mName}</span><b>${F(TOT.sent)}</b><small>تتسلم ${F(TOT.dl)}</small></div>
+        <div class="pl-k"><span>تحصيل ${mName}</span><b>${M(TOT.coll)}</b><small>المبيعات اللي فلوسها هتوصل في الشهر</small></div>
+        <div class="pl-k ${TOT.profit >= 0 ? 'good' : 'bad'}"><span>صافي ربح ${mName}</span><b>${M(TOT.profit)}</b><small>الشهر الكامل على المعدل: ${M(X.netPlan)}</small></div>
       </div>
       <p class="pl-note">الكروت اللي فوق = الإجمالي (متوسط البراندين). لو الـ CPA عدّى ${F(cpaMax)} ج لكل أوردر اتبعت → الصافي هيقل عن ${M(c.net)} حتى لو المبيعات وصلت ${M(c.sales)}. وده تفصيل كل براند لوحده 👇</p>
       ${pbHtml}
@@ -22977,7 +22984,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 
       <h4 style="margin:16px 0 6px">📅 3) يوم بيوم — الصرف والأوردرات والكريتيف والأكشنز</h4>
       <div class="pl-row" style="margin-bottom:8px">نوصل للمعدل في ${inp('reachDays', c.reachDays ?? 21, 60)} يوم · أقصى زيادة في اليوم ${inp('dayCap', c.dayCap ?? 20, 60)}% · كريتيف شغال لكل ${inp('perCre', c.perCre ?? 3000, 80)} ج صرف يومي · عمر الكريتيف ${inp('creLife', c.creLife ?? 7, 60)} يوم</div>
-      <p style="margin:0 0 8px;font-size:14px">زيادة الصرف <b>${(g * 100).toFixed(1)}% كل يوم</b>${capped ? ` (متقيّدة بأقصى ${(cap * 100).toFixed(0)}%)` : ''} من ${F(a0)} لـ ${F(aT)} ج في اليوم ← ${reachDate ? `توصل للذروة يوم <b>${fd(reachDate)}</b>` : `<b>مش هتوصل للذروة في ${totalDays} يوم بالزيادة دي</b>`}. الصرف في الذروة محسوب بحيث مبيعات شهر <b>${mName}</b> تقفل على <b>${M(monthEnd)}</b>${reachable ? ' ✅' : ` ⚠️ — أقل من ${M(c.sales)} لأن الزيادة اليومية متقيّدة بـ ${(cap * 100).toFixed(0)}%: علّيها أو قلّل أيام الوصول`}. ${nextM ? 'فاضل أقل من 10 أيام في الشهر ده، فالهدف محسوب على الشهر الجاي كامل.' : ''}</p>
+      <p style="margin:0 0 8px;font-size:14px">زيادة الصرف <b>${(g * 100).toFixed(1)}% كل يوم</b>${capped ? ` (متقيّدة بأقصى ${(cap * 100).toFixed(0)}%)` : ''} من ${F(a0)} لـ ${F(aT)} ج في اليوم ← ${reachDate ? `توصل للذروة يوم <b>${fd(reachDate)}</b>` : `<b>مش هتوصل للذروة في ${totalDays} يوم بالزيادة دي</b>`}. شهر <b>${mName}</b> هيقفل على حوالي <b>${M(monthEnd)}</b> مبيعات${monthEnd < c.sales * .995 ? ` — الـ ${M(c.sales)} كاملة هتتحقق في أول شهر كامل على المعدل` : ' ✅'}.</p>
       <div class="pl-t" style="max-height:560px;overflow:auto"><table class="pr"><tr><th>اليوم</th><th>صرف الإعلانات</th><th>زيادة</th><th>CPA متوقع</th><th>أوردرات تتبعت</th><th>تتسلم</th><th>مبيعات</th><th>تحصيل</th><th>ربح اليوم</th><th>تراكمي المبيعات</th><th>تراكمي الربح</th><th>كريتيفس شغالة</th><th>كريتيف جديد النهارده</th><th>أكشن اليوم</th></tr>
         ${pre ? `<tr style="background:#f4f6f8"><td class="lbl">1–${preDays} (فعلي)</td><td><b>${F(pre.spend)}</b></td><td>—</td><td>${F(cpaNow)}</td><td>${F(pre.sent)}</td><td>${F(pre.dl)}</td><td>${F(pre.sales)}</td><td>${F(pre.coll)}</td><td style="color:${pre.profit >= 0 ? '#2f7d55' : '#b3261e'}">${F(pre.profit)}</td><td>${M(pre.sales)}</td><td>${M(pre.profit)}</td><td>—</td><td>—</td><td>—</td></tr>` : ''}
         ${days.map((x, i) => { const tot = x.month && !(days[i + 1] && days[i + 1].month) ? `<tr style="background:#2f5f73;color:#fff;font-weight:800"><td class="lbl" style="color:#fff">إجمالي ${mName}</td><td>${F(TOT.spend)}</td><td>—</td><td>${F(TOT.sent ? TOT.spend / TOT.sent : 0)}</td><td>${F(TOT.sent)}</td><td>${F(TOT.dl)}</td><td>${F(TOT.sales)}</td><td>${F(TOT.coll)}</td><td>${F(TOT.profit)}</td><td>${M(TOT.sales)}</td><td>${M(TOT.profit)}</td><td>—</td><td>${MR.reduce((a, y) => a + y.fresh, 0)}</td><td>—</td></tr>` : '';
