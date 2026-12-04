@@ -196,6 +196,8 @@ table.sum tr.big td{font-size:17px;font-weight:700}
 table.sum td.pos{color:#1f7a45 !important;font-weight:700}
 table.sum td.neg{color:#b3261e !important;font-weight:700}
 table.sum td.sep,table.sum th.sep{border-inline-start:3px solid var(--brass-d)}
+table.sum.onlyA .exp,table.sum.onlyF .act{display:none}table.sum.onlyF td.exp,table.sum.onlyF th.exp{border-inline-start:3px solid var(--brass-d)}
+.sumView .mockbtn.on{background:#1f3d36;color:#fff;border-color:#1f3d36}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:10px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line)}
@@ -1327,6 +1329,12 @@ window.prAdjSave=async function(clear){ const box=document.getElementById('prAdj
   try{ if(window.__prLastRows) prProcess(window.__prLastRows); }catch(e){}
   try{ if(window.Ads&&Ads.fill&&document.querySelector('#prFullTable input[data-man="ads"]')) await Ads.fill(false); }catch(e){}
   prAdjRender(); const m=msg(); if(m) m.textContent=res==='ok'?'✅ اتسيف واتطبق على الأرباح':res==='local'?'💾 اتطبق واتسيف على الجهاز ده بس':'⚠️ اتطبق بس ماتسيفش على السيستم — جرّب تاني'; };
+// 👁 الخلاصة: اعرض الفعلي بس / التوقع بس / الاتنين (بيتفتكر على الجهاز)
+window.prSumView=function(v){ const t=document.getElementById('prSumTbl'); if(!t) return; v=v||(()=>{try{return localStorage.getItem('pr_sum_view')||'all';}catch(e){return 'all';}})();
+  t.classList.toggle('onlyA',v==='A'); t.classList.toggle('onlyF',v==='F');
+  t.querySelectorAll('th.grp').forEach(th=>th.colSpan=v==='all'?2:1);
+  document.querySelectorAll('[data-sumv]').forEach(b=>b.classList.toggle('on',b.dataset.sumv===v));
+  try{ localStorage.setItem('pr_sum_view',v); }catch(e){} };
 function prUnbrandedModal(){
   const all=(window.__prLastRows||[]), esc=x=>String(x??'').replace(/[<>&"]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
   const OPTS=[['','❔ مش متحدد'],...PR_COLS.filter(c=>c.type==='brand').map(c=>[c.key,c.h]),['none','🚫 مش محسوب']];
@@ -1973,6 +1981,7 @@ function prSummaryFromGuide(){
       setT(sid('rev'),prFmt(rev)); setT(sid('cost'),prFmt(cost)); setT(sid('prof'),prFmt(prof)); setT(sid('pct'),pct(prof,rev)); setT(sid('ads'),pct(g.ads,rev));
       ['prof','pct'].forEach(k=>{const e=document.getElementById(sid(k)); if(e){e.classList.toggle('pos',prof>0);e.classList.toggle('neg',prof<0);}});
     }); });
+  try{ const t=document.getElementById('prSumTbl'); if(t&&!t.dataset.sv){ t.dataset.sv='1'; prSumView(); } }catch(e){}
 }
 function prGuideRecalc(){
   const box=document.getElementById('prGuide'); if(!box) return;
@@ -2493,8 +2502,9 @@ function viewProfits(){
   <div class="card" id="prFixedView">${prFixedViewHtml()}</div>
   <div id="prResults" style="display:none">
     <div class="card" id="prTotalCard"></div>
-    <div class="card"><h3>⭐ الخلاصة — DREAM و KIDZZLY و BUNNY و CARA و إرسال صفحة و BLOOM</h3>
-      <div class="tablewrap"><table class="sum">
+    <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">⭐ الخلاصة — DREAM و KIDZZLY و BUNNY و CARA و إرسال صفحة و BLOOM
+        <span class="sumView">${[['all','👁 الاتنين'],['A','✔️ الفعلي بس'],['F','🔮 التوقع بس']].map(([k,l])=>`<button type="button" class="mockbtn" data-sumv="${k}" onclick="prSumView('${k}')">${l}</button>`).join(' ')}</span></h3>
+      <div class="tablewrap"><table class="sum" id="prSumTbl">
         <tr><th rowspan="2">البند</th><th colspan="2" class="grp g-dream">DREAM المجمع<div id="S_sq_dream" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-rs sep">KIDZZLY<div id="S_sq_kidzzly" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-bunny sep">🐰 BUNNY<div id="S_sq_bunny" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-cara sep">CARA المجمع</th><th colspan="2" class="grp g-cara sep">إرسال صفحة</th><th colspan="2" class="grp g-bloom sep">🌸 BLOOM</th></tr>
         <tr><th class="act">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th></tr>
         ${[['rev','📥 المبيعات',''],['cost','🔴 التكاليف',''],['prof','✅ الأرباح','big'],['pct','📊 نسبة الأرباح','big'],['ads','📢 نسبة الإعلانات','']].map(([k,l,cls])=>`
