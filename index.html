@@ -16691,6 +16691,20 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       st.textContent = error ? '⚠️ مااتحفظش: ' + error.message : '✅ اتحفظ — "' + sel.dataset.nm + '" هيتحسب على طول على البراند ده. حدّث الصفحة عشان الأرقام تتحسب من جديد.';
     });
   }
+  // 🧾 الديون (من 📍 احنا فين) + 📦 قيمة المخزن الحالي بالتكلفة (رصيد كل صنف × سعر تكلفته)
+  async function loadDebtStock(){
+    const [{ data:d }, { data:c }] = await Promise.all([sb().from('app_kv').select('value').eq('key', 'where_debts').maybeSingle(), sb().from('app_kv').select('value').eq('key', 'where_cfg').maybeSingle()]);
+    const L = (d && d.value && d.value.list) || [], num = v => Number(String(v ?? '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.-]/g, '')) || 0;
+    H.debts = { v:L.reduce((a, x) => a + num(x.amount), 0), n:L.length, top:[...L].sort((a, b) => num(b.amount) - num(a.amount)).slice(0, 3).map(x => ({ name:x.name, v:num(x.amount) })) };
+    let st = null;
+    try{ const out = []; for(let f = 0; ; f += 1000){ const { data, error } = await sb().from('inv_items').select('qty, cost, brand').range(f, f + 999); if(error) throw error; out.push(...(data || [])); if(!data || data.length < 1000) break; }
+      const by = {}; let v = 0, noCost = 0, pcs = 0;
+      out.forEach(i => { const q = Number(i.qty) || 0; if(q <= 0) return; pcs += q; if(i.cost == null || i.cost === ''){ noCost++; return; } const x = q * Number(i.cost); v += x; by[i.brand || '—'] = (by[i.brand || '—'] || 0) + x; });
+      st = { v, pcs, noCost, by, src:'inv' }; }catch(e){}
+    const cf = (c && c.value) || {};
+    if(!st || !st.v) st = cf.stock ? { v:num(cf.stock), src:'manual', at:cf.stock_at } : st;
+    H.stock = st;
+  }
   async function loadAcc(){
     // 🏦 رصيد شيت الخزنة الجديد (💼 الحسابات)
     if(window.CashAPI){ try{ const b = await window.CashAPI.balance(); H.acc = [{ icon:'🏦', title:'رصيد الخزنة (' + b.month + ')', total:b.balance }]; return; }catch(e){} }
@@ -16706,6 +16720,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(can('qp-upload')) jobs.push(loadPending().catch(() => {}));
     if(can('qp')) jobs.push(loadQP().catch(() => {}));
     if(can('accounts')) jobs.push(loadAcc().catch(() => {}));
+    if(can('where')) jobs.push(loadDebtStock().catch(() => {}));
     if(can('ads') && window.Ads && window.Ads.yesterday) jobs.push(window.Ads.yesterday().then(r => { H.ads = r; }).catch(() => { H.ads = { err:true, list:[] }; }));
     // كل كارت بيترسم أول ما الداتا بتاعته توصل
     jobs.forEach(j => j.then(draw));
@@ -16744,6 +16759,12 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       return `<div class="hm-wsplit">${parts}${D.walletBy.other && D.walletBy.other.orders ? '<span data-hm-other style="text-decoration:underline;cursor:pointer">👀 حدد الغيره</span>' : ''}</div>${pr ? `<div class="hm-wprof">📈 الربح <b>${fmt(pr.p)} ج</b> <small>(${pb})</small></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
     if(can('qp')){ const C = H.way, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
       k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : '⏳')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
+    // 🧾 الديون + 📦 قيمة المخزن
+    if(can('where')){
+      const Dt = H.debts, St = H.stock;
+      k.push(`<a class="hm-kpi" href="#/where" style="--bc:#b3261e"><div class="l">🧾 الديون (اللي علينا)</div><div class="n">${Dt ? fmt(Dt.v) + ' ج' : '⏳'}</div><div class="s">${Dt ? (Dt.n ? `${fmt(Dt.n)} بند · ` + Dt.top.map(x => esc(x.name) + ' ' + fmt(x.v)).join(' · ') : 'مفيش ديون متسجلة') : ''}</div></a>`);
+      k.push(`<a class="hm-kpi" href="#/dept/warehouse" style="--bc:#8a6d3b"><div class="l">📦 قيمة المخزن الحالي</div><div class="n">${St ? fmt(St.v) + ' ج' : (H.debts ? '—' : '⏳')}</div><div class="s">${St ? (St.src === 'inv' ? `${fmt(St.pcs)} قطعة بسعر التكلفة${St.noCost ? ` · ⚠️ ${fmt(St.noCost)} صنف من غير تكلفة` : ''}` : 'المكتوب في 📍 احنا فين' + (St.at ? ' · ' + new Date(St.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' }) : '')) : ''}</div></a>`);
+    }
     // 🏦 الفلوس في الخزنة — كارت صغير
     if(can('accounts')){ const tot = H.acc ? H.acc.reduce((a, x) => a + (x.total || 0), 0) : null;
       k.push(`<a class="hm-kpi" href="#/accounts" style="--bc:#2f7d55"><div class="l">🏦 الفلوس في الخزنة</div><div class="n">${tot != null ? fmt(tot) + ' ج' : '⏳'}</div><div class="s">${H.acc && H.acc[0] ? esc(H.acc.map(x => x.title).join(' · ')) : ''}</div></a>`); }
