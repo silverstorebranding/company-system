@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -1940,7 +1940,25 @@ function prKBExp(){
       <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(d.r2)}</b></td><td></td></tr>
       ${d.rows.map(([lb,x])=>`<tr><td class="lbl">${lb}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`+(/الإعلانات/.test(lb)?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA</td><td><b>${d.D2?F0(d.cpa2)+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:'')).join('')}
       <tr class="total"><td class="lbl">🔴 إجمالي التكاليف</td><td>${F0(d.cost2)}</td><td style="color:#2b6cb0">${pc(d.cost2,d.r2)}</td></tr>
-      <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${d.net2>=0?'#2f7d55':'#b3261e'}">${F0(d.net2)}</b></td><td>${pc(d.net2,d.r2)}</td></tr></table></div>`; };
+      <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${d.net2>=0?'#2f7d55':'#b3261e'}">${F0(d.net2)}</b></td><td>${pc(d.net2,d.r2)}</td></tr>${kbStats(gk,d)}</table></div>`; };
+  // 📊 تكملة المقارنة: الأوردرات والتسليم والقطع والـ AOV ومساهمة Squad
+  const kbStats=(gk,d)=>{ const G=PR_GUIDE_GROUPS.find(x=>x.k===gk)||{m:[]}, C=window.__prCtx||{}, BB=C.byBrand||{}, c=(window.__gCalc||{})[gk]||{};
+    const rows=G.m.flatMap(b=>BB[b]||[]), N=rows.length||c.n||0, Dl=c.delivered||0, D2=d.D2||Dl;
+    const isD=r=>r[PR_statusCol-1]==="Delivered";
+    const pAll=G.m.reduce((s0,b)=>s0+(prIsPieceB(b)?(BB[b]||[]).reduce((s1,r)=>s1+prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],b),0):0),0), pDel=G.m.reduce((s0,b)=>s0+((prBrandCalc[b]||{}).pieces||0),0);
+    const priced=rows.filter(r=>prNum(r[PR_priceCol-1])>0), aovAll=priced.length?priced.reduce((s0,r)=>s0+prNum(r[PR_priceCol-1]),0)/priced.length:0;
+    const rev=G.m.reduce((s0,b)=>s0+((prBrandCalc[b]||{}).revenue||0),0), aovDel=Dl?rev/Dl:0;
+    const sq=G.m.reduce((s0,b)=>s0+((typeof prSquadN!=='undefined'&&prSquadN[b])||0),0);
+    const P=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—', I=x=>prFmt(Math.round(x));
+    const tr=(l,v,p)=>`<tr class="gKBs"><td class="lbl">${l}</td><td><b>${v}</b></td><td>${p||''}</td></tr>`;
+    return `<tr><th colspan="3" style="text-align:right">📊 الأوردرات والقطع</th></tr>`
+      +tr('📦 إجمالي الأوردرات',I(N),'')
+      +tr('✅ اتسلم لحد دلوقتي',I(Dl),P(Dl,N))
+      +tr('🔮 إجمالي بعد التوقع',prFmt(Math.round(D2*10)/10),P(D2,N))
+      +(pAll||pDel?tr('🧩 القطع اللي اتطلبت',I(pAll),'')+tr('🧩 القطع اللي اتسلمت',I(pDel),P(pDel,pAll)):'')
+      +tr('💰 AOV اللي اتطلب',I(aovAll)+' ج','')
+      +tr('💰 AOV اللي اتسلم',I(aovDel)+' ج','')
+      +tr('🏆 مساهمة Squad',I(sq)+' أوردر',P(sq,N)); };
   el.innerHTML=one('g_kid','🧸 Kidzzly')+one('g_bunny','🐰 Bunny');
 }
 function prGuideReset(){ document.querySelectorAll('#prGuide .gIn').forEach(i=>{i.value=i.dataset.orig;i.classList.remove('gEdited');}); prGuideRecalc(); }
