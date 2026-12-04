@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKBd td{font-size:13px;color:#4a5568}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}@media(min-width:900px){.gKB{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.gKBc td,.gKBc th{padding:5px 6px;font-size:13px}}.gTaxB{border:1.5px solid #c9a227;background:#fffbea;border-radius:8px;padding:1px 7px;font-size:12px;cursor:pointer;margin-inline-start:6px;font-family:inherit}.gTaxB.on{background:#c9a227;color:#fff}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gCpa td{background:#f3f7fd}.gKBs td{background:#fbfaf3}.gKBd td{font-size:13px;color:#4a5568}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}@media(min-width:900px){.gKB{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.gKBc td,.gKBc th{padding:5px 6px;font-size:13px}}.kbIn{width:92px;border:1px solid transparent;background:transparent;border-radius:6px;padding:2px 4px;font:inherit;text-align:center}.kbIn:hover,.kbIn:focus{border-color:#c9a227;background:#fffbea;outline:none}.kbIn.ed{background:#e9f7ee;border-color:#2f7d55;font-weight:700}.kbP{width:52px;color:#2b6cb0}.gKBc td.lbl{white-space:normal!important;min-width:110px}.gTaxB{border:1.5px solid #c9a227;background:#fffbea;border-radius:8px;padding:1px 7px;font-size:12px;cursor:pointer;margin-inline-start:6px;font-family:inherit}.gTaxB.on{background:#c9a227;color:#fff}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -2074,6 +2074,7 @@ async function prKBTax(gk,nm){
   const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
   try{ await c.from('app_kv').upsert({key:'pr_kb_adstax',value:window.__kbTax,updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''}); }catch(e){}
 }
+function prKBReset(gk){ if(window.__kbEdit) delete window.__kbEdit[gk]; prKBExp(); }
 function prKBExp(){
   const el=document.getElementById('gKBExp'); if(!el) return;
   const R={...(window.__gExpRows||{})}, F0=x=>prFmt(Math.round(x)), pc=(x,r)=>r?(x/r*100).toFixed(1)+'%':'';
@@ -2082,12 +2083,20 @@ function prKBExp(){
   if(IT.length){ const A=IT.map(k=>R[k]); R.italy={r2:A.reduce((s0,d)=>s0+d.r2,0), cost2:A.reduce((s0,d)=>s0+d.cost2,0), net2:A.reduce((s0,d)=>s0+d.net2,0), D2:A.reduce((s0,d)=>s0+(d.D2||0),0),
       rows:A[0].rows.map(([l],i)=>[l,A.reduce((s0,d)=>s0+((d.rows[i]||[])[1]||0),0)])};
     R.italy.cpa2=R.italy.D2?A.reduce((s0,d)=>s0+(d.cpa2||0)*(d.D2||0),0)/R.italy.D2:0; }
+  // ✏️ القيمة والنسبة قابلين للتعديل: تعدّل القيمة ← النسبة تتحسب، تعدّل النسبة ← القيمة = النسبة × المبيعات، والإجمالي والصافي بيتحسبوا لوحدهم
+  const KE=window.__kbEdit=window.__kbEdit||{};
   const one=(gk,l)=>{ const TX=prKBTaxOf(gk); let d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
-    let tax=0; if(TX){ const ar=d.rows.find(([lb])=>/الإعلانات/.test(lb)); tax=ar?(ar[1]||0)*TX:0; d={...d,cost2:d.cost2+tax,net2:d.net2-tax}; }
+    const E=KE[gk]||{}, r2=E.__r2!=null?E.__r2:d.r2;
+    const rows=d.rows.map(([lb,x])=>[lb,E[lb]!=null?E[lb]:x,x]), delta=rows.reduce((a,[,v,o])=>a+(v-o),0);
+    const ar=rows.find(([lb])=>/الإعلانات/.test(lb)), adsV=ar?ar[1]:0, adsO=ar?ar[2]:0, tax=adsV*TX;
+    const cost2=d.cost2+delta+tax; d={...d,r2,cost2,net2:r2-cost2,cpa2:adsO?d.cpa2*adsV/adsO:d.cpa2};
+    const ed=Object.keys(E).length;
+    const vIn=(lb,v,isEd)=>`<input class="kbIn${isEd?' ed':''}" data-kb="${gk}" data-kbl="${encodeURIComponent(lb)}" data-kbt="v" value="${Math.round(v).toLocaleString('en')}" inputmode="decimal">`;
+    const pIn=(lb,v,isEd)=>`<input class="kbIn kbP${isEd?' ed':''}" data-kb="${gk}" data-kbl="${encodeURIComponent(lb)}" data-kbt="p" value="${r2?(v/r2*100).toFixed(1):''}" inputmode="decimal">%`;
     const taxB=`<button class="gTaxB${TX?' on':''}" onclick="prKBTax('${gk}','${l.replace(/'/g,'')}')" title="ضيف/عدّل ضرايب الإعلانات للبراند ده">🧾 ${TX?'ضرايب '+Math.round(TX*1000)/10+'%':'+ ضرايب'}</button>`;
-    return `<div class="gKBc"><h4>${l}</h4><table class="pr gTbl"><tr><th>البند</th><th>بعد التوقع</th><th>%</th></tr>
-      <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(d.r2)}</b></td><td></td></tr>
-      ${d.rows.map(([lb,x])=>{ const isA=/الإعلانات/.test(lb); return `<tr><td class="lbl">${lb}${isA?taxB:''}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`+(isA&&TX?`<tr><td class="lbl">🧾 ضرايب إعلانات (${Math.round(TX*1000)/10}%)</td><td>${F0(tax)}</td><td style="color:#2b6cb0">${pc(tax,d.r2)}</td></tr>`:'')+(isA?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA${TX?' (بالضرايب)':''}</td><td><b>${d.D2?F0(d.cpa2*(1+TX))+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:''); }).join('')}
+    return `<div class="gKBc"><h4 style="display:flex;justify-content:space-between;gap:6px;align-items:center">${l}${ed?`<button class="gTaxB" onclick="prKBReset('${gk}')" title="رجّع أرقام السيستم">↺ رجّع (${ed} متعدّل)</button>`:''}</h4><table class="pr gTbl"><tr><th>البند</th><th>بعد التوقع</th><th>%</th></tr>
+      <tr><td class="lbl">📥 المبيعات</td><td>${vIn('__r2',r2,E.__r2!=null)}</td><td></td></tr>
+      ${rows.map(([lb,x])=>{ const isA=/الإعلانات/.test(lb); return `<tr><td class="lbl">${lb}${isA?taxB:''}</td><td>${vIn(lb,x,E[lb]!=null)}</td><td style="color:#2b6cb0">${pIn(lb,x,E[lb]!=null)}</td></tr>`+(isA&&TX?`<tr><td class="lbl">🧾 ضرايب إعلانات (${Math.round(TX*1000)/10}%)</td><td>${F0(tax)}</td><td style="color:#2b6cb0">${pc(tax,d.r2)}</td></tr>`:'')+(isA?`<tr class="gCpa"><td class="lbl">🎯 متوسط CPA${TX?' (بالضرايب)':''}</td><td><b>${d.D2?F0(d.cpa2*(1+TX))+' ج':'—'}</b></td><td style="font-size:12px;color:var(--muted)">لكل أوردر</td></tr>`:''); }).join('')}
       <tr class="total"><td class="lbl">🔴 إجمالي التكاليف</td><td>${F0(d.cost2)}</td><td style="color:#2b6cb0">${pc(d.cost2,d.r2)}</td></tr>
       <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${d.net2>=0?'#2f7d55':'#b3261e'}">${F0(d.net2)}</b></td><td>${pc(d.net2,d.r2)}</td></tr>${kbStats(gk,d)}</table></div>`; };
   // 📊 تكملة المقارنة: الأوردرات والتسليم والقطع والـ AOV ومساهمة Squad
@@ -2115,6 +2124,10 @@ function prKBExp(){
       +tr('💰 AOV اللي اتسلم',I(aovDel)+' ج','')
       +tr('🏆 مساهمة Squad',I(sq)+' أوردر',P(sq,N)); };
   el.innerHTML=one('g_kid','🧸 Kidzzly')+one('g_bunny','🐰 Bunny')+one('italy','💍 الإيطالي (DREAM + CARA)');
+  el.querySelectorAll('.kbIn').forEach(inp=>inp.onchange=()=>{ const gk=inp.dataset.kb, lb=decodeURIComponent(inp.dataset.kbl), raw=String(inp.value).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d.\-]/g,'');
+    const E=KE[gk]=KE[gk]||{}; if(raw===''){ delete E[lb]; prKBExp(); return; } let v=+raw;
+    if(inp.dataset.kbt==='p'){ const d0=R[gk]||{}, r2=E.__r2!=null?E.__r2:d0.r2; v=v/100*(r2||0); }
+    E[lb]=v; prKBExp(); });
 }
 function prGuideReset(){ document.querySelectorAll('#prGuide .gIn').forEach(i=>{i.value=i.dataset.orig;i.classList.remove('gEdited');}); prGuideRecalc(); }
 
