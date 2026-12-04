@@ -16541,6 +16541,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
 .hm-wsplit{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12.5px;color:var(--muted)}
 .hm-wsplit b{color:var(--ink)}
 .hm-wprof{margin-top:6px;font-size:13px;color:#2f7d55}.hm-wprof b{font-size:15px}
+.hm-ac{display:flex;white-space:nowrap}.hm-ac>*{width:64px;text-align:center;font-size:13px}.hm-ads .hm-row b{font-size:13.5px}
 .hm-pb{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12.5px}.hm-pb span{white-space:nowrap}.hm-pb b{color:var(--c1);font-size:15px}
 /* 📱 الموبايل: الرئيسية مضغوطة عشان تظهر كلها قدامك من غير سكرول كتير — ومن غير كارت "مستني الرفع لكل براند" (الأعداد بقت فوق في كارت الرفع) */
 @media (max-width:760px){
@@ -16549,6 +16550,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   .hm-kpis{grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
   .hm-kpi{padding:8px 10px;border-top-width:3px;border-radius:10px}
   .hm-kpi .l{font-size:11.5px}.hm-kpi .n{font-size:19px;margin-top:1px}.hm-kpi .s{font-size:10.5px;margin-top:1px;line-height:1.35}
+  .hm-ac>*{width:50px;font-size:11.5px}
   .hm-pb{font-size:11px;gap:2px 8px}.hm-pb b{font-size:12.5px}
   .hm-wsplit{font-size:10.5px;gap:2px 8px;margin-top:4px}.hm-wprof{font-size:11px;margin-top:3px}.hm-wprof b{font-size:12px}
   .hm-grid{grid-template-columns:1fr;gap:8px}
@@ -16580,9 +16582,9 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   const H = { today:null, pend:null, qp:null, qpErr:'', acc:null, ads:null, last:null, loading:false, at:null };
   // 💍/🧸 مبيعات المحفظة لكل قسم + الربح التقريبي (المحفظة بعد الشحن − تكلفة البضاعة)
   const WB = [['italy', '💍 إيطالي'], ['kidzzly', '🧸 كيدزلي'], ['ersal', '📨 إرسال'], ['bunny', '🐰 Bunny'], ['other', '❔ غيره']];
-  // 📈 ربح المحفظة = نسبة من قيمة التسليمات (قبل خصم الشحن) — مش من التحصيل اللي بعد الشحن: الإيطالي 15% · كيدزلي 30% · إرسال صفحة 40%
-  const WALLET_PROFIT_PCT = { italy:0.15, kidzzly:0.30, ersal:0.40 };
-  const WP_LBL = [['italy', '💍 إيطالي', '15%'], ['kidzzly', '🧸 كيدزلي', '30%'], ['ersal', '📨 إرسال صفحة', '40%']];
+  // 📈 ربح المحفظة = نسبة من قيمة التسليمات (قبل خصم الشحن) — مش من التحصيل اللي بعد الشحن: الإيطالي 25% · كيدزلي 20% · Bunny 20% · إرسال صفحة 40%
+  const WALLET_PROFIT_PCT = { italy:0.25, kidzzly:0.20, bunny:0.20, ersal:0.40 };
+  const WP_LBL = [['italy', '💍 إيطالي', '25%'], ['kidzzly', '🧸 كيدزلي', '20%'], ['bunny', '🐰 Bunny', '20%'], ['ersal', '📨 إرسال صفحة', '40%']];
   const profitBreak = D => WP_LBL.filter(([k]) => D.walletBy && D.walletBy[k]).map(([k, l, pc]) => `${l} <b>${fmt(wGroupProfit(k, D.walletBy[k]))}</b> <small>(${pc} من تسليمات ${fmt(Math.round(D.walletBy[k].gross != null ? D.walletBy[k].gross : D.walletBy[k].v))})</small>`).join(' · ');
   const wGroupProfit = (k, W) => WALLET_PROFIT_PCT[k] != null && W ? Math.round((W.gross != null ? W.gross : W.v) * WALLET_PROFIT_PCT[k]) : null;
   function walletProfit(D){
@@ -16701,7 +16703,6 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(H.loading) return;
     H.loading = true; draw();
     const jobs = [];
-    if(can('squad')) jobs.push(loadToday().catch(() => {}));
     if(can('qp-upload')) jobs.push(loadPending().catch(() => {}));
     if(can('qp')) jobs.push(loadQP().catch(() => {}));
     if(can('accounts')) jobs.push(loadAcc().catch(() => {}));
@@ -16735,89 +16736,29 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     // صف الأرقام السريعة
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
     const k = [];
-    if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}</div>` : ''}</a>`);
+    if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}${(() => { const q = (H.pend.list || []).find(x => x.key === 'squad' || /squad/i.test(x.label)); return q ? `<span style="--c1:#6b46c1">🏆 Squad <b>${q.n == null ? '—' : fmt(q.n)}</b></span>` : ''; })()}</div>` : ''}</a>`);
     if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : '⏳')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
-      const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('')
-        + (D.walletBy.other && D.walletBy.other.names ? `<span style="flex-basis:100%;font-size:11.5px;opacity:.85">❔ غيره = ${Object.entries(D.walletBy.other.names).sort((a, b) => b[1].v - a[1].v).map(([nm, x]) => esc(nm) + ' (' + fmt(x.n) + ')').join('، ')}</span>` : '');
+      const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('');
       const pr = walletProfit(D);
-      return `<div class="hm-wsplit">${parts}</div>${pr ? `<div class="hm-wprof">📈 الربح: ${profitBreak(D)} = <b>${fmt(pr.p)} ج</b></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
+      const pb = WP_LBL.filter(([kk]) => D.walletBy[kk]).map(([kk, l, pc]) => `${l} ${pc} <b>${fmt(wGroupProfit(kk, D.walletBy[kk]))}</b>`).join(' · ');
+      return `<div class="hm-wsplit">${parts}${D.walletBy.other && D.walletBy.other.orders ? '<span data-hm-other style="text-decoration:underline;cursor:pointer">👀 حدد الغيره</span>' : ''}</div>${pr ? `<div class="hm-wprof">📈 الربح <b>${fmt(pr.p)} ج</b> <small>(${pb})</small></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
     if(can('qp')){ const C = H.way, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
       k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : '⏳')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
-    k.push(`<a class="hm-kpi" href="#/inbox" style="--bc:${ib ? '#c0392b' : '#888'}"><div class="l">📥 الرسايل والمهام</div><div class="n">${fmt(ib)}</div><div class="s">${ib ? 'جديد مستنيك' : 'مفيش جديد'}</div></a>`);
+    // 🏦 الفلوس في الخزنة — كارت صغير
+    if(can('accounts')){ const tot = H.acc ? H.acc.reduce((a, x) => a + (x.total || 0), 0) : null;
+      k.push(`<a class="hm-kpi" href="#/accounts" style="--bc:#2f7d55"><div class="l">🏦 الفلوس في الخزنة</div><div class="n">${tot != null ? fmt(tot) + ' ج' : '⏳'}</div><div class="s">${H.acc && H.acc[0] ? esc(H.acc.map(x => x.title).join(' · ')) : ''}</div></a>`); }
     h += `<div class="hm-kpis">${k.join('')}</div>`;
-    if(can('qp-upload')) h += shopsCard();
+    // 📢 إعلانات امبارح — مختصرة: سطر لكل ميديا باير (الصرف · الأوردرات · CPA)
     h += `<div class="hm-grid">`;
-
-    // 📤 الرفع
-    if(can('qp-upload')){
-      h += `<div class="card hm-card"><h3>📤 أوردرات مستنية الرفع <a class="hm-btn ok" href="#/qp-upload" data-hm-all>📦 هات الكل وارفع</a></h3>
-        ${H.pend ? H.pend.list.map(x => `<div class="hm-row"><span>${esc(x.label)}</span><b>${x.n == null ? '—' : fmt(x.n)}</b></div>`).join('') + `<div class="hm-row"><span><b>الإجمالي</b></span><b style="color:#2b6cb0">${fmt(H.pend.total)}</b></div>` : '<p class="hm-wait">⏳ بيحسب...</p>'}
-        ${H.last ? `<p class="hm-note">آخر رفع: <b>${fmt(H.last.n)}</b> أوردر · ${new Date(H.last.at).toLocaleString('ar-EG', { weekday:'short', hour:'2-digit', minute:'2-digit' })}${H.last.by ? ' · ' + esc(H.last.by) : ''}</p>` : ''}</div>`;
-    }
-    // 🚚 QP
-    if(can('qp')){
-      const D = H.qp || {};
-      h += `<div class="card hm-card"><h3>🚚 QP <a class="hm-btn" href="#/qp">افتح QP</a></h3>`;
-      if(H.qpErr && !H.qp) h += `<p class="hm-wait">${esc(H.qpErr)}</p>`;
-      else if(!H.qp) h += '<p class="hm-wait">⏳ بيجيب أرقام QP...</p>';
-      else{
-        h += `<div class="hm-row"><span>👛 المحفظة (لسه ماتحصّلش)</span><b style="color:#2f7d55">${D.wallet != null ? fmt(D.wallet) + ' ج' : '—'}</b></div>`;
-        // 💸 QP بتحوّل الفلوس وبتصفّر المحفظة — بنفتكر آخر رقم كبير
-        const T = H.qpTrack;
-        if(D.wallet) h += `<div class="hm-row" style="font-size:13px"><span>💸 اللي QP هتحوّله (لو حوّلت النهارده)</span><b>${fmt(D.wallet)} ج</b></div>`;
-        if(T && T.payouts && T.payouts[0]) h += `<div class="hm-row" style="font-size:13px;background:#eef4fb"><span>💸 آخر تحويل من QP (المحفظة اتصفرت)</span><b style="color:#2b5a8a">${fmt(T.payouts[0].v)} ج <small style="font-weight:500">· ${new Date(T.payouts[0].at).toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}${T.payouts[0].p ? ' · ربح ' + fmt(T.payouts[0].p) : ''}</small></b></div>`;
-        if(D.walletBy) [['italy', '💍 Italy'], ['kidzzly', '🧸 Kidzzly'], ['ersal', '📨 إرسال صفحة'], ['bunny', '🐰 Bunny'], ['other', '❔ غيره']].filter(([kk]) => D.walletBy[kk]).forEach(([kk, l]) => {
-          const W = D.walletBy[kk], pr = wGroupProfit(kk, W);
-          h += `<div class="hm-row" style="padding-inline-start:14px;font-size:13px"><span>${l}${kk === 'other' && W.orders ? ` <button class="hm-btn" data-hm-other style="padding:2px 8px;font-size:12px">👀 شوف الأوردرات وحدّد براندها</button>` : ''}</span><span>${fmt(W.v)} ج${pr != null ? ` <small style="color:#2f7d55">· ربح ${fmt(pr)}</small>` : ''}</span></div>`; });
-        const wp = walletProfit(D);
-        if(wp) h += `<div class="hm-row"><span>📈 الربح من المحفظة</span><b style="color:#2f7d55">${fmt(wp.p)} ج</b></div>
-          <p class="hm-note" style="margin:0 0 6px">${profitBreak(D)}<br>= 15% من تسليمات الإيطالي + 30% من تسليمات كيدزلي + 40% من تسليمات إرسال صفحة — محسوبة من قيمة التسليمات اللي في المحفظة قبل خصم الشحن (المحفظة نفسها مكتوبة بعد الشحن).${wp.unk ? ` (${fmt(wp.unk)} ج من براندات تانية مش داخلين في الربح.)` : ''}</p>`;
-        h += `<div class="hm-row"><span>💵 Collect</span><b style="font-size:14px">${esc(D.collect || '—')}</b></div>
-          <div class="hm-row"><span>📅 أوردرات امبارح</span><b>${D.yesterday != null ? fmt(D.yesterday) : '—'}</b></div>
-          <div class="hm-row"><span>📦 راجع لينا (Ready To Return)</span><b style="color:#b7791f">${D.returns != null ? fmt(D.returns) : '—'}</b></div>
-          <div class="hm-row"><span>💰 المُحصّل آخر شهر (Revenue)</span><b>${D.revenue != null ? fmt(D.revenue) + ' ج' : '—'}</b></div>
-          <div class="hm-row"><span>🚚 Pickup</span><span style="font-size:13px">${esc(D.pickup || '—')}</span></div>`;
-      }
-      h += `</div>`;
-    }
-    // 🧾 الفريق النهارده
-    if(can('squad')){
-      h += `<div class="card hm-card"><h3>🏆 الفريق النهارده <a class="hm-btn" href="#/squad">Squad</a></h3>`;
-      if(!H.today) h += '<p class="hm-wait">⏳</p>';
-      else if(!H.today.top.length) h += '<p class="hm-wait">لسه محدش خد أوردر النهارده.</p>';
-      else { const mx = Math.max(...H.today.top.map(x => x.n));
-        h += H.today.top.map((x, i) => `<div style="padding:6px 0"><div class="hm-row" style="border:none;padding:0"><span>${['🥇','🥈','🥉'][i] || '•'} ${esc(x.name)}</span><b>${fmt(x.n)} <small style="font-weight:500;color:var(--muted)">· ${fmt(x.v)} ج</small></b></div><div class="hm-bar"><i style="width:${x.n / mx * 100}%"></i></div></div>`).join(''); }
-      h += `</div>`;
-    }
-    // 📢 إعلانات امبارح — لكل ميديا باير: الصرف وعدد الأوردرات والـ CPA
     if(can('ads')){
-      h += `<div class="card hm-card"><h3>📢 إعلانات امبارح <a class="hm-btn" href="#/ads">الإعلانات</a></h3>`;
+      const cpa = (sp, o) => o ? fmt(sp / o) : (sp ? '∞' : '—');
+      h += `<div class="card hm-card hm-ads"><h3>📢 إعلانات امبارح ${H.ads && !H.ads.err && H.ads.date ? `<small style="font-weight:500;color:var(--muted);font-size:12px">${H.ads.date.toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}</small>` : ''}<a class="hm-btn" href="#/ads">الإعلانات</a></h3>`;
       if(!H.ads) h += '<p class="hm-wait">⏳</p>';
       else if(H.ads.err) h += '<p class="hm-wait">مقدرناش نجيب أرقام الإعلانات.</p>';
-      else {
-        const L = H.ads.list, ts = L.reduce((a, x) => a + x.spend, 0), to = L.reduce((a, x) => a + x.orders, 0);
-        const C = v => `<span style="display:flex;white-space:nowrap">${v.map(x => `<span style="width:78px;text-align:center">${x}</span>`).join('')}</span>`;
-        const cpa = (sp, o) => o ? fmt(sp / o) + ' ج' : (sp ? '∞' : '—');
-        h += `<p class="hm-note" style="margin:0 0 6px">${H.ads.date.toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}</p>`;
-        h += `<div class="hm-row" style="font-size:12.5px;color:var(--muted)"><span>الميديا باير</span>${C(['الصرف', 'أوردرات', 'CPA'])}</div>`;
-        // كل براند في سطر لوحده بالـ CPA بتاعه — ولو الميديا باير ليه أكتر من براند بيظهر مجموعه فوقهم
-        const brRow = B => `<div class="hm-row" style="padding-inline-start:18px;font-size:13.5px"><span><span style="color:${esc(B.color)}">●</span> ${esc(B.name)}</span>${C([`${fmt(B.spend)} ج`, fmt(B.orders), `<b>${cpa(B.spend, B.orders)}</b>`])}</div>`;
-        h += L.map(x => {
-          if(!x.brands.length) return `<div class="hm-row"><span>👤 ${esc(x.name)} <small style="color:var(--muted)">(مفيش أرقام متسجلة)</small></span>${C(['—', '—', '—'])}</div>`;
-          if(x.brands.length === 1){ const B = x.brands[0];
-            return `<div class="hm-row"><span>👤 ${esc(x.name)} · <span style="color:${esc(B.color)}">●</span> ${esc(B.name)}</span>${C([`<b>${fmt(B.spend)} ج</b>`, `<b>${fmt(B.orders)}</b>`, `<b>${cpa(B.spend, B.orders)}</b>`])}</div>`; }
-          return `<div class="hm-row"><span>👤 <b>${esc(x.name)}</b> <small style="color:var(--muted)">(مجموع ${x.brands.length} براند)</small></span>${C([`<b>${fmt(x.spend)} ج</b>`, `<b>${fmt(x.orders)}</b>`, cpa(x.spend, x.orders)])}</div>` + x.brands.map(brRow).join('');
-        }).join('');
-        h += `<div class="hm-row" style="background:#fdf3d7"><span><b>الإجمالي</b></span>${C([`<b>${fmt(ts)} ج</b>`, `<b>${fmt(to)}</b>`, `<b>${cpa(ts, to)}</b>`])}</div>`;
-      }
-      h += `</div>`;
-    }
-    // 🏦 الخزن
-    if(can('accounts')){
-      h += `<div class="card hm-card"><h3>🏦 الفلوس في الخزن <a class="hm-btn" href="#/accounts">الحسابات</a></h3>`;
-      if(!H.acc) h += '<p class="hm-wait">⏳</p>';
-      else { const tot = H.acc.reduce((a, x) => a + (x.total || 0), 0);
-        h += `<div class="hm-big">${fmt(tot)} ج</div>` + H.acc.map(x => `<div class="hm-row"><span>${esc(x.icon || '')} ${esc(x.title)}</span><b>${fmt(x.total)} ج</b></div>`).join(''); }
+      else { const L = H.ads.list.filter(x => x.brands.length), ts = L.reduce((a, x) => a + x.spend, 0), to = L.reduce((a, x) => a + x.orders, 0);
+        h += `<div class="hm-row" style="font-size:11.5px;color:var(--muted)"><span>الميديا باير</span><span class="hm-ac"><span>صرف</span><span>أوردر</span><span>CPA</span></span></div>`
+          + L.map(x => `<div class="hm-row"><span>👤 ${esc(x.name)} <small style="color:var(--muted)">${x.brands.map(B => `<span style="color:${esc(B.color)}">●</span>`).join('')}</small></span><span class="hm-ac"><span>${fmt(x.spend)}</span><span>${fmt(x.orders)}</span><b>${cpa(x.spend, x.orders)}</b></span></div>`).join('')
+          + `<div class="hm-row" style="background:#fdf3d7"><span><b>الإجمالي</b></span><span class="hm-ac"><b>${fmt(ts)}</b><b>${fmt(to)}</b><b>${cpa(ts, to)}</b></span></div>`; }
       h += `</div>`;
     }
     h += `</div><p class="hm-note" style="margin-top:16px"><a href="#/guide">🧭 دليل الشركة (إزاي الشركة شغالة)</a></p>`;
