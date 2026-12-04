@@ -1288,6 +1288,40 @@ async function prOBSave(key,brand){
     if(brand) map[key]=brand; else delete map[key];
     const {error}=await c.from('app_kv').upsert({key:'pr_order_brand',value:{map},updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''});
     if(error) throw error; window.__prOrderBrand=map; try{localStorage.setItem('pr_order_brand',JSON.stringify(map));}catch(e){} return 'ok'; }catch(e){ return 'err'; } }
+// ✍️ أرقام بتتكتب بإيدك عشان الحسبة تبقى 100% (app_kv: pr_adj_<YYYY-MM> = {last:{<عمود>:مبلغ}, notout:{<مجموعة>:عدد}})
+//   last   = إعلانات آخر يوم في الشهر اللي فات اللي تتحسب على المدة دي (بدل الرقم التلقائي من الشيت)
+//   notout = أوردرات لسه مخرجتش (مش على QP) بس إعلاناتها محسوبة ← بتدخل في التوقع بمتوسط سعر وبضاعة البراند
+window.__prAdj={last:{},notout:{}}; window.__prAdjKey='';
+const PR_ADJ_ADS=[['dream','💍 DREAM'],['kidzzly','🧸 KIDZZLY'],['bunny','🐰 BUNNY'],['cara silver','💎 CARA'],['fastplt','FASTPLT'],['msg','MSG']];
+const PR_ADJ_NOT=[['g_dream','💍 DREAM'],['g_kid','🧸 KIDZZLY'],['g_bunny','🐰 BUNNY'],['g_cara','💎 CARA'],['g_ersal','📨 إرسال صفحة'],['g_bloom','🌸 BLOOM']];
+window.prAdjLoad=async function(from){ const key='pr_adj_'+String(from||'').slice(0,7); window.__prAdjKey=key;
+  let v=null; try{ v=JSON.parse(localStorage.getItem(key)||'null'); }catch(e){}
+  const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb);
+  if(c){ try{ const {data}=await c.from('app_kv').select('value').eq('key',key).maybeSingle(); if(data&&data.value) v=data.value; }catch(e){} }
+  window.__prAdj={last:{...((v&&v.last)||{})}, notout:{...((v&&v.notout)||{})}}; prAdjRender(); };
+function prAdjRender(){ const box=document.getElementById('prAdjBox'); if(!box) return;
+  const A=window.__prAdj||{last:{},notout:{}}, auto=(window.__adsAuto||{}), F=x=>prFmt(Math.round(x||0)), esc=x=>String(x??'').replace(/[<>&"]/g,'');
+  const mon=(window.__prAdjKey||'').slice(7), any=Object.keys(A.last).length+Object.keys(A.notout).length;
+  const inp=(attr,k,v,ph)=>`<input type="number" min="0" step="1" ${attr}="${esc(k)}" value="${v!=null&&v!==''?v:''}" placeholder="${ph}" style="width:110px;padding:5px 7px;font:inherit;border:1.5px solid ${v!=null&&v!==''?'#2f7d55':'var(--line)'};border-radius:7px">`;
+  box.innerHTML=`<details${any?' open':''} style="border:1.5px dashed #c9b37a;border-radius:10px;padding:8px 12px;background:#fffdf6"><summary style="cursor:pointer;font-weight:800">✍️ أرقام تضيفها أو تعدّلها بإيدك عشان الحسبة تبقى دقيقة 100% ${mon?`<small style="font-weight:500;color:var(--muted)">(لشهر ${mon})</small>`:''}${any?' <small style="color:#2f7d55">✔️ فيه أرقام متسجلة</small>':''}</summary>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px">
+      <div><b>📢 إعلانات آخر يوم في الشهر اللي فات</b><div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px">الرقم اللي يتحسب على المدة دي من صرف آخر يوم في الشهر اللي قبلها. فاضي = التلقائي من الشيت${auto.date?` (${auto.date})`:''}.</div>
+        <table class="pr" style="min-width:0;width:100%"><tr><th>البراند</th><th>التلقائي</th><th>اللي يتحسب</th></tr>${PR_ADJ_ADS.map(([k,l])=>`<tr><td class="lbl">${l}</td><td>${F((auto.by||{})[k])}</td><td>${inp('data-adjl',k,A.last[k],'التلقائي')}</td></tr>`).join('')}</table></div>
+      <div><b>📦 أوردرات لسه مخرجتش وإعلاناتها محسوبة</b><div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px">أوردرات اتعملت ولسه ماتشحنتش على QP. بتدخل في الحسبة بعد التوقع بمتوسط سعر وبضاعة البراند ونسبة تسليم تقدر تعدّلها في جدول "عند QP".</div>
+        <table class="pr" style="min-width:0;width:100%"><tr><th>البراند</th><th>عدد الأوردرات</th></tr>${PR_ADJ_NOT.map(([k,l])=>`<tr><td class="lbl">${l}</td><td>${inp('data-adjn',k,A.notout[k],'0')}</td></tr>`).join('')}</table></div>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="mockbtn" onclick="prAdjSave()">💾 احفظ وطبّق</button><button type="button" class="mockbtn" onclick="prAdjSave(true)">↺ امسح الكل</button><span id="prAdjMsg" style="font-size:13px;font-weight:700"></span></div></details>`; }
+window.prAdjSave=async function(clear){ const box=document.getElementById('prAdjBox'); if(!box) return; const msg=()=>document.getElementById('prAdjMsg');
+  const A={last:{},notout:{}};
+  if(!clear){ box.querySelectorAll('[data-adjl]').forEach(i=>{ if(i.value!=='') A.last[i.dataset.adjl]=Math.max(0,+i.value||0); });
+    box.querySelectorAll('[data-adjn]').forEach(i=>{ const n=Math.max(0,parseInt(i.value,10)||0); if(n) A.notout[i.dataset.adjn]=n; }); }
+  window.__prAdj=A; const key=window.__prAdjKey||('pr_adj_'+new Date().toISOString().slice(0,7));
+  try{ localStorage.setItem(key,JSON.stringify(A)); }catch(e){}
+  let res='local'; const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb);
+  if(c){ try{ const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}; const {error}=await c.from('app_kv').upsert({key,value:A,updated_at:new Date().toISOString(),updated_by_name:me.full_name||me.username||''}); res=error?'err':'ok'; }catch(e){ res='err'; } }
+  try{ if(window.__prLastRows) prProcess(window.__prLastRows); }catch(e){}
+  try{ if(window.Ads&&Ads.fill&&document.querySelector('#prFullTable input[data-man="ads"]')) await Ads.fill(false); }catch(e){}
+  prAdjRender(); const m=msg(); if(m) m.textContent=res==='ok'?'✅ اتسيف واتطبق على الأرباح':res==='local'?'💾 اتطبق واتسيف على الجهاز ده بس':'⚠️ اتطبق بس ماتسيفش على السيستم — جرّب تاني'; };
 function prUnbrandedModal(){
   const all=(window.__prLastRows||[]), esc=x=>String(x??'').replace(/[<>&"]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
   const OPTS=[['','❔ مش متحدد'],...PR_COLS.filter(c=>c.type==='brand').map(c=>[c.key,c.h]),['none','🚫 مش محسوب']];
@@ -1692,6 +1726,13 @@ function prGuideAtQP(G){
     tot.n+=n; tot.p+=p; tot.v+=v; tot.g+=g; data.push({k,n,v,g,def:r0});
     body+=`<tr class="${k==='undel'?'gWarn':''}"><td class="lbl">${labels[k]}</td><td>${n}</td>${anyPiece?`<td>${F(p)}</td>`:''}<td>${F(v)}${np?`<br><small class="gNote">(${np} أوردر من غير سعر في الشيت — اتحسبوا × ${G.m.length===1||new Set(L.map(x=>x.b)).size===1?`متوسط ${F(avgP(L[0].b))} ج`:'متوسط سعر كل براند'})</small>`:''}</td><td><b>${F(g)}</b></td>
       <td><input class="gRate ${saved[k]!=null?'gEdited':''}" type="number" min="0" max="100" step="1" value="${Math.round(r*100)}" data-qb="${G.k}" data-qk="${k}">%</td><td data-qen="${G.k}|${k}"></td><td data-qev="${G.k}|${k}"></td></tr>`; });
+  // 📦 أوردرات لسه مخرجتش (اتكتبت بإيدك فوق) — بمتوسط سعر وبضاعة الأوردر المتسلم للبراند
+  { const nn=+(((window.__prAdj||{}).notout||{})[G.k])||0;
+    if(nn>0){ const dl=prGSum(G.m,b=>(prBrandCalc[b]||{}).delivered), rv=prGSum(G.m,b=>(prBrandCalc[b]||{}).revenue), cg=prGSum(G.m,b=>(prBrandCalc[b]||{}).cogs);
+      const ap=dl?rv/dl:0, ag=dl?cg/dl:0, v=nn*ap, g=nn*ag, r0=G.m.length?prRatesFor(G.m[0]).ofd:PR_OFD_RATE, r=saved.notout!=null?saved.notout/100:r0;
+      tot.n+=nn; tot.v+=v; tot.g+=g; data.push({k:'notout',n:nn,v,g,def:r0,extra:true});
+      body+=`<tr style="background:#fffaf0"><td class="lbl">📦 لسه مخرجتش (بإيدك)<br><small style="font-weight:400">إعلاناتها محسوبة — بمتوسط ${F(ap)} ج للأوردر</small></td><td>${nn}</td>${anyPiece?'<td>—</td>':''}<td>${F(v)}</td><td><b>${F(g)}</b></td>
+        <td><input class="gRate ${saved.notout!=null?'gEdited':''}" type="number" min="0" max="100" step="1" value="${Math.round(r*100)}" data-qb="${G.k}" data-qk="notout">%</td><td data-qen="${G.k}|notout"></td><td data-qev="${G.k}|notout"></td></tr>`; } }
   if(!tot.n) return '<div class="gQP">🚚 مفيش أوردرات عند QP دلوقتي.</div>';
   const c=window.__gCalc[G.k], allShip=rows.reduce((s,x)=>s+prNum(x.r[PR_shipCol-1]),0), avgShip=c.delivered?c.shipDel/c.delivered:(rows.length?allShip/rows.length:0);
   window.__prExpData[G.k]={data,avgShip};
@@ -1708,7 +1749,7 @@ function prQPRecalc(gk){
   let en=0,ev=0,eg=0,way=0,enWay=0;
   const RT=D.data.map(d=>{ const i=box.querySelector(`.gRate[data-qb="${gk}"][data-qk="${d.k}"]`); return i?Math.max(0,Math.min(100,+i.value||0))/100:d.def; });
   // ⚖️ لو اللي اتسلم + المتوقع أقل من 50% من كل الأوردرات → بنرفعه لـ 50% (من اللي لسه عند QP ماعدا الـ Undelivered)، ولو أكتر بيفضل زي ما هو
-  const C0=window.__gCalc[gk]||{}, N0=C0.n||0, Dl0=C0.delivered||0;
+  const C0=window.__gCalc[gk]||{}, N0=(C0.n||0)+D.data.filter(d=>d.extra).reduce((s0,d)=>s0+d.n,0), Dl0=C0.delivered||0;
   let en0=0, rem=0; D.data.forEach((d,j)=>{ en0+=d.n*RT[j]; if(d.k!=='undel') rem+=d.n*(1-RT[j]); });
   const need=Math.max(0,PR_MIN_DEL*N0-Dl0-en0), fx=rem>0?Math.min(1,need/rem):0, floored=fx>0;
   D.data.forEach((d,j)=>{ const r=RT[j]+(d.k!=='undel'?(1-RT[j])*fx:0);
@@ -2442,6 +2483,7 @@ function viewProfits(){
       <button class="mockbtn" onclick="QP.calcProfitsRange()">⚙️ احسب الأرباح تلقائيًا</button>
     </div>
     <div id="prAutoStatus" style="font-size:13px;color:var(--muted);margin-top:10px"></div>
+    <div id="prAdjBox" style="margin-top:12px"></div>
   </div>
   <div class="card" id="prFixedView">${prFixedViewHtml()}</div>
   <div id="prResults" style="display:none">
@@ -5504,15 +5546,24 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     const t = adsSum(inR.filter(r => !isLastDay(r.key)).concat(added));
     const dayAr = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'long' });
     const spendOf = rows => { const x = adsSum(rows); return ADS_GROUPS.reduce((a, G) => a + ((x[G.key] && x[G.key].spend) || 0), 0); };
-    const lastNote = [...new Set(cut.map(r => r.key))].map(k => `(آخر يوم في الشهر ${dayAr(k)} صرف ${fmt(Math.round(spendOf(cut.filter(r => r.key === k))))} ج ومش محسوب — بيتحسب على الشهر اللي بعده)`)
+    let lastNote = [...new Set(cut.map(r => r.key))].map(k => `(آخر يوم في الشهر ${dayAr(k)} صرف ${fmt(Math.round(spendOf(cut.filter(r => r.key === k))))} ج ومش محسوب — بيتحسب على الشهر اللي بعده)`)
       .concat(added.length ? [`(+ اتضاف صرف ${dayAr(pl)} ${fmt(Math.round(spendOf(added)))} ج لأنه آخر يوم في الشهر اللي قبله)`] : []).join(' ');
+    let adjNote = '';
     { const byPr = {}; ADS_GROUPS.forEach(G => { if(t[G.key]) byPr[G.pr] = (byPr[G.pr] || 0) + (t[G.key].spend || 0); });   // أكتر من مجموعة على نفس العمود بتتجمع
+      // ✍️ إعلانات آخر يوم في الشهر اللي فات — لو اتكتبت بإيدك بتحل محل التلقائي
+      const ta = adsSum(added), autoBy = {}; ADS_GROUPS.forEach(G => { if(ta[G.key] && ta[G.key].spend) autoBy[G.pr] = (autoBy[G.pr] || 0) + ta[G.key].spend; });
+      window.__adsAuto = { date: pl, by: autoBy };
+      const ov = (window.__prAdj && window.__prAdj.last) || {};
+      Object.keys(ov).forEach(pr => { if(ov[pr] == null || ov[pr] === '') return; byPr[pr] = (byPr[pr] || 0) - (autoBy[pr] || 0) + (+ov[pr] || 0); });
+      if(Object.keys(ov).length) adjNote = '(✍️ إعلانات آخر يوم في الشهر اللي فات اتعدّلت بإيدك: ' + Object.keys(ov).map(pr => pr.toUpperCase() + ' ' + fmt(Math.round(+ov[pr] || 0)) + ' ج').join('، ') + ')';
+      try{ window.prAdjRender && prAdjRender(); }catch(e){}
       inputs.forEach(inp => { if(inp.dataset.brand in byPr) inp.value = Math.round(byPr[inp.dataset.brand]); }); }
     if(typeof prRecalc === 'function') prRecalc();
     const period = R.from ? `من ${R.from} لـ ${R.to}` : 'لكل الشيت';
     const withSpend = ADS_GROUPS.filter(G => t[G.key].spend > 0);
     const txt = withSpend.length ? withSpend.map(G => `${G.name} ${fmt(t[G.key].spend)} ج`).join('، ')
       : `⚠️ مفيش ولا صرف مكتوب في شيت الإعلانات ${R.from ? 'من ' + R.from + ' لـ ' + R.to : ''} — اتأكد إن الأرقام اتكتبت في الشيت`;
+    if(adjNote) lastNote = (lastNote ? lastNote + ' ' : '') + adjNote;
     st.textContent = `✅ اتملت ${period}: ` + txt + (lastNote ? ' ' + lastNote : '');
     return txt + (lastNote ? ' ' + lastNote : '');
   }
@@ -6986,6 +7037,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         await loadSquadPages();
         if(st) st.textContent = '⚙️ بيحسب الأرباح من ' + list.length + ' أوردر...';
         if(window.Ads && Ads.setPrRange) Ads.setPrRange(from, to);
+        try{ if(window.prAdjLoad) await window.prAdjLoad(from); }catch(e){}
         prProcess(qpToProfitRows(list));
         const res = document.getElementById('prResults'); if(res) res.style.display = 'block';
         let adsMsg = '';
