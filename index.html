@@ -16114,12 +16114,22 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
 /* ⭐ ترتيب القايمة: الأساسي فوق (Squad / رفع الأوردرات / مبيعات مباشرة / الحسابات / المخزن)
    وأي لينك تاني اتحط جنب Squad (زي EOD وتحليل المكونات) يرجع لمجموعة "العمل" */
 (function(){
-  const FAV = ['#/squad', '#/qp-upload', '#/qp-delete', '#/pickup', '#/direct', '#/accounts', '#/dept/warehouse'];
+  const FAV = ['#/squad', '#/qp-upload', '#/accounts', '#/dept/warehouse'];
+  // ⬇️ أقسام بتتحط في آخر القايمة تحت
+  const BOTTOM = ['#/qp-delete', '#/pickup', '#/direct', '#/suppliers', '#/transfers'];
+  function arrangeBottom(){
+    const nav = document.getElementById('sidebar'); if(!nav) return;
+    let g = document.getElementById('bottomGrp');
+    if(!g){ g = document.createElement('div'); g.className = 'grp'; g.id = 'bottomGrp'; g.innerHTML = '<div class="grp-title">📂 أقسام تانية</div>'; }
+    const nv = nav.tagName === 'NAV' ? nav : nav.querySelector('nav') || nav; nv.appendChild(g);
+    BOTTOM.forEach(h => { const a = document.querySelector(`#sidebar a.navlink[href="${h}"]`); if(a) g.appendChild(a); });
+  }
   function arrangeFav(){
     const fav = document.getElementById('favGrp'), work = document.getElementById('workAnchor');
     if(!fav) return;
     FAV.forEach(h => { const a = document.querySelector(`#sidebar a.navlink[href="${h}"]`); if(a) fav.appendChild(a); });
     if(work) [...fav.querySelectorAll('a.navlink')].filter(a => !FAV.includes(a.getAttribute('href'))).forEach(a => work.parentNode.appendChild(a));
+    arrangeBottom();
   }
   function inboxActive(){ const t = document.getElementById('ibTop'); if(t) t.classList.toggle('active', (location.hash || '').startsWith('#/inbox')); }
   arrangeFav(); inboxActive();
