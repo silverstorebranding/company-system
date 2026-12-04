@@ -522,7 +522,23 @@ body:has(#vaBanner){padding-top:38px}
 .mm-item:hover{border-color:var(--brass)}
 .mm-item.on{border-color:var(--brass);background:var(--slate-l);font-weight:700}
 .mm-empty{color:var(--muted);font-size:13.5px;text-align:center;padding:18px 0}
-@media print{#myMenuBtn{display:none}}
+@media print{#myMenuBtn,#mobHam{display:none}}
+/* 📱 الموبايل: زرار ☰ فوق على اليمين بدل زرار "الأقسام" اللي تحت — والأقسام بتفتح كقايمة جانبية كلها ظاهرة (حسب صلاحيات كل واحد) */
+#mobHam{display:none}
+@media (max-width:760px){
+  #myMenuBtn{display:none!important}
+  #mobHam{display:flex;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:10px;z-index:80;width:44px;height:44px;border:none;border-radius:12px;background:var(--brass-d);color:#fff;
+    flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);padding:0}
+  #mobHam i{display:block;width:22px;height:2.5px;border-radius:2px;background:#fff}
+  #mobHam .ib-badge{position:absolute;top:-5px;left:-5px}
+  body:has(#vaBanner) #mobHam{top:calc(48px + env(safe-area-inset-top,0px))}
+  #main{padding-top:64px!important}
+  #myMenu.mm-bg{justify-content:flex-start;align-items:stretch;padding:0}
+  #myMenu .mm-box{max-width:88vw;width:88vw;max-height:none;height:100%;border-radius:0;padding:16px 14px calc(14px + env(safe-area-inset-bottom,0px));animation:mmIn .18s ease-out}
+  #myMenu .mm-items{grid-template-columns:1fr}
+  #myMenu .mm-item{padding:12px}
+}
+@keyframes mmIn{from{transform:translateX(100%)}to{transform:none}}
 </style>
 
 </head>
@@ -7729,6 +7745,12 @@ async function exportToSheet(btn) {
       b.onclick = openMyMenu;
       document.body.appendChild(b);
     }
+    if(!document.getElementById('mobHam')){
+      const h = document.createElement('button');
+      h.type = 'button'; h.id = 'mobHam'; h.setAttribute('aria-label', 'الأقسام'); h.innerHTML = '<i></i><i></i><i></i>';
+      h.onclick = () => { if(document.getElementById('myMenu')) closeMyMenu(); else openMyMenu(); };
+      document.body.appendChild(h);
+    }
     const box = document.getElementById('userbox');
     if(box && !box.querySelector('.mm-side')){
       const s = document.createElement('button');
@@ -12005,12 +12027,10 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     if(tp) tp.classList.toggle('has', n > 0);
     if(sub) sub.textContent = n ? [c.unread ? c.unread + ' رسالة' : '', c.openTasks ? c.openTasks + ' مهمة' : '', c.doneUnseen ? c.doneUnseen + ' خلصت' : ''].filter(Boolean).join(' · ') : 'مفيش جديد';
     // نفس العدد على زرار "📋 الأقسام" (اللي الناس بتستخدمه على الموبايل)
-    const mb = document.getElementById('myMenuBtn');
-    if(mb){
+    ['myMenuBtn', 'mobHam'].forEach(id => { const mb = document.getElementById(id); if(!mb) return;
       let x = mb.querySelector('.ib-badge');
       if(!x){ x = document.createElement('span'); x.className = 'ib-badge'; mb.appendChild(x); }
-      x.textContent = n > 99 ? '99+' : n; x.classList.toggle('on', n > 0);
-    }
+      x.textContent = n > 99 ? '99+' : n; x.classList.toggle('on', n > 0); });
     document.title = (n ? '(' + n + ') ' : '') + document.title.replace(/^\(\d+\+?\) /, '');
   }
 
@@ -12503,7 +12523,7 @@ exception when duplicate_object then null; end $$;`;
   window.Inbox = { reload: () => load(true), sql: INBOX_SQL,
     count: () => { const c = counts(); return c.unread + c.openTasks + c.doneUnseen; } };
   // لو زرار الأقسام اتعمل بعد ما العدد اتحسب
-  setInterval(() => { const mb = document.getElementById('myMenuBtn'); if(mb && !mb.querySelector('.ib-badge') && S.items) badge(); }, 2000);
+  setInterval(() => { const mb = document.getElementById('myMenuBtn'), mh = document.getElementById('mobHam'); if(((mb && !mb.querySelector('.ib-badge')) || (mh && !mh.querySelector('.ib-badge'))) && S.items) badge(); }, 2000);
 })();
 </script>
 
