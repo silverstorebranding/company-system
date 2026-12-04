@@ -7089,14 +7089,26 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         if(st) st.textContent = '⚙️ بيحسب الأرباح من ' + list.length + ' أوردر...';
         if(window.Ads && Ads.setPrRange) Ads.setPrRange(from, to);
         try{ if(window.prAdjLoad) await window.prAdjLoad(from); }catch(e){}
-        prProcess(qpToProfitRows(list));
+        // 🛵 مبيعات مناديب الدفع المقدم (مش على QP) — بتتضاف للأرباح بنفس البراند من الملاحظة
+        let pp = [], ppMsg = '';
+        try{ const c = window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+          if(c){ const { data, error } = await c.from('prepaid_orders').select('id, order_date, amount, notes, contents, status, customer_name, phone, city').gte('order_date', from).lte('order_date', to).limit(5000);
+            if(error) throw error; pp = data || []; } }catch(e){ ppMsg = '<br>⚠️ مقدرناش نجيب أوردرات مناديب الدفع المقدم: ' + (e.message || ''); }
+        const ppRows = pp.map(o => { const r = new Array(15).fill('');
+          r[4] = num(o.amount); r[5] = 0; r[9] = o.notes || ''; r[10] = new Date(o.order_date); r[11] = o.contents || '';
+          r[14] = o.status === 'delivered' ? 'Delivered' : o.status === 'failed' ? 'Undelivered' : 'Out for Delivery';
+          r.oid = 'PP-' + o.id; r.cust = o.customer_name || ''; r.phone = o.phone || ''; r.city = o.city || ''; r.pp = true; return r; });
+        if(pp.length){ const dl = pp.filter(o => o.status === 'delivered'), fl = pp.filter(o => o.status === 'failed').length;
+          ppMsg = `<br>🛵 اتضاف <b>${pp.length}</b> أوردر مناديب دفع مقدم: ✅ اتسلم ${dl.length} (${Math.round(dl.reduce((a, o) => a + num(o.amount), 0)).toLocaleString('ar-EG')} ج) · ❌ ماتسلمش ${fl} · ⏳ لسه ${pp.length - dl.length - fl}`; }
+        window.__prPP = { n:pp.length, rows:ppRows };
+        prProcess(qpToProfitRows(list).concat(ppRows));
         const res = document.getElementById('prResults'); if(res) res.style.display = 'block';
-        let adsMsg = '';
+        let adsMsg = ppMsg;
         const __lc = { from, to };
         try{
           qpEnsureAdsBox();
-          if(window.Ads && typeof window.Ads.fill === 'function'){ const txt = await window.Ads.fill(true); adsMsg = txt ? '<br>📢 الإعلانات اتجابت لوحدها من الشيت لنفس المدة واتحطت في الجدول: <b>' + txt + '</b>' : ''; }
-        }catch(e){ adsMsg = '<br>⚠️ مقدرناش نجيب الإعلانات من الشيت: ' + (e.message || '') + ' — دوس 🔄 "احسب" تاني أو املأها من صف "📢 إعلانات"'; }
+          if(window.Ads && typeof window.Ads.fill === 'function'){ const txt = await window.Ads.fill(true); adsMsg += txt ? '<br>📢 الإعلانات اتجابت لوحدها من الشيت لنفس المدة واتحطت في الجدول: <b>' + txt + '</b>' : ''; }
+        }catch(e){ adsMsg += '<br>⚠️ مقدرناش نجيب الإعلانات من الشيت: ' + (e.message || '') + ' — دوس 🔄 "احسب" تاني أو املأها من صف "📢 إعلانات"'; }
         try{ if(typeof prGuideRecalc === 'function') prGuideRecalc(); }catch(e){}
         window.__prLastCalc = { ...__lc, at:Date.now() };
         const atTxt = new Date().toLocaleString('ar-EG', { weekday:'long', day:'numeric', month:'long', hour:'numeric', minute:'2-digit' });
