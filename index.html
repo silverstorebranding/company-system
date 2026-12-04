@@ -21811,7 +21811,7 @@ table.cs tr.cs-open td{background:#fff7dd}
    - تأخير الحضور: بيتخصم بس لو أكتر من 10 دقايق (وساعتها بيتحسب التأخير كله)
    - الانصراف بدري: بيتخصم بس لو أكتر من 5 دقايق (وساعتها بيتحسب كله)
    - المرتب من 💵 الرواتب (payroll_employees.base_salary المربوط بالأكونت) — لو مش موجود: 8000
-   - مواعيد الشيفت: app_kv att_shift = { def:{ in:'10:00', out:'18:00' }, per:{ <user_id>:{ in, out } } }
+   - مواعيد الشيفت (العادي ٩ لـ ٦ والجمعة أجازة): app_kv att_shift = { def:{ in:'09:00', out:'18:00' }, per:{ <user_id>:{ in, out } } }
    - بيتجمع يوم بيوم، وزرار − خصم بيسجّل المتجمّع في payroll_entries (تأخير) + رسالة للموظفة (window.PayNotify)
    - اللي اتخصم: app_kv att_ded_<YYYY-MM> = { <user_id>: [ { days:[...], amount, entry_id, at, by } ] }
    ===================================================================== */
@@ -21826,6 +21826,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   const money = n => (Math.round(n * 100) / 100).toLocaleString('ar-EG', { maximumFractionDigits:2 }) + ' ج';
   const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' });
   const LATE_GRACE = 10, EARLY_GRACE = 5, DEF_SAL = 8000, MIN_PER_MONTH = 30 * 8 * 60;
+  const DEF_IN = '09:00', DEF_OUT = '18:00';   // 🕘 الشيفت العادي ٩ الصبح لـ ٦ — والجمعة أجازة
+  const isFri = d => new Date(d + 'T12:00:00').getDay() === 5;
   const D = { month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
   const allowed = () => window.seeDeduct && window.seeDeduct();
   const kv = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
@@ -21840,7 +21842,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         sb().from('payroll_employees').select('id, name, profile_id, base_salary'),
       ]);
       if(a.error) throw a.error;
-      D.att = a.data || []; D.shift = sh || {}; D.shift.def = D.shift.def || {}; D.shift.per = D.shift.per || {};
+      D.att = a.data || []; D.shift = sh || {}; D.shift.def = D.shift.def || {}; if(!D.shift.def.in) D.shift.def.in = DEF_IN; if(!D.shift.def.out) D.shift.def.out = DEF_OUT; D.shift.per = D.shift.per || {};
       D.applied = ap || {}; D.emps = em.data || [];
     }catch(e){ D.err = e.message || String(e); }
     D.busy = false; draw();
@@ -21861,8 +21863,8 @@ table.cs tr.cs-open td{background:#fff7dd}
       const p = P[d.uid] = P[d.uid] || { uid:d.uid, name:d.name, list:[], pend:0, pendDays:[], done:0 };
       if(d.name) p.name = d.name;
       const doneSet = new Set((D.applied[d.uid] || []).flatMap(b => b.days || []));
-      const amt = Math.round((lateD + earlyD) * rate * 100) / 100, ready = d.day < today || (d.day === today && d.out);
-      const st = !amt ? 'none' : doneSet.has(d.day) ? 'done' : ready ? 'pend' : 'wait';
+      const amt = isFri(d.day) ? 0 : Math.round((lateD + earlyD) * rate * 100) / 100, ready = d.day < today || (d.day === today && d.out);
+      const st = isFri(d.day) ? 'fri' : !amt ? 'none' : doneSet.has(d.day) ? 'done' : ready ? 'pend' : 'wait';
       p.list.push({ ...d, late, early, lateD, earlyD, amt, st });
       if(st === 'pend'){ p.pend += amt; p.pendDays.push(d.day); }
     });
@@ -21898,7 +21900,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     draw();
   }
   async function saveShift(uid, k, v){
-    const cur = (await kv('att_shift').catch(() => null)) || D.shift; cur.def = cur.def || {}; cur.per = cur.per || {};
+    const cur = (await kv('att_shift').catch(() => null)) || D.shift; cur.def = cur.def || {}; if(!cur.def.in) cur.def.in = DEF_IN; if(!cur.def.out) cur.def.out = DEF_OUT; cur.per = cur.per || {};
     if(uid === 'def') cur.def[k] = v; else { const p = cur.per[uid] = cur.per[uid] || {}; if(v) p[k] = v; else delete p[k]; if(!Object.keys(p).length) delete cur.per[uid]; }
     D.shift = cur; setTimeout(draw, 0);
     const { error } = await kvSet('att_shift', cur); if(error){ D.err = 'المواعيد ماتحفظتش: ' + error.message; draw(); }
@@ -21908,7 +21910,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     let h = `<div class="card" style="border:2px solid #c0392b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">⏰ خصومات التأخير والانصراف بدري</h3>
       <input type="month" id="adMonth" value="${esc(D.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
       <span style="font-size:12px;color:var(--muted)">🔒 ظاهرة لفادي بس</span>${D.busy ? '<span>⏳</span>' : ''}</div>
-      <p style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">الخصم بالدقيقة حسب المرتب (8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة). التأخير بيتخصم لو <b>أكتر من ${LATE_GRACE} دقايق</b>، والانصراف بدري لو <b>أكتر من ${EARLY_GRACE} دقايق</b> — وساعتها بتتحسب المدة كلها.</p>`;
+      <p style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">الخصم بالدقيقة حسب المرتب (8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة). الشيفت <b>٩ الصبح لـ ٦</b> والجمعة أجازة (مفيهاش خصم). التأخير بيتخصم لو <b>أكتر من ${LATE_GRACE} دقايق</b>، والانصراف بدري لو <b>أكتر من ${EARLY_GRACE} دقايق</b> — وساعتها بتتحسب المدة كلها.</p>`;
     if(D.err) h += `<div class="card" style="border:2px solid #f1b8b0;background:#fdecea;font-weight:700;margin:0 0 10px">⚠️ ${esc(D.err)}</div>`;
     if(D.ok) h += `<div class="card" style="border:2px solid #a9d8b8;background:#e9f6ee;font-weight:700;margin:0 0 10px">${esc(D.ok)}</div>`;
     const def = D.shift.def || {}, noShift = hm2min(def.in) == null && hm2min(def.out) == null;
@@ -21931,7 +21933,7 @@ table.cs tr.cs-open td{background:#fff7dd}
             <table class="att-t" style="font-size:13px"><tr><th>اليوم</th><th>حضور</th><th>تأخير</th><th>انصراف</th><th>بدري</th><th>الخصم</th><th></th></tr>
             ${p.list.map(x => `<tr><td>${esc(dLbl(x.day))}</td><td>${tm(x.in)}</td><td>${x.late > 0 ? `<span style="color:${x.lateD ? '#c0392b' : 'var(--muted)'}">${x.late} د${x.lateD ? '' : ' (مسموح)'}</span>` : '—'}</td>
               <td>${x.out ? tm(x.out) : '<span style="color:var(--muted)">ماسجلتش</span>'}</td><td>${x.early > 0 ? `<span style="color:${x.earlyD ? '#c0392b' : 'var(--muted)'}">${x.early} د${x.earlyD ? '' : ' (مسموح)'}</span>` : '—'}</td>
-              <td>${x.amt ? money(x.amt) : '—'}</td><td>${x.st === 'done' ? '✅ اتخصم' : x.st === 'pend' ? '⏳ مستني' : x.st === 'wait' ? '🕐 بعد الانصراف' : ''}</td></tr>`).join('')}</table>
+              <td>${x.amt ? money(x.amt) : '—'}</td><td>${x.st === 'done' ? '✅ اتخصم' : x.st === 'pend' ? '⏳ مستني' : x.st === 'wait' ? '🕐 بعد الانصراف' : x.st === 'fri' ? '🌴 جمعة (أجازة)' : ''}</td></tr>`).join('')}</table>
             ${(D.applied[p.uid] || []).map((b, i) => `<div style="font-size:12.5px;margin-top:6px">✅ خصم ${money(b.amount)} — ${esc(new Date(b.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' }))}${b.by ? ' · ' + esc(b.by) : ''} (${(b.days || []).length} يوم) <button class="mockbtn" data-adundo="${esc(p.uid)}" data-i="${i}" style="padding:2px 8px;font-size:12px">↩️ إلغاء</button></div>`).join('')}</td></tr>`;
         }
         return r; }).join('')}
