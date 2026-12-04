@@ -7511,7 +7511,15 @@ async function exportToSheet(btn) {
 
   async function doLogin(u, p){
     const { error } = await sb.auth.signInWithPassword({ email: u + '@' + EMAIL_DOMAIN, password: p });
-    if(error) return showLogin('login', 'اليوزرنيم أو الباسورد غلط. جرب تاني.');
+    if(error){
+      const m = String(error.message || ''), l = m.toLowerCase(), st = error.status || 0;
+      const why = /invalid login|invalid credentials|invalid grant/.test(l) ? 'اليوزرنيم أو الباسورد غلط. جرب تاني.'
+        : (st === 429 || /rate|too many/.test(l)) ? '⏳ محاولات كتير ورا بعض — استنى 5 دقايق وجرّب تاني.'
+        : /email not confirmed/.test(l) ? 'الحساب لسه مش متفعّل — كلّم الأدمن.'
+        : /fetch|network|failed to fetch|load failed/.test(l) || !navigator.onLine ? '📶 مفيش اتصال بالسيرفر — اتأكد من النت وجرّب تاني.'
+        : st >= 500 ? '⚠️ السيرفر واقع دلوقتي — جرّب كمان شوية.' : 'مقدرناش ندخلك';
+      return showLogin('login', why + (m ? ` (${st ? st + ' · ' : ''}${m})` : ''));
+    }
     location.reload(); // عشان كل الأقسام (زي الـ Squad) تقرا الجلسة الجديدة
   }
 
