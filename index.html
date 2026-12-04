@@ -22867,33 +22867,55 @@ table.cs tr.cs-open td{background:#fff7dd}
     const today = new Date(); today.setHours(12, 0, 0, 0);
     const startDay = today.getDate(), dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
     const reach = Math.max(5, +c.reachDays || 21), cap = (+c.dayCap || 20) / 100;
-    const a0 = Math.max(1, now.apd), aT = X.adsPlan / MD;
-    let g = aT > a0 ? Math.pow(aT / a0, 1 / reach) - 1 : 0; const capped = g > cap; if(capped) g = cap;
+    const a0 = Math.max(1, now.apd);
     const perCre = +c.perCre || 3000, life = +c.creLife || 7, ppo = (B.reduce((a, b) => a + (b.ppo || 0) * b.share, 0)) || 3.5;
-    const days = []; let spend = a0, cum = now.spd * (startDay - 1), hireMarks = [], hired = 0, reachedAt = null;
     const capPrep = (+c.staff || X.staffNow) * (+c.cap || X.cap);
-    const totalDays = Math.min(60, Math.max(dim - startDay + 1, reach + 3));
-    // أيام التعيين: اليوم اللي الحمل هيعدّي فيه الطاقة — بنعلّم قبله بـ 7 أيام
-    const loadAt = d => { const sp = Math.min(aT, a0 * Math.pow(1 + g, d)); const prog = aT > a0 ? (sp - a0) / (aT - a0) : 1; const cpa = cpaNow * (1 + (+c.cpaUp || 0) / 100 * prog); return (cpa ? sp / cpa : 0) + X.otherOpd; };
-    for(let d = 0, h = 1; d < totalDays + 7 && h <= 20; d++){ while(loadAt(d) > capPrep + (h - 1) * (+c.cap || X.cap) && h <= 20){ hireMarks.push({ day:Math.max(0, d - 7), n:h }); h++; } }
-    for(let d = 0; d < totalDays; d++){
-      const dt = new Date(today); dt.setDate(today.getDate() + d); const dd = dt.getDate(), wd = dt.getDay();
-      spend = Math.min(aT, a0 * Math.pow(1 + g, d)); if(spend >= aT * .999 && reachedAt == null) reachedAt = d;
-      const prog = aT > a0 ? (spend - a0) / (aT - a0) : 1, cpa = cpaNow * (1 + (+c.cpaUp || 0) / 100 * prog);
-      const sent = cpa ? spend / cpa : 0, dl = sent * delR, sales = dl * (now.D2 ? now.r2 / now.D2 + (aovPlan - now.r2 / now.D2) * prog : aovPlan);
-      if(dt.getMonth() === today.getMonth()) cum += sales;
-      const active = Math.ceil(spend / perCre), fresh = Math.max(1, Math.ceil(active / life));
+    // 🗓️ الشهر المستهدف: الشهر ده — إلا لو فاضل أقل من 10 أيام، يبقى الشهر الجاي كله
+    const nextM = dim - startDay + 1 < 10, tM = nextM ? (today.getMonth() + 1) % 12 : today.getMonth();
+    const tDim = nextM ? new Date(today.getFullYear(), today.getMonth() + 2, 0).getDate() : dim;
+    const daysToEnd = nextM ? dim - startDay + 1 + tDim : dim - startDay + 1;
+    const totalDays = Math.min(70, Math.max(daysToEnd, reach + 3));
+    const preDays = nextM ? 0 : startDay - 1;                    // أيام الشهر اللي فاتت (فعلي)
+    const aovNow = now.D2 ? now.r2 / now.D2 : aovPlan;
+    const PT = B.reduce((a, b) => a + b.T, 0) || 1, nonAdsR = B.reduce((a, b) => a + b.nonAds, 0) / PT, fixD = X.fixedPlanV / MD;
+    const collD = Math.max(0, Math.round(+c.collectDays || 10));
+    // 🧮 الصرف عند المعدل (aT) بيتحسب بحيث مجموع مبيعات الشهر المستهدف = الهدف بالظبط
+    const sim = aT => { let g = aT > a0 ? Math.pow(aT / a0, 1 / reach) - 1 : 0; const capped = g > cap; if(capped) g = cap;
+      let cum = preDays * now.spd; const L = [];
+      for(let d = 0; d < totalDays; d++){ const spend = Math.min(aT, a0 * Math.pow(1 + g, d)), prog = aT > a0 ? (spend - a0) / (aT - a0) : 1;
+        const cpa = cpaNow * (1 + (+c.cpaUp || 0) / 100 * prog), sent = cpa ? spend / cpa : 0, dl = sent * delR, sales = dl * (aovNow + (aovPlan - aovNow) * prog);
+        const dt = new Date(today); dt.setDate(today.getDate() + d); const inM = dt.getMonth() === tM; if(inM) cum += sales;
+        L.push({ d, dt, spend, prog, cpa, sent, dl, sales, cum, month:inM }); }
+      return { g, capped, L, cum }; };
+    let lo = a0, hi = a0 * 400, SIM = sim(lo), aT = a0;
+    if(SIM.cum < c.sales){ for(let it = 0; it < 60; it++){ const mid = (lo + hi) / 2; if(sim(mid).cum < c.sales) lo = mid; else hi = mid; } SIM = sim(hi); aT = hi; }
+    const g = SIM.g, capped = SIM.capped, reachable = SIM.cum >= c.sales * .995;
+    const loadAt = d => { const x = SIM.L[Math.min(d, SIM.L.length - 1)]; return x.sent + X.otherOpd; };
+    const hireMarks = [];
+    for(let d = 0, h = 1; d < totalDays && h <= 20; d++){ while(loadAt(d) > capPrep + (h - 1) * (+c.cap || X.cap) && h <= 20){ hireMarks.push({ day:Math.max(0, d - 7), n:h }); h++; } }
+    const days = []; let reachedAt = null, cumP = preDays * (now.contrib / X.D - fixD);
+    const preSales = d => d < 0 ? now.spd : 0;
+    SIM.L.forEach((x, d) => { const dt = x.dt, dd = dt.getDate(), wd = dt.getDay();
+      if(x.spend >= aT * .999 && reachedAt == null) reachedAt = d;
+      const coll = d - collD >= 0 ? SIM.L[d - collD].sales : now.spd;   // التحصيل = مبيعات اتبعتت من ${collD} يوم
+      const profit = x.sales - x.spend - x.sales * nonAdsR - fixD; if(x.month) cumP += profit;
+      const active = Math.ceil(x.spend / perCre), fresh = Math.max(1, Math.ceil(active / life));
       const act = [];
       if(d % 7 === 3) act.push('🆕 نزّل منتج/تصميم جديد (Drop)');
       if(dd >= 25 || dd <= 2) act.push('💥 أيام القبض: شغّل عرض الـ 4 / 6 قطع كبير');
       else if(dd >= 13 && dd <= 15) act.push('⚡ عرض 48 ساعة (نص الشهر)');
       if(wd === 4) act.push('📈 الخميس: زوّد +10% زيادة على الويك إند');
-      if(d % 7 === 0) act.push(`📦 اطلب بضاعة الأسبوع: ~${F(sent * 7 * ppo)} قطعة`);
-      hireMarks.filter(x => x.day === d).forEach(x => act.push(`👥 ابدأ تعيين موظفة تجهيز #${x.n}`));
+      if(d % 7 === 0) act.push(`📦 اطلب بضاعة الأسبوع: ~${F(x.sent * 7 * ppo)} قطعة`);
+      hireMarks.filter(m => m.day === d).forEach(m => act.push(`👥 ابدأ تعيين موظفة تجهيز #${m.n}`));
       if(d === 0) act.push('🧪 ابدأ: ابعت أفضل 3 كريتيفس حاليين في حملة سكيل جديدة');
-      days.push({ d, dt, dd, spend, cpa, sent, dl, sales, cum, active, fresh, act, month:dt.getMonth() === today.getMonth() });
-    }
-    const monthEnd = cum, reachDate = reachedAt != null ? days[reachedAt].dt : null;
+      days.push({ ...x, dd, coll, profit, cumP, active, fresh, act }); });
+    const monthEnd = SIM.cum, reachDate = reachedAt != null ? days[reachedAt].dt : null;
+    const MR = days.filter(x => x.month), sumM = k => MR.reduce((a, x) => a + (x[k] || 0), 0);
+    const pre = preDays ? { spend:now.apd * preDays, sent:now.opd * preDays, dl:now.D2 / X.D * preDays, sales:now.spd * preDays, coll:now.spd * preDays, profit:(now.contrib / X.D - fixD) * preDays } : null;
+    const TOT = ['spend','sent','dl','sales','coll','profit'].reduce((o, k) => (o[k] = sumM(k) + (pre ? pre[k] : 0), o), {});
+    const peak = days.reduce((m, x) => x.sent > m.sent ? x : m, days[0] || { sent:0, sales:0, spend:0 });
+    const mName = new Date(today.getFullYear(), today.getMonth() + (nextM ? 1 : 0), 1).toLocaleDateString('ar-EG', { month:'long' });
+    const avgD = MR.length + preDays ? 1 / (MR.length + preDays) : 0;
     const W = { sp:0, cr:0 }; days.slice(0, 7).forEach(x => { W.sp += x.spend; W.cr += x.fresh; });
     const fd = dt => dt.toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' });
     const inp = (k, v, w) => `<input class="pl-in${S.cfg[k] != null && S.cfg[k] !== '' ? ' ed' : ''}" data-pc="${k}" type="number" value="${v ?? ''}" style="width:${w || 70}px">`;
@@ -22936,9 +22958,10 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div class="pl-k hi"><span>CPA لكل أوردر اتبعت</span><b>≤ ${F(cpaMax)} ج</b><small>دلوقتي ${F(cpaNow)} · لكل متسلم ≤ ${F(cpaMaxDel)}</small></div>
         <div class="pl-k hi"><span>متوسط الأوردر AOV</span><b>≥ ${F(aovPlan)} ج</b><small>دلوقتي ${F(now.D2 ? now.r2 / now.D2 : 0)}</small></div>
         <div class="pl-k hi"><span>التسليم بعد التوقع</span><b>≥ ${P(delR)}</b><small>كل +5% = توفير ~${M(dl5)} إعلانات في الشهر</small></div>
-        <div class="pl-k hi"><span>أوردرات تتبعت في اليوم</span><b>${F(X.sentD)}</b><small>دلوقتي ${F(now.opd)} · تتسلم ${F(X.delD)}</small></div>
-        <div class="pl-k"><span>إعلانات في اليوم (عند المعدل)</span><b>${F(aT)} ج</b><small>دلوقتي ${F(now.apd)}</small></div>
-        <div class="pl-k"><span>مبيعات في اليوم</span><b>${F(c.sales / MD)} ج</b><small>دلوقتي ${F(now.spd)}</small></div>
+        <div class="pl-k hi"><span>أوردرات تتبعت في اليوم (متوسط الشهر)</span><b>${F(TOT.sent * avgD)}</b><small>دلوقتي ${F(now.opd)} · في الذروة ${F(peak.sent)} · تتسلم ${F(TOT.dl * avgD)}</small></div>
+        <div class="pl-k"><span>إعلانات في اليوم</span><b>${F(TOT.spend * avgD)} ج</b><small>دلوقتي ${F(now.apd)} · في الذروة ${F(aT)} · الشهر ${M(TOT.spend)}</small></div>
+        <div class="pl-k"><span>مبيعات في اليوم</span><b>${F(TOT.sales * avgD)} ج</b><small>دلوقتي ${F(now.spd)} · في الذروة ${F(peak.sales)} · الشهر ${M(TOT.sales)}</small></div>
+        <div class="pl-k ${TOT.profit >= c.net ? 'good' : 'bad'}"><span>صافي ربح الشهر (من الجدول يوم بيوم)</span><b>${M(TOT.profit)}</b><small>الهدف ${M(c.net)} · تحصيل ${M(TOT.coll)}</small></div>
       </div>
       <p class="pl-note">الكروت اللي فوق = الإجمالي (متوسط البراندين). لو الـ CPA عدّى ${F(cpaMax)} ج لكل أوردر اتبعت → الصافي هيقل عن ${M(c.net)} حتى لو المبيعات وصلت ${M(c.sales)}. وده تفصيل كل براند لوحده 👇</p>
       ${pbHtml}
@@ -22954,11 +22977,13 @@ table.cs tr.cs-open td{background:#fff7dd}
 
       <h4 style="margin:16px 0 6px">📅 3) يوم بيوم — الصرف والأوردرات والكريتيف والأكشنز</h4>
       <div class="pl-row" style="margin-bottom:8px">نوصل للمعدل في ${inp('reachDays', c.reachDays ?? 21, 60)} يوم · أقصى زيادة في اليوم ${inp('dayCap', c.dayCap ?? 20, 60)}% · كريتيف شغال لكل ${inp('perCre', c.perCre ?? 3000, 80)} ج صرف يومي · عمر الكريتيف ${inp('creLife', c.creLife ?? 7, 60)} يوم</div>
-      <p style="margin:0 0 8px;font-size:14px">زيادة الصرف <b>${(g * 100).toFixed(1)}% كل يوم</b>${capped ? ` (متقيّدة بأقصى ${(cap * 100).toFixed(0)}%)` : ''} من ${F(a0)} لـ ${F(aT)} ج في اليوم ← ${reachDate ? `توصل للمعدل يوم <b>${fd(reachDate)}</b>` : `<b>مش هتوصل في ${totalDays} يوم بالزيادة دي</b> — علّي أقصى زيادة أو قلّل الهدف`}. الشهر ده هيقفل على حوالي <b>${M(monthEnd)}</b> مبيعات${monthEnd < c.sales ? ` — الـ ${M(c.sales)} كاملة هتتحقق في أول شهر كامل على المعدل` : ' ✅'}.</p>
-      <div class="pl-t" style="max-height:560px;overflow:auto"><table class="pr"><tr><th>اليوم</th><th>صرف الإعلانات</th><th>زيادة</th><th>CPA متوقع</th><th>أوردرات تتبعت</th><th>تتسلم</th><th>مبيعات</th><th>تراكمي الشهر</th><th>كريتيفس شغالة</th><th>كريتيف جديد النهارده</th><th>أكشن اليوم</th></tr>
-        ${days.map((x, i) => `<tr style="${x.month ? '' : 'opacity:.6'}${x.dd === 1 ? ';border-top:3px solid #2f5f73' : ''}"><td class="lbl">${fd(x.dt)}</td><td><b>${F(x.spend)}</b></td><td>${i ? '+' + F(x.spend - days[i - 1].spend) : '—'}</td><td>${F(x.cpa)}</td><td>${F(x.sent)}</td><td>${F(x.dl)}</td><td>${F(x.sales)}</td><td>${x.month ? M(x.cum) : '—'}</td><td>${x.active}</td><td><b>${x.fresh}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px;min-width:220px">${x.act.join('<br>') || '—'}</td></tr>`).join('')}
+      <p style="margin:0 0 8px;font-size:14px">زيادة الصرف <b>${(g * 100).toFixed(1)}% كل يوم</b>${capped ? ` (متقيّدة بأقصى ${(cap * 100).toFixed(0)}%)` : ''} من ${F(a0)} لـ ${F(aT)} ج في اليوم ← ${reachDate ? `توصل للذروة يوم <b>${fd(reachDate)}</b>` : `<b>مش هتوصل للذروة في ${totalDays} يوم بالزيادة دي</b>`}. الصرف في الذروة محسوب بحيث مبيعات شهر <b>${mName}</b> تقفل على <b>${M(monthEnd)}</b>${reachable ? ' ✅' : ` ⚠️ — أقل من ${M(c.sales)} لأن الزيادة اليومية متقيّدة بـ ${(cap * 100).toFixed(0)}%: علّيها أو قلّل أيام الوصول`}. ${nextM ? 'فاضل أقل من 10 أيام في الشهر ده، فالهدف محسوب على الشهر الجاي كامل.' : ''}</p>
+      <div class="pl-t" style="max-height:560px;overflow:auto"><table class="pr"><tr><th>اليوم</th><th>صرف الإعلانات</th><th>زيادة</th><th>CPA متوقع</th><th>أوردرات تتبعت</th><th>تتسلم</th><th>مبيعات</th><th>تحصيل</th><th>ربح اليوم</th><th>تراكمي المبيعات</th><th>تراكمي الربح</th><th>كريتيفس شغالة</th><th>كريتيف جديد النهارده</th><th>أكشن اليوم</th></tr>
+        ${pre ? `<tr style="background:#f4f6f8"><td class="lbl">1–${preDays} (فعلي)</td><td><b>${F(pre.spend)}</b></td><td>—</td><td>${F(cpaNow)}</td><td>${F(pre.sent)}</td><td>${F(pre.dl)}</td><td>${F(pre.sales)}</td><td>${F(pre.coll)}</td><td style="color:${pre.profit >= 0 ? '#2f7d55' : '#b3261e'}">${F(pre.profit)}</td><td>${M(pre.sales)}</td><td>${M(pre.profit)}</td><td>—</td><td>—</td><td>—</td></tr>` : ''}
+        ${days.map((x, i) => { const tot = x.month && !(days[i + 1] && days[i + 1].month) ? `<tr style="background:#2f5f73;color:#fff;font-weight:800"><td class="lbl" style="color:#fff">إجمالي ${mName}</td><td>${F(TOT.spend)}</td><td>—</td><td>${F(TOT.sent ? TOT.spend / TOT.sent : 0)}</td><td>${F(TOT.sent)}</td><td>${F(TOT.dl)}</td><td>${F(TOT.sales)}</td><td>${F(TOT.coll)}</td><td>${F(TOT.profit)}</td><td>${M(TOT.sales)}</td><td>${M(TOT.profit)}</td><td>—</td><td>${MR.reduce((a, y) => a + y.fresh, 0)}</td><td>—</td></tr>` : '';
+          return `<tr style="${x.month ? '' : 'opacity:.6'}"><td class="lbl">${fd(x.dt)}</td><td><b>${F(x.spend)}</b></td><td>${i ? '+' + F(x.spend - days[i - 1].spend) : '—'}</td><td>${F(x.cpa)}</td><td>${F(x.sent)}</td><td>${F(x.dl)}</td><td>${F(x.sales)}</td><td>${F(x.coll)}</td><td style="color:${x.profit >= 0 ? '#2f7d55' : '#b3261e'}">${F(x.profit)}</td><td>${x.month ? M(x.cum) : '—'}</td><td>${x.month ? M(x.cumP) : '—'}</td><td>${x.active}</td><td><b>${x.fresh}</b></td><td style="white-space:normal;text-align:right;font-size:12.5px;min-width:220px">${x.act.join('<br>') || '—'}</td></tr>` + tot; }).join('')}
       </table></div>
-      <p class="pl-note">المبيعات = أوردرات اليوم × التسليم × متوسط الأوردر (بيعلى تدريجيًا للهدف) — الفلوس بتيجي فعلًا لما الأوردر يتسلم. الصفوف الباهتة = الشهر الجاي.</p>
+      <p class="pl-note">المبيعات = أوردرات اليوم × التسليم × متوسط الأوردر (بيعلى تدريجيًا للهدف). التحصيل = مبيعات الأوردرات اللي اتبعتت من ${collD} يوم (أيام التحصيل من الإعدادات). ربح اليوم = المبيعات − الإعلانات − باقي التكاليف المتغيرة (${P(nonAdsR)} من المبيعات: بضاعة وشحن وعمولة…) − نصيب اليوم من الثابت (${F(fixD)} ج). الصفوف الباهتة = بعد الشهر المستهدف.</p>
 
       <h4 style="margin:16px 0 6px">🎬 4) الكريتيف — كام ونوعه إيه</h4>
       <p style="margin:0 0 8px;font-size:14px">أول أسبوع: <b>${W.cr} كريتيف جديد</b> (≈ ${F(W.cr / 7)} في اليوم) وبعد ما توصل للمعدل <b>${Math.max(1, Math.ceil(Math.ceil(aT / perCre) / life))} كل يوم</b> — عشان يفضل عندك ${Math.ceil(aT / perCre)} كريتيف شغال والقديم بيتحرق بعد ${life} أيام.</p>
