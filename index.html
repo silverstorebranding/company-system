@@ -21770,6 +21770,8 @@ table.cs tr.cs-open td{background:#fff7dd}
     const M = byDay(S.mine || []).filter(d => d.day !== cairoDay()).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 30);
     if(M.length) h += `<div class="card"><h3 style="margin-top:0">🗓️ آخر أيامي</h3><div style="overflow-x:auto"><table class="att-t"><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
       ${M.map(d => `<tr><td>${esc(new Date(d.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${tm(d.in)}</td><td>${d.out ? tm(d.out) : '<span style="color:#b3261e">ماسجلش انصراف</span>'}</td><td>${hrs(d.ms)}</td></tr>`).join('')}</table></div></div>`;
+    // ⏰ خصومات التأخير والانصراف بدري — لفادي بس
+    if(window.seeDeduct && window.seeDeduct()) h += '<div id="att-ded"></div>';
     // 🛠️ الأدمن
     if(admin){
       h += `<div class="card" style="border:2px solid var(--brass)"><h3 style="margin-top:0">🛠️ مكان المكتب (أدمن)</h3>
@@ -21793,12 +21795,161 @@ table.cs tr.cs-open td{background:#fff7dd}
     main.querySelectorAll('[data-att]').forEach(b => b.onclick = () => { const a = b.dataset.att;
       if(a === 'loc') locate(); else if(a === 'in' || a === 'out') punch(a); else if(a === 'office') { S.pos = null; locate(saveOffice); } else if(a === 'rad') saveRadius(); });
     const m = document.getElementById('attMonth'); if(m) m.onchange = async () => { if(m.value){ S.month = m.value; await loadAll(); draw(); } };
+    if(window.AttDed && document.getElementById('att-ded')) window.AttDed.mount();
   }
   function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/attendance')); S.msg = ''; draw(); load(); if(!S.pos && navigator.permissions){ navigator.permissions.query({ name:'geolocation' }).then(r => { if(r.state === 'granted' && isAT()) locate(); }).catch(() => {}); } }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isAT()) mount(); };
   window.addEventListener('hashchange', () => { if(isAT()) setTimeout(mount, 0); });
   const w0 = setInterval(() => { if(me().id && sb()){ clearInterval(w0); if(isAT()) mount(); } }, 700);
+})();
+</script>
+<script>
+/* =====================================================================
+   ⏰ خصومات الحضور والانصراف — جوه 🕘 الحضور والانصراف (فادي بس: window.seeDeduct)
+   - الخصم بالدقيقة = المرتب ÷ (30 يوم × 8 ساعات × 60) — 8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة (بالتناسب)
+   - تأخير الحضور: بيتخصم بس لو أكتر من 10 دقايق (وساعتها بيتحسب التأخير كله)
+   - الانصراف بدري: بيتخصم بس لو أكتر من 5 دقايق (وساعتها بيتحسب كله)
+   - المرتب من 💵 الرواتب (payroll_employees.base_salary المربوط بالأكونت) — لو مش موجود: 8000
+   - مواعيد الشيفت: app_kv att_shift = { def:{ in:'10:00', out:'18:00' }, per:{ <user_id>:{ in, out } } }
+   - بيتجمع يوم بيوم، وزرار − خصم بيسجّل المتجمّع في payroll_entries (تأخير) + رسالة للموظفة (window.PayNotify)
+   - اللي اتخصم: app_kv att_ded_<YYYY-MM> = { <user_id>: [ { days:[...], amount, entry_id, at, by } ] }
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.realMe && window.AuthGate.realMe()) || (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const cairoMin = v => { const p = new Date(v).toLocaleTimeString('en-GB', { timeZone:'Africa/Cairo', hour12:false, hour:'2-digit', minute:'2-digit' }).split(':'); return (+p[0] % 24) * 60 + (+p[1]); };
+  const hm2min = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
+  const tm = v => v ? new Date(v).toLocaleTimeString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' }) : '—';
+  const money = n => (Math.round(n * 100) / 100).toLocaleString('ar-EG', { maximumFractionDigits:2 }) + ' ج';
+  const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' });
+  const LATE_GRACE = 10, EARLY_GRACE = 5, DEF_SAL = 8000, MIN_PER_MONTH = 30 * 8 * 60;
+  const D = { month:cairoDay().slice(0, 7), att:null, shift:{ def:{}, per:{} }, emps:[], applied:{}, busy:false, err:'', ok:'', open:{}, setOpen:false };
+  const allowed = () => window.seeDeduct && window.seeDeduct();
+  const kv = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
+  const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+
+  async function load(){
+    if(!allowed()) return; D.busy = true; D.err = ''; draw();
+    try{
+      const [a, sh, ap, em] = await Promise.all([
+        sb().from('attendance').select('user_id, user_name, kind, at, day').gte('day', D.month + '-01').lte('day', D.month + '-31').order('at', { ascending:true }),
+        kv('att_shift'), kv('att_ded_' + D.month),
+        sb().from('payroll_employees').select('id, name, profile_id, base_salary'),
+      ]);
+      if(a.error) throw a.error;
+      D.att = a.data || []; D.shift = sh || {}; D.shift.def = D.shift.def || {}; D.shift.per = D.shift.per || {};
+      D.applied = ap || {}; D.emps = em.data || [];
+    }catch(e){ D.err = e.message || String(e); }
+    D.busy = false; draw();
+  }
+  const shiftOf = uid => { const p = D.shift.per[uid] || {}; return { in: hm2min(p.in) ?? hm2min(D.shift.def.in), out: hm2min(p.out) ?? hm2min(D.shift.def.out) }; };
+  const empOf = uid => D.emps.find(e => e.profile_id === uid);
+  const salOf = uid => { const e = empOf(uid), v = Number(String(e && e.base_salary || '').replace(/[^\d.]/g, '')); return v > 0 ? v : DEF_SAL; };
+
+  // كل بنت: أيامها وخصم كل يوم
+  function compute(){
+    const days = {}; (D.att || []).forEach(x => { const k = x.user_id + '|' + x.day, d = days[k] = days[k] || { uid:x.user_id, name:x.user_name, day:x.day, in:null, out:null };
+      if(x.kind === 'in' && !d.in) d.in = x.at; if(x.kind === 'out') d.out = x.at; if(x.user_name) d.name = x.user_name; });
+    const P = {}, today = cairoDay();
+    Object.values(days).forEach(d => {
+      const sh = shiftOf(d.uid), rate = salOf(d.uid) / MIN_PER_MONTH;
+      const late = d.in && sh.in != null ? cairoMin(d.in) - sh.in : 0, early = d.out && sh.out != null ? sh.out - cairoMin(d.out) : 0;
+      const lateD = late > LATE_GRACE ? late : 0, earlyD = early > EARLY_GRACE ? early : 0;
+      const p = P[d.uid] = P[d.uid] || { uid:d.uid, name:d.name, list:[], pend:0, pendDays:[], done:0 };
+      if(d.name) p.name = d.name;
+      const doneSet = new Set((D.applied[d.uid] || []).flatMap(b => b.days || []));
+      const amt = Math.round((lateD + earlyD) * rate * 100) / 100, ready = d.day < today || (d.day === today && d.out);
+      const st = !amt ? 'none' : doneSet.has(d.day) ? 'done' : ready ? 'pend' : 'wait';
+      p.list.push({ ...d, late, early, lateD, earlyD, amt, st });
+      if(st === 'pend'){ p.pend += amt; p.pendDays.push(d.day); }
+    });
+    Object.values(P).forEach(p => { p.list.sort((a, b) => b.day.localeCompare(a.day)); p.done = (D.applied[p.uid] || []).reduce((s, b) => s + (+b.amount || 0), 0); p.pend = Math.round(p.pend * 100) / 100; p.sal = salOf(p.uid); p.emp = empOf(p.uid); });
+    return Object.values(P).sort((a, b) => b.pend - a.pend || (a.name || '').localeCompare(b.name || '', 'ar'));
+  }
+
+  async function apply(p){
+    if(!(p.pend > 0)) return;
+    if(!p.emp){ D.err = `${p.name} مش مربوطة بموظف في 💵 الرواتب — اربطها من الرواتب ← 👥 الموظفين الأول.`; return draw(); }
+    const L = p.list.filter(x => x.st === 'pend').sort((a, b) => a.day.localeCompare(b.day));
+    const note = '⏰ حضور وانصراف: ' + L.map(x => `${new Date(x.day + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'short' })}${x.lateD ? ' تأخير ' + x.lateD + ' د' : ''}${x.earlyD ? ' انصراف بدري ' + x.earlyD + ' د' : ''}`).join(' · ');
+    if(!confirm(`هيتسجل خصم ${money(p.pend)} على ${p.name} في الرواتب (${L.length} يوم) ويتبعتلها رسالة. تكمل؟`)) return;
+    D.err = ''; D.ok = ''; D.busy = true; draw();
+    try{
+      const row = { employee_id:p.emp.id, employee_name:p.emp.name, month:D.month, kind:'deduction', amount:p.pend, reason:'تأخير', note, entry_date:cairoDay(), created_by_name: me().full_name || me().username || '' };
+      const { data:ins, error } = await sb().from('payroll_entries').insert(row).select('id').maybeSingle(); if(error) throw error;
+      const cur = (await kv('att_ded_' + D.month)) || {};
+      (cur[p.uid] = cur[p.uid] || []).push({ days:L.map(x => x.day), amount:p.pend, entry_id: ins && ins.id, at:new Date().toISOString(), by:row.created_by_name });
+      const { error:e2 } = await kvSet('att_ded_' + D.month, cur); if(e2) throw e2; D.applied = cur;
+      let sent = 0; try{ if(window.PayNotify) sent = await window.PayNotify(D.month); }catch(e){}
+      D.ok = `✅ اتخصم ${money(p.pend)} من ${p.name} في رواتب الشهر${sent ? ' واتبعتلها رسالة 📨' : ''}.`;
+    }catch(e){ D.err = 'ماتسجلش: ' + (e.message || e); }
+    D.busy = false; draw();
+  }
+  async function undo(uid, i){
+    const b = (D.applied[uid] || [])[i]; if(!b || !confirm(`هتلغي خصم ${money(b.amount)} ده من الرواتب؟`)) return;
+    D.err = ''; D.ok = '';
+    try{ if(b.entry_id){ const { error } = await sb().from('payroll_entries').delete().eq('id', b.entry_id); if(error) throw error; }
+      const cur = (await kv('att_ded_' + D.month)) || {}; (cur[uid] || []).splice(i, 1); if(cur[uid] && !cur[uid].length) delete cur[uid];
+      const { error } = await kvSet('att_ded_' + D.month, cur); if(error) throw error; D.applied = cur; D.ok = '↩️ اتلغى الخصم من الرواتب.'; }
+    catch(e){ D.err = 'مقدرناش نلغي: ' + (e.message || e); }
+    draw();
+  }
+  async function saveShift(uid, k, v){
+    const cur = (await kv('att_shift').catch(() => null)) || D.shift; cur.def = cur.def || {}; cur.per = cur.per || {};
+    if(uid === 'def') cur.def[k] = v; else { const p = cur.per[uid] = cur.per[uid] || {}; if(v) p[k] = v; else delete p[k]; if(!Object.keys(p).length) delete cur.per[uid]; }
+    D.shift = cur; setTimeout(draw, 0);
+    const { error } = await kvSet('att_shift', cur); if(error){ D.err = 'المواعيد ماتحفظتش: ' + error.message; draw(); }
+  }
+
+  function view(){
+    let h = `<div class="card" style="border:2px solid #c0392b"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">⏰ خصومات التأخير والانصراف بدري</h3>
+      <input type="month" id="adMonth" value="${esc(D.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
+      <span style="font-size:12px;color:var(--muted)">🔒 ظاهرة لفادي بس</span>${D.busy ? '<span>⏳</span>' : ''}</div>
+      <p style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">الخصم بالدقيقة حسب المرتب (8000 ج = 33.33 ج للساعة · 9000 ج = 37.5 ج للساعة). التأخير بيتخصم لو <b>أكتر من ${LATE_GRACE} دقايق</b>، والانصراف بدري لو <b>أكتر من ${EARLY_GRACE} دقايق</b> — وساعتها بتتحسب المدة كلها.</p>`;
+    if(D.err) h += `<div class="card" style="border:2px solid #f1b8b0;background:#fdecea;font-weight:700;margin:0 0 10px">⚠️ ${esc(D.err)}</div>`;
+    if(D.ok) h += `<div class="card" style="border:2px solid #a9d8b8;background:#e9f6ee;font-weight:700;margin:0 0 10px">${esc(D.ok)}</div>`;
+    const def = D.shift.def || {}, noShift = hm2min(def.in) == null && hm2min(def.out) == null;
+    const tIn = (uid, k, v, ph) => `<input type="time" data-adsh="${esc(uid)}" data-k="${k}" value="${esc(v || '')}" ${ph ? `placeholder="${esc(ph)}"` : ''} style="padding:4px 6px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit">`;
+    h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding:8px 10px;border-radius:10px;background:${noShift ? '#fff7d6' : 'rgba(0,0,0,.03)'}"><b>🕘 مواعيد الشيفت:</b>
+      <label>الحضور ${tIn('def', 'in', def.in)}</label><label>الانصراف ${tIn('def', 'out', def.out)}</label>${noShift ? '<b style="color:#8a5a00">← حدد المواعيد الأول عشان يبدأ الحساب</b>' : ''}</div>`;
+    if(!D.att) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p></div>';
+    const P = compute();
+    if(!P.length) return h + '<p style="color:var(--muted)">مفيش حضور مسجل الشهر ده.</p></div>';
+    const T = P.reduce((a, p) => ({ pend:a.pend + p.pend, done:a.done + p.done }), { pend:0, done:0 });
+    h += `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظفة</th><th>المرتب</th><th>أيام فيها خصم</th><th>⏰ تأخير</th><th>🏃 انصراف بدري</th><th>💸 متجمّع لسه</th><th>✅ اتخصم</th><th></th></tr>
+      ${P.map(p => { const L = p.list.filter(x => x.amt > 0), lm = L.reduce((s, x) => s + x.lateD, 0), em = L.reduce((s, x) => s + x.earlyD, 0), o = D.open[p.uid];
+        let r = `<tr><td><b>${esc(p.name || '—')}</b>${p.emp ? '' : ' <small style="color:#b3261e" title="مش مربوطة في الرواتب">⚠️</small>'}</td><td>${p.emp && p.emp.base_salary ? money(p.sal) : `<span style="color:var(--muted)" title="مفيش مرتب في الرواتب — محسوب على 8000">${money(DEF_SAL)}*</span>`}</td>
+          <td>${L.length || '—'}</td><td>${lm ? lm + ' د' : '—'}</td><td>${em ? em + ' د' : '—'}</td>
+          <td><b style="color:${p.pend ? '#c0392b' : 'inherit'}">${p.pend ? money(p.pend) : '—'}</b></td><td>${p.done ? money(p.done) : '—'}</td>
+          <td style="white-space:nowrap">${p.pend ? `<button class="mockbtn" data-adapply="${esc(p.uid)}" style="background:#c0392b;border-color:#c0392b;color:#fff;font-weight:800" ${D.busy ? 'disabled' : ''}>− خصم ${money(p.pend)}</button> ` : ''}<button class="mockbtn" data-adopen="${esc(p.uid)}">${o ? '▲' : '▼'} الأيام</button></td></tr>`;
+        if(o){
+          const sh = D.shift.per[p.uid] || {};
+          r += `<tr><td colspan="8" style="background:rgba(0,0,0,.025)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;margin-bottom:6px">🕘 مواعيد خاصة بيها (فاضي = العادي): <label>حضور ${tIn(p.uid, 'in', sh.in)}</label><label>انصراف ${tIn(p.uid, 'out', sh.out)}</label></div>
+            <table class="att-t" style="font-size:13px"><tr><th>اليوم</th><th>حضور</th><th>تأخير</th><th>انصراف</th><th>بدري</th><th>الخصم</th><th></th></tr>
+            ${p.list.map(x => `<tr><td>${esc(dLbl(x.day))}</td><td>${tm(x.in)}</td><td>${x.late > 0 ? `<span style="color:${x.lateD ? '#c0392b' : 'var(--muted)'}">${x.late} د${x.lateD ? '' : ' (مسموح)'}</span>` : '—'}</td>
+              <td>${x.out ? tm(x.out) : '<span style="color:var(--muted)">ماسجلتش</span>'}</td><td>${x.early > 0 ? `<span style="color:${x.earlyD ? '#c0392b' : 'var(--muted)'}">${x.early} د${x.earlyD ? '' : ' (مسموح)'}</span>` : '—'}</td>
+              <td>${x.amt ? money(x.amt) : '—'}</td><td>${x.st === 'done' ? '✅ اتخصم' : x.st === 'pend' ? '⏳ مستني' : x.st === 'wait' ? '🕐 بعد الانصراف' : ''}</td></tr>`).join('')}</table>
+            ${(D.applied[p.uid] || []).map((b, i) => `<div style="font-size:12.5px;margin-top:6px">✅ خصم ${money(b.amount)} — ${esc(new Date(b.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' }))}${b.by ? ' · ' + esc(b.by) : ''} (${(b.days || []).length} يوم) <button class="mockbtn" data-adundo="${esc(p.uid)}" data-i="${i}" style="padding:2px 8px;font-size:12px">↩️ إلغاء</button></div>`).join('')}</td></tr>`;
+        }
+        return r; }).join('')}
+      <tr style="font-weight:800;background:#fff4dc"><td>الإجمالي</td><td></td><td></td><td></td><td></td><td style="color:#c0392b">${T.pend ? money(T.pend) : '—'}</td><td>${T.done ? money(T.done) : '—'}</td><td></td></tr></table></div>
+      <p style="font-size:12px;color:var(--muted);margin:8px 0 0">بيتجمّع كل يوم لوحده. دوس <b>− خصم</b> جنب البنت: المتجمّع بيتسجل خصم (تأخير) في 💵 الرواتب ويتبعتلها رسالة في المهام فيها الأيام والدقايق. اللي اتخصم مبيتحسبش تاني. يوم النهارده بيدخل بعد ما تسجّل انصراف.</p>`;
+    return h + '</div>';
+  }
+  function draw(){
+    const el = document.getElementById('att-ded'); if(!el || !allowed()) return;
+    el.innerHTML = view();
+    const mm = document.getElementById('adMonth'); if(mm) mm.onchange = () => { if(mm.value){ D.month = mm.value; D.att = null; load(); } };
+    el.querySelectorAll('[data-adsh]').forEach(i => i.onchange = () => saveShift(i.dataset.adsh, i.dataset.k, i.value));
+    el.querySelectorAll('[data-adopen]').forEach(b => b.onclick = () => { D.open[b.dataset.adopen] = !D.open[b.dataset.adopen]; draw(); });
+    el.querySelectorAll('[data-adapply]').forEach(b => b.onclick = () => { const p = compute().find(x => x.uid === b.dataset.adapply); if(p) apply(p); });
+    el.querySelectorAll('[data-adundo]').forEach(b => b.onclick = () => undo(b.dataset.adundo, +b.dataset.i));
+  }
+  let first = true;
+  window.AttDed = { mount(){ if(!allowed()) return; if(first || !D.att){ first = false; load(); } else draw(); } };
 })();
 </script>
 <style>
