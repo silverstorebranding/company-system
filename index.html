@@ -22899,6 +22899,36 @@ table.cs tr.cs-open td{background:#fff7dd}
     const inp = (k, v, w) => `<input class="pl-in${S.cfg[k] != null && S.cfg[k] !== '' ? ' ed' : ''}" data-pc="${k}" type="number" value="${v ?? ''}" style="width:${w || 70}px">`;
     // 🚚 أثر التسليم
     const dl5 = (() => { const k = (delR + .05) / delR; return X.adsPlan * (1 - 1 / k); })();
+    // 🎯 نفس المعادلة لكل براند لوحده: الثابت والصافي المطلوب متوزعين بنسبة مبيعات البراند
+    const up1 = 1 + (+c.cpaUp || 0) / 100;
+    const PB = B.map(b => { const fixS = X.fixedPlanV * b.share, netS = c.net * b.share;
+      const room = b.T - b.nonAds - fixS - netS;               // اللي ينفع يتصرف إعلانات من غير ما الصافي يقل
+      const cpaMx = b.sentM ? room / b.sentM : 0, cpaMxDel = b.delM ? room / b.delM : 0, cpaExp = b.cpa * up1;
+      const k5 = b.delR ? (b.delR + .05) / b.delR : 1, save5 = b.adsM * (1 - 1 / k5);
+      // لو الـ CPA فضل زي ما هو (مع الزيادة): الـ AOV أو التسليم لازم يبقوا كام
+      const aovNeed = room > 0 && b.delR ? b.T * cpaExp / (b.delR * room) : Infinity;
+      const delNeed = room > 0 && b.aov ? b.T * cpaExp / (b.aov * room) : Infinity;
+      const off = offRows.find(o => o.b.k === b.k);
+      return { ...b, fixS, netS, room, cpaMx, cpaMxDel, cpaExp, save5, aovNeed, delNeed, adsR:b.T ? b.adsM / b.T : 0, adsRMax:b.T ? room / b.T : 0,
+        delNow:b.n ? (b.del || 0) / b.n : 0, ok:cpaExp <= cpaMx, off }; });
+    const pbHtml = PB.map(b => {
+      const cut = b.cpaExp > 0 ? 1 - b.cpaMx / b.cpaExp : 0, tips = [];
+      if(b.ok) tips.push(`<li class="g">💸 الـ CPA عندك مساحة: ممكن يوصل لـ <b>${F(b.cpaMx)} ج</b> والصافي يفضل على الهدف (متوقع ${F(b.cpaExp)} مع التوسع). استغل المساحة دي في السكيل أسرع.</li>`);
+      else tips.push(`<li class="r">💸 الـ CPA لازم ينزل من ${F(b.cpaExp)} (المتوقع مع التوسع) لـ <b>${F(b.cpaMx)} ج</b> = أقل بـ ${P(cut)}. ده أكبر رقم مأثر في ${b.l}.</li>`);
+      if(isFinite(b.aovNeed)) tips.push(`<li class="${b.aovNeed <= b.aov ? 'g' : 'w'}">🛍️ لو الـ CPA فضل ${F(b.cpaExp)}: الـ AOV لازم يبقى <b>${F(b.aovNeed)} ج</b> (دلوقتي ${F(b.aov)})${b.off && b.off.best ? ` — ادفع عرض <b>${b.off.best.n} قطع بـ ${F(b.off.best.p)}</b>${b.off.up ? ` وأبسيل ${b.off.up.n} قطع بـ ${F(b.off.up.p)}` : ''}` : ''}.</li>`);
+      if(isFinite(b.delNeed)) tips.push(`<li class="${b.delNeed <= b.delR ? 'g' : 'w'}">🚚 أو التسليم بعد التوقع لازم يبقى <b>${P(b.delNeed)}</b> (محسوب ${P(b.delR)} · متسلم لحد دلوقتي ${P(b.delNow)}). كل +5% = توفير ~${M(b.save5)} إعلانات في الشهر.</li>`);
+      tips.push(`<li>📦 ${F(b.sentD)} أوردر يتبعت في اليوم (دلوقتي ${F(b.opd)}) — يعني ×${F1(b.opd ? b.sentD / b.opd : 0)} من النهارده.</li>`);
+      return `<div style="border:1.5px solid var(--line);border-radius:14px;padding:12px;margin-top:12px">
+        <h4 style="margin:0 0 8px">${b.l} — هدفه ${M(b.T)} مبيعات (${P(b.share)}) · نصيبه من الصافي ${M(b.netS)}</h4>
+        <div class="pl-kpis">
+          <div class="pl-k hi ${b.ok ? 'good' : 'bad'}"><span>CPA لكل أوردر اتبعت</span><b>≤ ${F(b.cpaMx)} ج</b><small>دلوقتي ${F(b.cpa)} · لكل متسلم ≤ ${F(b.cpaMxDel)}</small></div>
+          <div class="pl-k hi"><span>متوسط الأوردر AOV</span><b>≥ ${F(b.aov)} ج</b><small>لو الـ CPA ${F(b.cpaExp)}: ≥ ${isFinite(b.aovNeed) ? F(b.aovNeed) : '—'}</small></div>
+          <div class="pl-k hi"><span>التسليم بعد التوقع</span><b>≥ ${P(b.delR)}</b><small>متسلم لحد دلوقتي ${P(b.delNow)}</small></div>
+          <div class="pl-k hi"><span>أوردرات تتبعت في اليوم</span><b>${F(b.sentD)}</b><small>دلوقتي ${F(b.opd)} · تتسلم ${F(b.delD)}</small></div>
+          <div class="pl-k"><span>إعلانات في اليوم</span><b>${F(b.adsD)} ج</b><small>دلوقتي ${F(b.apd)} · ${P(b.adsR)} من المبيعات (الحد ${P(b.adsRMax)})</small></div>
+          <div class="pl-k"><span>مبيعات في اليوم</span><b>${F(b.T / MD)} ج</b><small>دلوقتي ${F(b.spd)}</small></div>
+        </div>
+        <ul class="pl-rec" style="margin-top:8px">${tips.join('')}</ul></div>`; }).join('');
     let h = `<div class="card"><h3>🚀 خطة السكيل الكاملة — للأطفال (Kidzzly + Bunny)</h3>
       <p class="pl-note" style="margin-top:0">⚠️ مفيش خطة بتضمن 100% — السوق والإعلانات بيتغيروا. الخطة دي مبنية على أرقامك الحقيقية ومعمولة بحيث لو التزمت بالأرقام اليومية وبنقط المراجعة كل أسبوع توصل للهدف، ولو حاجة حادت بتعرف بدري وتعدّل.</p>
       <h4 style="margin:14px 0 6px">🎯 1) المعادلة — العب على 4 أرقام بس</h4>
@@ -22910,7 +22940,8 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div class="pl-k"><span>إعلانات في اليوم (عند المعدل)</span><b>${F(aT)} ج</b><small>دلوقتي ${F(now.apd)}</small></div>
         <div class="pl-k"><span>مبيعات في اليوم</span><b>${F(c.sales / MD)} ج</b><small>دلوقتي ${F(now.spd)}</small></div>
       </div>
-      <p class="pl-note">لو الـ CPA عدّى ${F(cpaMax)} ج لكل أوردر اتبعت → الصافي هيقل عن ${M(c.net)} حتى لو المبيعات وصلت ${M(c.sales)}. ده أهم رقم تراقبه كل يوم.</p>
+      <p class="pl-note">الكروت اللي فوق = الإجمالي (متوسط البراندين). لو الـ CPA عدّى ${F(cpaMax)} ج لكل أوردر اتبعت → الصافي هيقل عن ${M(c.net)} حتى لو المبيعات وصلت ${M(c.sales)}. وده تفصيل كل براند لوحده 👇</p>
+      ${pbHtml}
 
       <h4 style="margin:16px 0 6px">💥 2) العروض — العب على أنهي باكدج</h4>
       ${offRows.map(o => `<div class="pl-t" style="margin-bottom:10px"><table class="pr"><tr><th>${o.b.l}</th><th>السعر</th><th>قطع</th><th>سعر القطعة</th><th>بضاعة</th><th>ربح الأوردر المتسلم قبل الإعلان</th><th>بعد الإعلان (${F(o.adsPD)} ج)</th></tr>
