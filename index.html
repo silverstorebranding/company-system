@@ -157,7 +157,7 @@ table.gQPt tr.gWarn td{background:#fdecea;color:#a3271a}
 .gpm-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}.gpm-h button{border:none;background:none;font-size:20px;cursor:pointer}
 .gpm-f{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.gpm-f button{padding:5px 11px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-family:inherit;cursor:pointer}.gpm-f button.on{background:var(--slate);color:#fff}
 .gpm-t{overflow:auto;padding:0 16px}
-.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
+.gpm-sums{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;padding:0 16px 6px;max-height:34vh;overflow:auto}.gKB{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:10px}.gKBc{min-width:0;overflow-x:auto}.gKBc h4{margin:0 0 6px;font-size:15px}.gKBc table{min-width:0!important;width:100%}.gKBc td,.gKBc th{white-space:nowrap;padding:6px 8px}.gpm-sum{min-width:0;overflow-x:auto}.gpm-sum b{font-size:13.5px}.gpm-sum table{margin-top:4px;min-width:0!important;width:100%;table-layout:auto}.gpm-sum td,.gpm-sum th{white-space:nowrap;padding:6px 8px}.gpm-on td{background:#dbeafe!important}.gpm-n{font-size:12.5px;color:var(--muted);padding:8px 16px;margin:0}
 .gEst{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fff8e6;color:#6b4e12;font-size:13px}
 .gUndel{margin-top:8px;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a}
 table.gTbl tr.gExpRow td{background:#eef4fb}
@@ -1798,6 +1798,9 @@ function prBuildGuide(){
         <tr class="gExpRow"><td class="lbl">🔮 الربح المتوقع<br><small>(بعد ما اللي عند QP يتسلم)</small></td><td data-gexp="${G.k}"></td><td class="gHow" data-gexph="${G.k}"></td></tr>
       </table></div><div data-gexpt="${G.k}"></div></details>`;
   });
+  // 🔮 Kidzzly و Bunny بعد التوقع جنب بعض
+  const kbOk=['g_kid','g_bunny'].every(k=>(window.__gCalc[k]||{}).n);
+  if(kbOk) h+=`<details class="gBrand" data-gsec="kbExp" open><summary><b>🔮 Kidzzly و Bunny — التكلفة بعد التوقع جنب بعض</b></summary><div id="gKBExp" class="gKB"></div></details>`;
   // ❔ مبيعات مش معروفة تبع أنهي براند
   const inG=new Set(PR_GUIDE_GROUPS.filter(G=>!G.all).flatMap(G=>G.m)), outB=PR_BRANDS.filter(b=>!inG.has(b)&&prBrandCalc[b]&&prBrandCalc[b].n);
   const unbDel=(prUnbranded||[]).filter(r=>r[PR_statusCol-1]==="Delivered"), unbRev=unbDel.reduce((s,r)=>s+prNum(r[PR_priceCol-1]),0);
@@ -1809,6 +1812,7 @@ function prBuildGuide(){
       <p style="margin:6px 0 0;font-size:12.5px">قولّي كل واحد فيهم تبع أنهي براند (DREAM ولا CARA ولا ...) وأضمّه.</p></div>`; }
   // 🔘 البراندات زراير جنب بعض فوق — اللي تدوس عليه بيفتح تفاصيله بس
   const tabs=PR_GUIDE_GROUPS.map(G=>{const m=G.m.filter(b=>prBrandCalc[b]), n=m.reduce((s0,b)=>s0+prBrandCalc[b].n,0); return {k:G.k,l:G.l,n};}).filter(x=>x.n);
+  if(kbOk) tabs.push({k:'kbExp',l:'🔮 Kidzzly × Bunny بعد التوقع',n:''});
   let sel=''; try{ sel=localStorage.getItem('pr_guide_tab')||''; }catch(e){}
   if(!tabs.some(x=>x.k===sel)) sel=(tabs[0]||{}).k||'';
   const bar=tabs.length?`<div class="gTabs">${tabs.map(x=>`<button type="button" class="gTab${x.k===sel?' on':''}" data-gtab="${x.k}">${x.l} <small>${x.n}</small></button>`).join('')}</div>`:'';
@@ -1857,6 +1861,7 @@ function prGuideRecalc(){
         const hw={revenue:`+ بيع متوقع ${F0(E.rev)}`, cogs:`+ بضاعة المتوقع ${F0(E.eg||0)}`, shipDel:`+ شحن ${prFmt(Math.round((E.enN||0)*10)/10)} أوردر متوقع × ${F0(E.avgShip||0)}`, shipUndel:`+ شحن بايظ للي مش هيتسلم ${prFmt(Math.round((E.brokenN||0)*10)/10)} × ${PR_UNDEL_SHIP}`, waste:`+ هوالك على البيع المتوقع ${F0(E.expWaste||0)}`};
         const r2=(v.revenue||0)+E.rev, rowsE=PR_GUIDE_ROWS.map(([k,l])=>{ const x=(v[k]||0)+(add[k]||0); return `<tr><td class="lbl">${l}</td><td><b>${F0(x)}</b> <small style="color:#2b6cb0">${r2?(x/r2*100).toFixed(1)+'%':''}</small></td><td class="gHow">${add[k]?`الفعلي ${F0(v[k]||0)} ${hw[k]}`:'زي الفعلي'}</td></tr>`; }).join('');
         const cost2=PR_GUIDE_ROWS.reduce((s0,[k])=>s0+(v[k]||0)+(add[k]||0),0), net2=r2-cost2;
+        (window.__gExpRows=window.__gExpRows||{})[gk]={r2,cost2,net2,rows:PR_GUIDE_ROWS.map(([k,l])=>[l,(v[k]||0)+(add[k]||0)])};
         const t=box.querySelector(`[data-gexpt="${gk}"]`);
         if(t) t.innerHTML=`<div class="gExpH" style="margin:14px 0 6px;font-weight:800;font-size:15px">🔮 نفس الحسبة بعد إضافة التوقع <small style="font-weight:400;color:var(--muted)">(اللي عند QP بنسب التسليم المتوقعة فوق)</small></div>
           <div class="tablewrap"><table class="pr gTbl"><tr><th>البند</th><th>الرقم بعد التوقع</th><th>إزاي اتحسب</th></tr>
@@ -1875,7 +1880,19 @@ function prGuideRecalc(){
       set('data-gs5',`🔮 بعد التوقع: <b>${all?(dn/all*100).toFixed(1)+'%':'—'}</b> (${prFmt(Math.round(dn))} أوردر)`); }
     if(E){ const r2=(v.revenue||0)+E.rev, n2=net+E.rev-E.cost; set('data-gs4',`<span style="color:${n2>=0?'#2f7d55':'#b3261e'}">${prFmt(Math.round(n2))}</span>`); set('data-gs4p',`نسبة الربح ${r2?(n2/r2*100).toFixed(1)+'%':'—'}`); }
   });
+  prKBExp();
   prSummaryFromGuide();
+}
+function prKBExp(){
+  const el=document.getElementById('gKBExp'); if(!el) return;
+  const R=window.__gExpRows||{}, F0=x=>prFmt(Math.round(x)), pc=(x,r)=>r?(x/r*100).toFixed(1)+'%':'';
+  const one=(gk,l)=>{ const d=R[gk]; if(!d) return `<div class="gKBc"><h4>${l}</h4><p class="none">مفيش توقع للبراند ده.</p></div>`;
+    return `<div class="gKBc"><h4>${l}</h4><table class="pr gTbl"><tr><th>البند</th><th>بعد التوقع</th><th>%</th></tr>
+      <tr><td class="lbl">📥 المبيعات</td><td><b>${F0(d.r2)}</b></td><td></td></tr>
+      ${d.rows.map(([lb,x])=>`<tr><td class="lbl">${lb}</td><td>${F0(x)}</td><td style="color:#2b6cb0">${pc(x,d.r2)}</td></tr>`).join('')}
+      <tr class="total"><td class="lbl">🔴 إجمالي التكاليف</td><td>${F0(d.cost2)}</td><td style="color:#2b6cb0">${pc(d.cost2,d.r2)}</td></tr>
+      <tr class="total"><td class="lbl">✅ صافي الربح بعد التوقع</td><td><b style="color:${d.net2>=0?'#2f7d55':'#b3261e'}">${F0(d.net2)}</b></td><td>${pc(d.net2,d.r2)}</td></tr></table></div>`; };
+  el.innerHTML=one('g_kid','🧸 Kidzzly')+one('g_bunny','🐰 Bunny');
 }
 function prGuideReset(){ document.querySelectorAll('#prGuide .gIn').forEach(i=>{i.value=i.dataset.orig;i.classList.remove('gEdited');}); prGuideRecalc(); }
 
