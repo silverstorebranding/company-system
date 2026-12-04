@@ -876,9 +876,13 @@ async function expLoad(){ const c=expSb(); if(!c) return;
   let rv=(a&&a.value&&a.value.items)||{};
   // ✅ الأرقام اللي اتأكدت (22 نوفمبر 2026): بتتكتب مرة واحدة في مراجعة المصاريف وتتعلّم "متأكد"
   if(!(a&&a.value&&a.value.seed1122)){ try{ const val=(a&&a.value)||{}; val.items=val.items||{}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
-      Object.entries({rent:15000,salaries:66000,ops:15000,software:1500,power:2000,piece_kidzzly:110,piece_bunny:110}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
+      Object.entries({rent:15000,salaries:66000,ops:15000,software:1500,power:2000,piece_kidzzly:105,piece_bunny:105}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
       ['net','mobile'].forEach(k=>delete val.items[k]); val.seed1122=true;
       const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; }catch(e){} }
+  // 🧩 سعر القطعة لـ Kidzzly و Bunny بقى 105 (4 ديسمبر 2026) — بيتكتب مرة واحدة
+  { const val0=(a&&a.value)||{}; if(!val0.seed1204){ try{ const val={...val0}; val.items={...(val.items||rv||{})}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
+      ['piece_kidzzly','piece_bunny'].forEach(k=>{ val.items[k]={...(val.items[k]||{}),v:105,ok:true,by,at}; }); val.seed1122=true; val.seed1204=true;
+      const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; }catch(e){} } }
   // الأرقام اللي اتكتبت قبل كده في احنا فين (الإيجار / الرواتب / التشغيل) لو لسه مااتراجعتش
   const f=(w&&w.value&&w.value.fixed)||{}; ['rent','salaries','ops'].forEach(k=>{ if(!(rv[k]&&rv[k].v!=null&&rv[k].v!=='')&&f[k]!=null&&f[k]!=='') expSetVal(k,f[k]); });
   expApply(rv); }
@@ -946,7 +950,7 @@ const prRatesFor=b=>PR_RATE_OVERRIDES[b]||{ofd:PR_OFD_RATE,hold:PR_HOLD_RATE};
 // براندات تكلفة بضاعتها نسبة ثابتة من المبيعات (بدل 65.2 / 94 للقطعة)
 const PR_COGS_PCT={"bloom":0.45};
 // 🧸 KIDZZLY و 👶 RS KIDS: تكلفة البضاعة = عدد القطع في الطلب × سعر القطعة
-const PR_PIECE_DEF={"kidzzly":110,"bunny":110,"rs kids":175,"bloom":0,"socky":0};
+const PR_PIECE_DEF={"kidzzly":105,"bunny":105,"rs kids":175,"bloom":0,"socky":0};
 const PR_PIECE_COST={...PR_PIECE_DEF};   // 🧾 مابقاش بيتاخد من الجهاز — Kidzzly و Bunny من مراجعة المصاريف
 // Bloom: لو تكلفة القطعة 0 بيفضل 45% من المبيعات
 function prSetPiece(b,v){PR_PIECE_COST[b]=prNum(v); if(b==='kidzzly'||b==='bunny'){ clearTimeout(window.__prPcT); const val=PR_PIECE_COST[b]; window.__prPcT=setTimeout(()=>window.EXP.save('piece_'+b,{v:val}).catch(()=>{}),800); }try{localStorage.setItem('pr_piece_cost',JSON.stringify(PR_PIECE_COST));}catch(e){}
@@ -999,7 +1003,7 @@ function prPricePieces(){
       tp+=x.n*k; dp+=x.del*k; dv+=x.del*x.p; });
     const a=wrap.querySelector(`[data-pptot="${b}"]`), c=wrap.querySelector(`[data-ppdel="${b}"]`), sm=wrap.querySelector(`[data-ppsum="${b}"]`);
     if(a) a.innerHTML='<b>'+f(tp)+'</b>'; if(c) c.innerHTML='<b>'+f(dp)+'</b>';
-    const cost=+PR_PIECE_COST[b]||110;
+    const cost=+PR_PIECE_COST[b]||105;
     if(sm) sm.innerHTML=`📦 <b>${f(tp)}</b> قطعة في كل الأوردرات · ✅ <b>${f(dp)}</b> قطعة اتسلمت · 💵 سعر القطعة المتسلمة ≈ <b>${dp?f(dv/dp):'—'} ج</b> · 🏷️ نسبة البضاعة ≈ <b>${dv?(dp*cost/dv*100).toFixed(1)+'%':'—'}</b> (${f(dp)} × ${cost} ÷ ${f(dv)})`; });
   const draw=()=>{
     wrap.innerHTML=`<style>.pp-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:10px 16px}@media(max-width:900px){.pp-two{grid-template-columns:1fr}}.pp-two table td,.pp-two table th{padding:5px 6px;font-size:13px}</style>
@@ -1759,7 +1763,7 @@ function prCompareKB(){
   const BR=[['bunny','🐰 Bunny'],['kidzzly','🧸 Kidzzly']];
   const D={}; BR.forEach(([b])=>{
     const rows=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered"&&!prLooksItaly(r));
-    const cost=+PR_PIECE_COST[b]||110;
+    const cost=+PR_PIECE_COST[b]||105;
     const L=rows.map(r=>{ const ct=String(r[PR_contentsCol-1]||'').trim(), p=prNum(r[PR_priceCol-1]), n=prPiecesRaw(ct,p,b)||1, fx=prPiecesSmart(ct,p,b)||1;
       let unk=0; if(OB&&OB.countPieces&&PR_BD_KEY[b]){ try{ unk=OB.countPieces(ct,p,PR_BD_KEY[b]).unknown||0; }catch(e){} }
       const ppp=p/n, why=[]; if(!ct) why.push('المحتوى فاضي'); if(unk) why.push('جزء مش مفهوم ('+unk+')');
@@ -20972,7 +20976,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const GL = { italy:'💍 إيطالي', kidzzly:'🧸 كيدزلي', bunny:'🐰 Bunny', ersal:'📨 إرسال', socky:'🧦 سوكي', other:'❔ غيره' };
   const W = { busy:false, prog:'', err:'', at:null, sum:null, list:null, cash:null, debts:null, cfg:null, snaps:null };
   const A = () => window.QP && window.QP.api;
-  const wfPiece = () => (window.EXP && num(window.EXP.cur('piece_kidzzly'))) || 110;   // 🧸 تكلفة القطعة — من 🧾 مراجعة المصاريف
+  const wfPiece = () => (window.EXP && num(window.EXP.cur('piece_kidzzly'))) || 105;   // 🧸 تكلفة القطعة — من 🧾 مراجعة المصاريف
   const WF_RATE = { ofd:0.55, hold:0.25 };    // نسبة اللي بيتسلم: Pending + مع المندوب / هولد
   function brandOf(o){ let b = null; try{ b = prGetBrand(o.notes); }catch(e){} if(b === 'squad'){ const x = A() && A().squadBrandOf ? A().squadBrandOf(o) : null; b = x || 'dream'; }
     if(b && window.cbLike && window.cbLike(b)) b = window.cbLike(b); return b; }
@@ -21034,7 +21038,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     }catch(e){ W.pr = { err:e.message }; }
     host.remove(); draw();
   }
-  // 🧸 Kidzzly: البضاعة = القطع × 110 · 💍 الإيطالي: الطقم = قطعة وتكلفته زي قسم الأرباح (من غير انسيال / بانسيال) · باقي البراندات مش داخلة
+  // 🧸 Kidzzly: البضاعة = القطع × 105 · 💍 الإيطالي: الطقم = قطعة وتكلفته زي قسم الأرباح (من غير انسيال / بانسيال) · باقي البراندات مش داخلة
   const WF_G = [['kidzzly', '🧸 Kidzzly'], ['italy', '💍 الإيطالي']];
   function goodsCost(x){
     if(x.g === 'kidzzly') return x.p * wfPiece();
