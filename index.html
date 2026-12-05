@@ -5883,6 +5883,10 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
         return { key:b.key, name:b.name, spend:brands.reduce((s, x) => s + x.spend, 0), orders:brands.reduce((s, x) => s + x.orders, 0), brands }; });
       return { date:d, list };
     },
+    // 💰 للـ CPA الفعلي: صرف يوم كامل من شيتات الإعلانات (كل الميديا باير)
+    async daySpend(d){ await adsManualLoad(); const m = d.getFullYear() + '-' + pad2(d.getMonth() + 1), day = String(d.getDate()); let t = 0, has = false;
+      adsBuyers.forEach(b => { const v = ((adsBuy[b.key] || {})[m] || {})[day] || {}; b.brands.forEach(B => { const x = v[B.key] || {}; if(x.spend != null && x.spend !== '') has = true; t += adsNum(x.spend); }); });
+      return has ? t : null; },
     fill: adsFill,
     setPrRange(f, t){ prForcedRange = f && t ? { from:f, to:t } : null; },
   };
@@ -13200,6 +13204,16 @@ grant select, insert, update on public.brand_profiles to authenticated;`;
   // كل 15 دقيقة لو الصفحة مفتوحة على "النهارده" يحدّث لوحده
   setInterval(() => { if(isMA() && S.preset === 'today' && !S.loading && S.set && S.set.token && !document.hidden){ S.from = S.to = ymd(new Date()); fetchAll(); } }, 15 * 60000);
 
+  // 💰 للـ CPA الفعلي: صرف كل يوم (كل الحسابات) من ميتا
+  window.MetaAds = { async dailySpend(from, to){
+    const { data, error } = await sb().from('meta_ads_settings').select('*').eq('id', 1).maybeSingle(); if(error) throw error;
+    const set = { ...DEF, ...((data && data.data) || {}) }; if(!set.token || !(set.accounts || []).length) throw new Error('NO_META');
+    if(!S.set || !S.set.token) S.set = set;
+    const days = {}, accs = [];
+    for(const acc of set.accounts){ const L = await graph('act_' + acc.id + '/insights', { level:'account', time_range:{ since:from, until:to }, time_increment:1, fields:'spend', limit:500 });
+      let t = 0; L.forEach(d => { const v = Number(d.spend) || 0; days[d.date_start] = (days[d.date_start] || 0) + v; t += v; }); accs.push({ name:acc.name || acc.id, spend:t }); }
+    return { days, accs };
+  } };
   const META_SQL = `create table if not exists public.meta_ads_settings (
   id int primary key default 1 check (id = 1),
   data jsonb not null default '{}'::jsonb,
@@ -13861,7 +13875,25 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     try{ console.table(byBrand); console.table(bySrc); }catch(e){}
     return { لحد: cut.toLocaleString('ar-EG'), byBrand, bySrc, total };
   }
-  window.UploadAPI = { pendingCounts, pointerInfo, countUntil };
+  // 💰 للـ CPA الفعلي: الأوردرات اللي جت جديدة تمامًا من وقت t0 (آخر رفع على QP) — من غير الملغي، واللي اتشال/اترفع، واللي ليه أوردر على QP بالفعل، والعميل المتكرر
+  async function newSince(t0){
+    await loadDone(); if(!SQ.loaded) await loadSquadPtr(); if(!E.ptrLoaded) await loadPtr(); if(!E.srcLoaded && typeof loadSources === 'function') await loadSources();
+    let idx = null; try{ idx = await qpIndex(); }catch(e){}
+    const T = new Date(t0).getTime(), seen = new Set();
+    const out = { bySrc:[], byBrand:{}, total:0, raw:0, cancel:0, done:0, onQP:0, dup:0, qpChecked:!!idx };
+    const add = (label, rows, tf) => { let n = 0;
+      rows.filter(r => { const t = new Date(tf(r)).getTime(); return !isNaN(t) && t >= T; }).forEach(r => { out.raw++;
+        if(isCancel(r.estatus)){ out.cancel++; return; }
+        if(DONE && DONE.has(skipKey(r))){ out.done++; return; }
+        if(idx && onQP(r, idx)){ out.onQP++; return; }
+        const ks = phoneKeys(r); if(ks.some(k => seen.has(k))){ out.dup++; return; } ks.forEach(k => seen.add(k));
+        n++; const b = brandKey(noteFor(r), r.srcKey); out.byBrand[b] = (out.byBrand[b] || 0) + 1; });
+      out.bySrc.push({ label, n }); out.total += n; };
+    try{ add('🏆 Squad', await squadRows(new Date(T).toISOString()), r => r.sqAt); }catch(e){ out.bySrc.push({ label:'🏆 Squad', n:null }); }
+    for(const src of SOURCES){ try{ add('🌐 ' + src.label, await sourceRows(src.key), r => r.orderAt); }catch(e){ out.bySrc.push({ label:'🌐 ' + src.label, n:null }); } }
+    return out;
+  }
+  window.UploadAPI = { pendingCounts, pointerInfo, countUntil, newSince };
   function ptrCard(){
     const d = PTR.data, when = v => v ? new Date(v).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '—';
     if(!d){ if(!PTR.busy){ PTR.busy = true; pointerInfo().then(draw).catch(() => { PTR.busy = false; }); } return '<div class="card ptr-card"><h3>📍 أنا واقف فين في كل براند</h3><p style="color:var(--muted);margin:0">⏳ بيحمّل...</p></div>'; }
@@ -16828,6 +16860,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     let h = `<div class="hm-head"><div><h1>${hi} ${esc(m.full_name || m.username || '')} 👋</h1>
       <p>${now.toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}${H.at ? ' · آخر تحديث ' + H.at.toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' }) : ''}</p></div>
       <button class="hm-btn" id="hmRefresh" ${H.loading ? 'disabled' : ''}>${H.loading ? '⏳ بيحمّل...' : '🔄 حدّث'}</button></div>`;
+    if(can('ads')) h += cpaCard();
 
     // صف الأرقام السريعة
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
@@ -16867,10 +16900,80 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     return h;
   }
 
+  /* 💰 الـ CPA الفعلي (بيشتغل بس لما تدوس):
+     الأوردرات الجديدة تمامًا من آخر رفع على QP لحد دلوقتي (كل المصادر + Squad) ÷ صرف الإعلانات في نفس الفترة بالظبط
+     الصرف: صرف كل يوم من ميتا × نسبة الساعات اللي جوه الفترة (النهارده: ÷ الساعات اللي عدّت منه بس) */
+  const CP = { busy:false, r:null, err:'', open:false };
+  const ymdL = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const hh = d => d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' });
+  const h1 = n => (Math.round(n * 10) / 10).toLocaleString('ar-EG');
+  async function calcCPA(){
+    CP.busy = true; CP.err = ''; draw();
+    try{
+      const { data:hk } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle();
+      const HL = ((hk && hk.value && hk.value.list) || []).filter(x => x && x.at && x.qp !== false && !/^🔁/.test(x.notes || '')).sort((a, b) => new Date(b.at) - new Date(a.at));
+      const last = HL[0]; if(!last) throw new Error('مفيش رفع متسجل على QP في السجل.');
+      const t0 = new Date(last.at), now = new Date();
+      if(!(window.UploadAPI && window.UploadAPI.newSince)) throw new Error('قسم رفع الأوردرات مش متحمّل.');
+      const ord = await window.UploadAPI.newSince(t0.toISOString());
+      // 📢 صرف كل يوم: ميتا الأول، ولو مش متاحة → شيتات الإعلانات
+      let src = 'meta', daily = {}, accs = null, why = '';
+      try{ const r = await window.MetaAds.dailySpend(ymdL(t0), ymdL(now)); daily = r.days; accs = r.accs; }
+      catch(e){ src = 'sheet'; why = e.message === 'NO_META' ? 'ميتا مش متربطة' : e.message;
+        for(let d = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); d <= now; d.setDate(d.getDate() + 1)){ daily[ymdL(d)] = window.Ads && window.Ads.daySpend ? await window.Ads.daySpend(new Date(d)) : null; } }
+      const parts = []; let spend = 0, missing = false;
+      for(let d = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()); d <= now; d.setDate(d.getDate() + 1)){
+        const k = ymdL(d), ds = new Date(d), de = new Date(ds.getTime() + 864e5), isT = k === ymdL(now);
+        const a = new Date(Math.max(t0, ds)), b = new Date(Math.min(now, de)), inH = (b - a) / 36e5, baseH = isT ? (now - ds) / 36e5 : 24;
+        const daySp = daily[k], frac = baseH > 0 ? Math.min(1, inH / baseH) : 0, part = daySp == null ? 0 : daySp * frac;
+        if(daySp == null) missing = true; spend += part;
+        parts.push({ k, isT, a, b, inH, baseH, daySp, frac, part });
+      }
+      CP.r = { t0, now, last, ord, spend, parts, src, why, accs, missing, cpa: ord.total ? spend / ord.total : null };
+    }catch(e){ CP.err = e.message || String(e); }
+    CP.busy = false; draw();
+  }
+  function cpaCard(){
+    const R = CP.r;
+    let h = `<div class="card hm-card" style="border-top:4px solid #7b3fe4"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <h3 style="margin:0">💰 الـ CPA الفعلي <small style="font-weight:500;color:var(--muted);font-size:12px">من آخر رفع على QP لحد دلوقتي</small></h3>
+      <button class="hm-btn ok" id="hmCpa" ${CP.busy ? 'disabled' : ''}>${CP.busy ? '⏳ بيحسب...' : R ? '🔄 احسب تاني' : '💰 احسب الـ CPA الفعلي'}</button></div>`;
+    if(CP.err) h += `<p style="color:#b3261e;margin:8px 0 0">⚠️ ${esc(CP.err)}</p>`;
+    if(!R) return h + (CP.busy ? '<p class="hm-wait">⏳ بيجيب الأوردرات من كل المصادر ويقارنها بـ QP ويجيب الصرف...</p>' : '') + '</div>';
+    const O = R.ord, BN = { italy:'💍 إيطالي', kidzzly:'🧸 Kidzzly', bunny:'🐰 Bunny', socky:'🧦 Socky', rs:'RS', bloom:'Bloom' };
+    const hrsAll = (R.now - R.t0) / 36e5;
+    h += `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin:12px 0 6px">
+      <div><div style="font-size:13px;color:var(--muted)">الـ CPA الفعلي</div><div style="font-size:34px;font-weight:900;color:#7b3fe4">${R.cpa == null ? '—' : fmt(R.cpa) + ' ج'}</div></div>
+      <div><div style="font-size:13px;color:var(--muted)">📢 صرف الفترة</div><div style="font-size:20px;font-weight:800">${fmt(R.spend)} ج</div></div>
+      <div><div style="font-size:13px;color:var(--muted)">🆕 أوردرات جديدة تمامًا</div><div style="font-size:20px;font-weight:800">${fmt(O.total)}</div></div>
+      <div><div style="font-size:13px;color:var(--muted)">⏱️ الفترة</div><div style="font-size:15px;font-weight:700">${h1(hrsAll)} ساعة</div></div></div>`;
+    if(R.missing) h += `<p style="color:#b7791f;margin:4px 0">⚠️ فيه يوم صرفه مش متسجل في شيت الإعلانات، فالصرف ناقص والـ CPA طالع أقل من الحقيقي.</p>`;
+    h += `<details ${CP.open ? 'open' : ''} id="hmCpaD" style="margin-top:6px"><summary style="cursor:pointer;font-weight:700">🧮 الحسبة بالتفصيل</summary><div style="font-size:13.5px;line-height:1.9;margin-top:6px">
+      <b>١) الفترة:</b> من آخر رفع على QP <b>${esc(hh(R.t0))}</b>${R.last.by ? ' (رفعه ' + esc(R.last.by) + ' · ' + fmt(R.last.n || 0) + ' أوردر)' : ''} لحد دلوقتي <b>${esc(hh(R.now))}</b> = ${h1(hrsAll)} ساعة.<br>
+      <b>٢) الأوردرات:</b> جه في الفترة دي <b>${fmt(O.raw)}</b> أوردر من كل المصادر، شلنا منهم:
+      <ul style="margin:2px 0 4px;padding-inline-start:20px">
+        <li>❌ ملغيين: ${fmt(O.cancel)}</li>
+        <li>🗑️ اتشالوا أو اترفعوا قبل كده (متعلّمين في رفع الأوردرات): ${fmt(O.done)}</li>
+        <li>🔁 العميل عنده أوردر على QP بالفعل (مش جديد): ${O.qpChecked ? fmt(O.onQP) : '<span style="color:#b7791f">ماتقارنش بـ QP (لازم دخول QP على الجهاز ده)</span>'}</li>
+        <li>👥 نفس العميل اتكرر في الفترة (اتحسب مرة واحدة): ${fmt(O.dup)}</li></ul>
+      = <b>${fmt(O.total)} أوردر جديد تمامًا</b> — ${O.bySrc.map(x => `${esc(x.label)} <b>${x.n == null ? '⚠️' : fmt(x.n)}</b>`).join(' · ')}<br>
+      ${Object.keys(O.byBrand).length ? 'حسب البراند: ' + Object.entries(O.byBrand).map(([b, n]) => `${BN[b] || b} <b>${fmt(n)}</b>`).join(' · ') + '<br>' : ''}
+      <b>٣) الصرف</b> (${R.src === 'meta' ? 'من ميتا مباشرة' + (R.accs ? ' — ' + R.accs.map(a => esc(a.name)).join('، ') : '') : 'من شيتات الإعلانات — ' + esc(R.why)}): صرف كل يوم × نسبة الساعات اللي جوه الفترة
+      <table class="pr" style="width:100%;min-width:0;font-size:13px;margin:4px 0"><tr><th>اليوم</th><th>صرف اليوم</th><th>الساعات اللي جوه الفترة</th><th>النسبة</th><th>المحسوب</th></tr>
+      ${R.parts.map(p => `<tr><td>${new Date(p.k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}${p.isT ? ' (النهارده)' : ''}</td>
+        <td>${p.daySp == null ? '<span style="color:#b7791f">مش متسجل</span>' : fmt(p.daySp) + (p.isT ? ' <small>لحد دلوقتي</small>' : '')}</td>
+        <td>${h1(p.inH)} من ${h1(p.baseH)} ساعة${p.isT ? ' <small>(اللي عدّت من النهارده)</small>' : ''}</td><td>${Math.round(p.frac * 100).toLocaleString('ar-EG')}٪</td><td><b>${fmt(p.part)}</b></td></tr>`).join('')}
+      <tr style="font-weight:800;background:var(--chip)"><td colspan="4">صرف الفترة</td><td>${fmt(R.spend)} ج</td></tr></table>
+      <b>٤) الـ CPA الفعلي</b> = ${fmt(R.spend)} ج ÷ ${fmt(O.total)} أوردر = <b style="color:#7b3fe4">${R.cpa == null ? '—' : fmt(R.cpa) + ' ج للأوردر'}</b>
+      <div style="color:var(--muted);font-size:12px;margin-top:4px">ملاحظة: صرف ميتا بيتأخر شوية (حوالي ربع ساعة)، والصرف بيتوزع على ساعات اليوم بالتساوي.</div></div></details>`;
+    return h + '</div>';
+  }
   function draw(){
     if(!isHome()) return;
     const main = document.getElementById('main'); if(!main) return;
     main.innerHTML = view();
+    const cb = document.getElementById('hmCpa'); if(cb) cb.onclick = calcCPA;
+    const cd = document.getElementById('hmCpaD'); if(cd) cd.ontoggle = () => { CP.open = cd.open; };
     const r = document.getElementById('hmRefresh'); if(r) r.onclick = loadAll;
     // "هات الكل وارفع" بيفتح رفع الأوردرات على 📦 الكل ويجيب على طول
     document.querySelectorAll('[data-hm-all]').forEach(a => a.onclick = () => { try{ sessionStorage.setItem('upAutoAll', '1'); }catch(e){} });
