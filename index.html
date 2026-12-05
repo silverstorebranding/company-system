@@ -9061,7 +9061,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const who = (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {}, by = who.full_name || who.username || '', at = new Date().toISOString();
     let url = null, why = '';
     try{ const path = 'kid_photos/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
-      const { error } = await sb().storage.from('sheets').upload(path, blob, { contentType:'image/jpeg', upsert:true }); if(error) throw error;
+      const { error } = await sb().storage.from('sheets').upload(path, blob, { contentType:'image/jpeg', upsert:false }); if(error) throw error;
       url = sb().storage.from('sheets').getPublicUrl(path).data.publicUrl; }catch(e){ why = e.message || String(e); }
     if(!url){ url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); }
     const rec = { url, at, by }, { error } = await sb().from('app_kv').upsert({ key:'kidph:' + key, value:rec, updated_at:at, updated_by_name:by });
@@ -9082,7 +9082,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       catch(e){ msg.textContent = '⚠️ ' + e.message; } };
     sv.onclick = async () => { if(!blob) return; sv.disabled = true; sv.textContent = '⏳ بيحفظ...';
       try{ await kphSave(key, blob); close(); draw(); }
-      catch(e){ sv.disabled = false; sv.textContent = '💾 حفظ الصورة'; msg.innerHTML = '<b style="color:#b3261e">⚠️ ماتحفظتش: ' + esc(e.message || String(e)) + '</b>'; } };
+      catch(e){ sv.disabled = false; sv.textContent = '💾 حفظ الصورة'; msg.innerHTML = '<b style="color:#b3261e">⚠️ ماتحفظتش: ' + esc(e.message || String(e)) + '</b>' + (/row-level security/i.test(e.message || '') ? '<br>🔐 الصلاحية دي لسه مش متفعّلة لغير الأدمن — الأدمن يشغّل ملف kid_photos.sql مرة واحدة في Supabase → SQL Editor.' : ''); } };
   }
   function kphView(key){ const p = KPH && KPH[key]; if(!p) return; const bg = document.createElement('div'); bg.className = 'mm-bg';
     bg.innerHTML = `<div class="mm-box" style="max-width:520px;text-align:center"><div class="mm-head"><h2>📷 ${esc(key.replace('|', ' — '))}</h2><button type="button" class="mm-x">✕</button></div><img src="${esc(p.url)}" alt="" style="max-width:100%;max-height:70vh;border-radius:10px"><div class="mm-sub">${p.by ? 'صوّرها ' + esc(p.by) + ' · ' : ''}${new Date(p.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' })}</div></div>`;
