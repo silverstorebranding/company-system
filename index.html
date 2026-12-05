@@ -15325,7 +15325,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   // 📦 الكل: كل مصادر EasyOrders + أوردرات Squad اللي اتلصقت ولسه ماترفعتش
   async function fetchAllSources(){
-    E.loading = true; E.err = ''; draw();
+    E.loading = true; E.err = ''; S.sum = null; draw();
     try{ await connect(); }catch(e){}
     try{ if(!E.srcLoaded) await loadSources(); }catch(e){}
     if(!E.ptrLoaded) await loadPtr();
@@ -15341,21 +15341,14 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     rows = notDone(rows);
     if(errs.length){ easyErr(new Error(errs.join(' | '))); }
     easyFinish(rows, 'من كل المصادر');
-    // العدد لكل مصدر — بعد ما شلنا الملغي واللي اترفع أو اتشال قبل كده (نفس اللي ظاهر في الشيت)
+    // 📋 ملخص سهل: كام جاهز للرفع ومن أنهي مصدر — والتفاصيل مخفية تحت
     const per = {}; (S.rows || []).forEach(r => { const k = r.srcKey === 'squad' ? '🏆 Squad' : srcLabel(r.srcKey); per[k] = (per[k] || 0) + 1; });
-    const parts = Object.entries(per).map(([k, n]) => `${k} ${n}`);
-    if(parts.length) S.msg += ` (${parts.join(' · ')})`;
-    S.msg += reqDiag();
-    // 🕒 الأوردرات دي اتعملت إمتى: أقدم وأحدث أوردر
-    const ts = (S.rows || []).map(r => r.orderAt || r.sqAt).filter(Boolean).map(v => new Date(v)).filter(d => !isNaN(d)).sort((x, y) => x - y);
-    if(ts.length){ const f = d => d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-      const today = new Date(); today.setHours(0, 0, 0, 0); const oldN = ts.filter(d => d < today).length;
-      S.msg += ` — 🕒 من ${f(ts[0])} لـ ${f(ts[ts.length - 1])}${oldN ? ` (منهم ${oldN} من قبل النهارده ولسه ماترفعوش)` : ''}`; }
-    // 📍 وقفنا فين: لكل مصدر كام أوردر جه بعد آخر علامة، وكام منهم كان اترفع أو اتشال قبل كده
-    { const fT = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
-      const P2 = Object.entries(RAW).map(([k, x]) => { const shown = per[k] || 0, gone = x.n - shown;
-        return `${k}: ${x.n ? `${x.n} بعد العلامة${gone > 0 ? ` (${gone} اترفعوا أو اتشالوا قبل كده)` : ''}${x.last ? ' — آخرهم ' + fT(x.last) : ''}` : 'مفيش جديد'}`; });
-      if(P2.length) S.msg += ` ‖ 📍 وقفنا فين: ${P2.join(' · ')}`; }
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const oldN = (S.rows || []).map(r => new Date(r.orderAt || r.sqAt)).filter(d => !isNaN(d) && d < today).length;
+    const cx = (S.skipped && S.skipped.size) || 0;
+    S.sum = { total:(S.rows || []).length, per:Object.entries(per).sort((x, y) => y[1] - x[1]), oldN, cx, req:reqDiag().replace(/^\s*‖\s*🔁 إعادة الرفع:\s*/, ''),
+      raw:Object.entries(RAW).map(([k, x]) => ({ k, n:x.n, shown:per[k] || 0, last:x.last })) };
+    if(!errs.length) S.msg = '';
     draw();
   }
   async function readExcel(file){
@@ -15534,6 +15527,22 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
 
   let flashT = null;
+  // 📋 كارت الملخص بعد "الكل": رقم كبير + مصدر كل أوردر + التفاصيل لو عايزها
+  function sumCard(){
+    const X = S.sum, fT = v => { const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
+    if(!X.total) return `<div class="up-msg ok" style="font-size:16px">👌 مفيش أوردرات جديدة محتاجة تترفع دلوقتي.</div>`;
+    return `<div class="up-msg ok" style="line-height:1.7">
+      <div style="font-size:19px;font-weight:800">📥 ${X.total} أوردر جاهزين للرفع</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${X.per.map(([k, n]) => `<span style="background:#fff;border:1px solid #a9d8b8;border-radius:14px;padding:2px 11px;font-size:14px;color:#1f3d36">${esc(k)} <b>${n}</b></span>`).join('')}</div>
+      ${X.oldN ? `<div style="font-size:14px">⏳ منهم <b>${X.oldN}</b> من قبل النهارده ولسه ماترفعوش</div>` : ''}
+      ${X.req ? `<div style="font-size:14px">🔁 رجعوا للرفع تاني: ${esc(X.req)}</div>` : ''}
+      ${X.cx ? `<div style="font-size:14px">🚫 اتشال <b>${X.cx}</b> ملغي</div>` : ''}
+      <details style="margin-top:4px;font-size:13px"><summary style="cursor:pointer;color:#2f7d55">التفاصيل لكل مصدر</summary>
+        <table style="width:100%;border-collapse:collapse;margin-top:6px;background:#fff;color:#1f3d36;border-radius:8px;overflow:hidden">
+          <tr style="background:#dff0e5"><th style="padding:4px 6px;text-align:right">المصدر</th><th>جه بعد آخر رفع</th><th>اترفع قبل كده</th><th>ظاهر في الشيت</th><th>آخر أوردر</th></tr>
+          ${X.raw.map(r => `<tr style="border-top:1px solid #e3efe7"><td style="padding:4px 6px">${esc(r.k)}</td><td style="text-align:center">${r.n}</td><td style="text-align:center;color:#888">${Math.max(0, r.n - r.shown) || '—'}</td><td style="text-align:center"><b>${r.shown || '—'}</b></td><td style="text-align:center;font-size:12px">${r.last ? esc(fT(r.last)) : '—'}</td></tr>`).join('')}
+        </table></details></div>`;
+  }
   function flash(t, err){ S.msg = t; S.msgErr = !!err; draw(); clearTimeout(flashT); flashT = setTimeout(() => { S.msg = ''; if(isUP()) draw(); }, 9000); }
 
   async function connect(){
@@ -15609,7 +15618,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(k === S.src) return;
     if(S.src === 'delete' && X.scanning) stopScan();
     S.store[S.src] = { raw:S.raw, rows:S.rows, note:S.note, skipped:S.skipped };
-    const n = S.store[k] || {}; S.src = k; S.raw = n.raw || ''; S.rows = n.rows || null; S.skipped = n.skipped || new Set(); S.msg = ''; E.err = ''; E.hiddenOld = 0;
+    const n = S.store[k] || {}; S.src = k; S.raw = n.raw || ''; S.rows = n.rows || null; S.skipped = n.skipped || new Set(); S.msg = ''; S.sum = null; E.err = ''; E.hiddenOld = 0;
     S.note = n.note || (isEasy(k) ? srcNote(k) : '');
     if(k === 'settings') E.srcDraft = JSON.parse(JSON.stringify(SOURCES));
     draw();
@@ -15651,6 +15660,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(S.src === 'settings') return h + settingsHtml() + '</div>';
     if(S.src === 'delete') return h + delHtml() + '</div>';
     if(S.msg) h += `<div class="up-msg ${S.msgErr ? 'err' : 'ok'}">${esc(S.msg)}</div>`;
+    if(S.sum && S.src === 'all' && S.rows && !S.rows.some(r => r.serial)) h += sumCard();
     h += todayUpBtn();
     // 📍 "أنا واقف فين في كل براند" بقت تحت آخر الصفحة — أول حاجة "هات كل الأوردرات"
     const ptrBottom = () => (S.src === 'all' ? allTools() : '') + ((S.src !== 'delete' && S.src !== 'settings' && S.src !== 'restore') ? ptrCard() : '');
@@ -16476,7 +16486,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       draw(); persistTaken();
     };
     document.querySelectorAll('[data-upcity]').forEach(el => el.onchange = () => { S.rows[Number(el.dataset.upcity)].city = el.value; dupCheck(); draw(); });
-    if($('upClear')) $('upClear').onclick = () => { S.raw = ''; S.rows = null; S.note = ''; S.msg = ''; S.skipped = new Set(); E.hiddenOld = 0; draw(); };
+    if($('upClear')) $('upClear').onclick = () => { S.sum = null; S.raw = ''; S.rows = null; S.note = ''; S.msg = ''; S.skipped = new Set(); E.hiddenOld = 0; draw(); };
     if($('upNote')){
       $('upNote').oninput = e => { S.note = e.target.value; refreshReady(); };
       $('upNote').onchange = () => draw();
