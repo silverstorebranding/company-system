@@ -16649,6 +16649,8 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
 .hm-wsplit{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12.5px;color:var(--muted)}
 .hm-wsplit b{color:var(--ink)}
 .hm-wprof{margin-top:6px;font-size:13px;color:#2f7d55}.hm-wprof b{font-size:15px}
+.hm-cpa,.hm-cpa *{overflow-wrap:anywhere}.hm-cpa table.pr td,.hm-cpa table.pr th{white-space:nowrap;overflow-wrap:normal;padding:5px 6px}.hm-cpa ul{margin:2px 0}
+@media(max-width:760px){.hm-cpa{padding:12px!important}.hm-cpa h3{font-size:15px}.hm-cpa table.pr{font-size:12px!important}}
 .hm-ac{display:flex;white-space:nowrap}.hm-ac>*{width:64px;text-align:center;font-size:13px}.hm-ads .hm-row b{font-size:13.5px}
 .hm-pb{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;font-size:12.5px}.hm-pb span{white-space:nowrap}.hm-pb b{color:var(--c1);font-size:15px}
 /* 📱 الموبايل: الرئيسية مضغوطة عشان تظهر كلها قدامك من غير سكرول كتير — ومن غير كارت "مستني الرفع لكل براند" (الأعداد بقت فوق في كارت الرفع) */
@@ -16935,7 +16937,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   }
   function cpaCard(){
     const R = CP.r;
-    let h = `<div class="card hm-card" style="border-top:4px solid #7b3fe4"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    let h = `<div class="card hm-card hm-cpa" style="border-top:4px solid #7b3fe4;min-width:0;max-width:100%;overflow:hidden;box-sizing:border-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
       <h3 style="margin:0">💰 الـ CPA الفعلي <small style="font-weight:500;color:var(--muted);font-size:12px">من آخر رفع على QP لحد دلوقتي</small></h3>
       <button class="hm-btn ok" id="hmCpa" ${CP.busy ? 'disabled' : ''}>${CP.busy ? '⏳ بيحسب...' : R ? '🔄 احسب تاني' : '💰 احسب الـ CPA الفعلي'}</button></div>`;
     if(CP.err) h += `<p style="color:#b3261e;margin:8px 0 0">⚠️ ${esc(CP.err)}</p>`;
@@ -16958,12 +16960,12 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
         <li>👥 نفس العميل اتكرر في الفترة (اتحسب مرة واحدة): ${fmt(O.dup)}</li></ul>
       = <b>${fmt(O.total)} أوردر جديد تمامًا</b> — ${O.bySrc.map(x => `${esc(x.label)} <b>${x.n == null ? '⚠️' : fmt(x.n)}</b>`).join(' · ')}<br>
       ${Object.keys(O.byBrand).length ? 'حسب البراند: ' + Object.entries(O.byBrand).map(([b, n]) => `${BN[b] || b} <b>${fmt(n)}</b>`).join(' · ') + '<br>' : ''}
-      <b>٣) الصرف</b> (${R.src === 'meta' ? 'من ميتا مباشرة' + (R.accs ? ' — ' + R.accs.map(a => esc(a.name)).join('، ') : '') : 'من شيتات الإعلانات — ' + esc(R.why)}): صرف كل يوم × نسبة الساعات اللي جوه الفترة
-      <table class="pr" style="width:100%;min-width:0;font-size:13px;margin:4px 0"><tr><th>اليوم</th><th>صرف اليوم</th><th>الساعات اللي جوه الفترة</th><th>النسبة</th><th>المحسوب</th></tr>
-      ${R.parts.map(p => `<tr><td>${new Date(p.k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}${p.isT ? ' (النهارده)' : ''}</td>
-        <td>${p.daySp == null ? '<span style="color:#b7791f">مش متسجل</span>' : fmt(p.daySp) + (p.isT ? ' <small>لحد دلوقتي</small>' : '')}</td>
-        <td>${h1(p.inH)} من ${h1(p.baseH)} ساعة${p.isT ? ' <small>(اللي عدّت من النهارده)</small>' : ''}</td><td>${Math.round(p.frac * 100).toLocaleString('ar-EG')}٪</td><td><b>${fmt(p.part)}</b></td></tr>`).join('')}
-      <tr style="font-weight:800;background:var(--chip)"><td colspan="4">صرف الفترة</td><td>${fmt(R.spend)} ج</td></tr></table>
+      <b>٣) الصرف</b> (${R.src === 'meta' ? 'من ميتا مباشرة' + (R.accs ? ' — ' + R.accs.map(a => esc(a.name)).join('، ') : '') : 'من شيتات الإعلانات — ' + esc(R.why)}): صرف كل يوم × نسبة الساعات اللي جوه الفترة (النهارده: من الساعات اللي عدّت منه بس)
+      <div style="overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch"><table class="pr" style="width:100%;min-width:0;font-size:13px;margin:4px 0"><tr><th>اليوم</th><th>صرف اليوم</th><th>الساعات</th><th>النسبة</th><th>المحسوب</th></tr>
+      ${R.parts.map(p => `<tr><td>${p.isT ? 'النهارده' : new Date(p.k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric' })}</td>
+        <td>${p.daySp == null ? '<span style="color:#b7791f">مش متسجل</span>' : fmt(p.daySp)}</td>
+        <td>${h1(p.inH)} من ${h1(p.baseH)}</td><td>${Math.round(p.frac * 100).toLocaleString('ar-EG')}٪</td><td><b>${fmt(p.part)}</b></td></tr>`).join('')}
+      <tr style="font-weight:800;background:var(--chip)"><td colspan="4">صرف الفترة</td><td>${fmt(R.spend)} ج</td></tr></table></div>
       <b>٤) الـ CPA الفعلي</b> = ${fmt(R.spend)} ج ÷ ${fmt(O.total)} أوردر = <b style="color:#7b3fe4">${R.cpa == null ? '—' : fmt(R.cpa) + ' ج للأوردر'}</b>
       <div style="color:var(--muted);font-size:12px;margin-top:4px">ملاحظة: صرف ميتا بيتأخر شوية (حوالي ربع ساعة)، والصرف بيتوزع على ساعات اليوم بالتساوي.</div></div></details>`;
     return h + '</div>';
