@@ -9047,7 +9047,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
   /* 📷 صورة لكل شكل: بتتصغّر على الجهاز (أقصى 700px JPEG) وتترفع على Storage (sheets/kid_photos) واللينك يتحفظ في app_kv kid_photos = { "الماركة|الشكل": { url, at, by } } */
   let KPH = null, kphLoading = false;
   async function kphLoad(){ if(KPH || kphLoading || !sb()) return; kphLoading = true;
-    try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'kid_photos').maybeSingle(); KPH = (data && data.value) || {}; }catch(e){ KPH = {}; }
+    try{ const { data } = await sb().from('app_kv').select('key, value').like('key', 'kidph:%'); KPH = {}; (data || []).forEach(x => { if(x.value && x.value.url) KPH[x.key.slice(6)] = x.value; }); }catch(e){ KPH = {}; }
     kphLoading = false; draw(); }
   const kphKey = r => r.b + '|' + r.d;
   const kphCell = r => { if(!KPH) setTimeout(kphLoad, 0); const p = KPH && KPH[kphKey(r)], k = esc(kphKey(r));
@@ -9056,18 +9056,33 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     im.onload = () => { const m = 700, sc = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
       c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? ok(b) : no(new Error('الصورة مااتقريتش')), 'image/jpeg', .8); };
     im.onerror = () => { URL.revokeObjectURL(u); no(new Error('الصورة مااتقريتش')); }; im.src = u; }); }
-  async function kphTake(key){
-    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
-    inp.onchange = async () => { const f = inp.files && inp.files[0]; if(!f) return;
-      try{ const b = await kphShrink(f), path = 'kid_photos/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
-        const { error } = await sb().storage.from('sheets').upload(path, b, { contentType:'image/jpeg', upsert:true }); if(error) throw error;
-        const url = sb().storage.from('sheets').getPublicUrl(path).data.publicUrl, who = (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
-        const { data } = await sb().from('app_kv').select('value').eq('key', 'kid_photos').maybeSingle(); const cur = (data && data.value) || {};
-        cur[key] = { url, at:new Date().toISOString(), by:who.full_name || who.username || '' };
-        const r = await sb().from('app_kv').upsert({ key:'kid_photos', value:cur, updated_at:new Date().toISOString(), updated_by_name:who.full_name || who.username || '' }); if(r.error) throw r.error;
-        KPH = cur; draw();
-      }catch(e){ alert('⚠️ الصورة ماتحفظتش: ' + (e.message || e)); } };
-    inp.click();
+  // 📷 صوّر ← تشوف الصورة ← تدوس 💾 حفظ. بنحاول نرفعها على Storage، ولو اترفضت بتتحفظ صغيرة في app_kv (kidph:<الشكل>)
+  async function kphSave(key, blob){
+    const who = (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {}, by = who.full_name || who.username || '', at = new Date().toISOString();
+    let url = null, why = '';
+    try{ const path = 'kid_photos/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
+      const { error } = await sb().storage.from('sheets').upload(path, blob, { contentType:'image/jpeg', upsert:true }); if(error) throw error;
+      url = sb().storage.from('sheets').getPublicUrl(path).data.publicUrl; }catch(e){ why = e.message || String(e); }
+    if(!url){ url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); }
+    const rec = { url, at, by }, { error } = await sb().from('app_kv').upsert({ key:'kidph:' + key, value:rec, updated_at:at, updated_by_name:by });
+    if(error) throw new Error(error.message + (why ? ' · ' + why : ''));
+    KPH = KPH || {}; KPH[key] = rec;
+  }
+  function kphTake(key){
+    const bg = document.createElement('div'); bg.className = 'mm-bg'; let blob = null;
+    bg.innerHTML = `<div class="mm-box" style="max-width:460px;text-align:center"><div class="mm-head"><h2>📷 ${esc(key.replace('|', ' — '))}</h2><button type="button" class="mm-x">✕</button></div>
+      <label class="inv-btn" style="display:inline-block;cursor:pointer;margin:8px 0">📸 صوّر / اختار صورة<input type="file" accept="image/*" capture="environment" style="display:none"></label>
+      <div class="kph-prev" style="min-height:40px">${KPH && KPH[key] ? `<img src="${esc(KPH[key].url)}" alt="" style="max-width:100%;max-height:50vh;border-radius:10px;opacity:.6"><div class="mm-sub">الصورة الحالية</div>` : '<div class="mm-sub">لسه مفيش صورة للشكل ده</div>'}</div>
+      <button type="button" class="inv-btn kph-save" disabled style="margin-top:10px;background:#2f7d55;color:#fff;font-size:16px;padding:9px 26px;opacity:.5">💾 حفظ الصورة</button><div class="kph-msg mm-sub"></div></div>`;
+    document.body.appendChild(bg);
+    const close = () => bg.remove(), inp = bg.querySelector('input'), sv = bg.querySelector('.kph-save'), msg = bg.querySelector('.kph-msg'), pv = bg.querySelector('.kph-prev');
+    bg.onclick = e => { if(e.target === bg || e.target.classList.contains('mm-x')) close(); };
+    inp.onchange = async () => { const f = inp.files && inp.files[0]; if(!f) return; msg.textContent = '⏳ بيجهّز الصورة...';
+      try{ blob = await kphShrink(f); pv.innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="" style="max-width:100%;max-height:50vh;border-radius:10px">`; sv.disabled = false; sv.style.opacity = 1; msg.textContent = 'لو تمام دوس 💾 حفظ'; }
+      catch(e){ msg.textContent = '⚠️ ' + e.message; } };
+    sv.onclick = async () => { if(!blob) return; sv.disabled = true; sv.textContent = '⏳ بيحفظ...';
+      try{ await kphSave(key, blob); close(); draw(); }
+      catch(e){ sv.disabled = false; sv.textContent = '💾 حفظ الصورة'; msg.innerHTML = '<b style="color:#b3261e">⚠️ ماتحفظتش: ' + esc(e.message || String(e)) + '</b>'; } };
   }
   function kphView(key){ const p = KPH && KPH[key]; if(!p) return; const bg = document.createElement('div'); bg.className = 'mm-bg';
     bg.innerHTML = `<div class="mm-box" style="max-width:520px;text-align:center"><div class="mm-head"><h2>📷 ${esc(key.replace('|', ' — '))}</h2><button type="button" class="mm-x">✕</button></div><img src="${esc(p.url)}" alt="" style="max-width:100%;max-height:70vh;border-radius:10px"><div class="mm-sub">${p.by ? 'صوّرها ' + esc(p.by) + ' · ' : ''}${new Date(p.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' })}</div></div>`;
