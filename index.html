@@ -19509,18 +19509,52 @@ table.gs tr.wk td.day{color:#c5221f}
   const esraa = () => (S.people || []).find(p => ESRAA.test(String(p.name || '').trim())) || null;
   // مستنية رد إسراء = متحوّلة لها ولسه مردتش بنفسها
   const waitE = x => x.status !== 'closed' && x.assigned_to && esraa() && x.assigned_to === esraa().id && !(S.reps[x.id] || []).some(r => r.by_id === x.assigned_to);
+  // 🔎 تفاصيل الأوردر من رقم الموبايل (آخر أوردر للعميلة من Squad أو EasyOrders + رقم شحنة QP)
+  async function orderInfo(phone){
+    const d = String(phone || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, ''); if(d.length < 9) return null;
+    const tail = d.slice(-9), L = [];
+    let R = null; try{ const r = await sb().rpc('order_edit_search', { p_tail:tail }); if(!r.error) R = r.data; }catch(e){}
+    if(R){
+      (R.squad || []).forEach(o => L.push({ src:'🏆 Squad' + (o.page_name ? ' · ' + o.page_name : ''), at:o.created_at, name:o.customer_name, phone:o.customer_phone, address:o.customer_address, city:o.city, contents:[o.order_type, o.order_details].filter(Boolean).join(': '), amount:o.amount, status:o.status }));
+      (R.easy || []).forEach(x => { const o = x.payload || {}, e = o.__edit || {};
+        const items = (o.cart_items || o.items || []).map(it => { const p = it.product || {}, q = Number(it.quantity) || 1; return (p.name || it.name || '') + (q > 1 ? ' × ' + q : ''); }).filter(Boolean).join(' + ');
+        L.push({ src:'🌐 EasyOrders · ' + (x.source || 'dream'), at:o.created_at || x.received_at, name:e.name || o.full_name, phone:e.phone || o.phone, address:e.address || o.address, city:e.city || o.government, contents:e.contents || items, amount:e.amount || o.total_cost || o.cost, status:x.status || o.status }); });
+    } else {
+      try{ const { data } = await sb().from('orders').select('*').ilike('customer_phone', '%' + tail + '%').order('created_at', { ascending:false }).limit(5);
+        (data || []).forEach(o => L.push({ src:'🏆 Squad' + (o.page_name ? ' · ' + o.page_name : ''), at:o.created_at, name:o.customer_name, phone:o.customer_phone, address:o.customer_address, city:o.city, contents:[o.order_type, o.order_details].filter(Boolean).join(': '), amount:o.amount, status:o.status })); }catch(e){}
+    }
+    if(!L.length) return null;
+    L.sort((a, b) => new Date(b.at) - new Date(a.at)); const o = L[0];
+    const up = ((R && R.up) || []).filter(u => new Date(u.at) >= new Date(new Date(o.at).getTime() - 86400000)).sort((a, b) => new Date(a.at) - new Date(b.at))[0];
+    o.serial = up ? up.serial : ''; o.more = L.length - 1; return o;
+  }
+  const infoText = o => !o ? '' : [
+    '🧾 تفاصيل الأوردر:',
+    '📅 اليوم: ' + (o.at ? new Date(o.at).toLocaleString('ar-EG', { weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' }) : '—'),
+    '🏷️ المصدر: ' + o.src,
+    '👤 ' + (o.name || '—') + ' — 📞 ' + (o.phone || '—'),
+    '📍 العنوان: ' + (o.address || '—') + (o.city ? ' — ' + o.city : ''),
+    '🛍️ الطلب: ' + (o.contents || '—'),
+    '💰 السعر: ' + (o.amount != null && o.amount !== '' ? o.amount + ' ج' : '—'),
+    o.serial ? '🚚 شحنة QP: ' + o.serial : '🚚 لسه ماترفعش على QP',
+    o.status ? '📌 الحالة: ' + o.status : '',
+    o.more ? `(العميلة ليها ${o.more} أوردر تاني — دي آخر واحد)` : '',
+  ].filter(Boolean).join('\n');
   async function add(){
     const f = S.form; ['name', 'phone', 'serial', 'brand', 'problem'].forEach(k => { const e = document.getElementById('oi_' + k); if(e) f[k] = e.value.trim(); });
     if(!f.problem || (!f.name && !f.phone && !f.serial)) return alert('اكتب بيانات الأوردر (الاسم أو الموبايل أو رقم الشحنة) والمشكلة.');
+    const btn = document.getElementById('oiAdd'); if(btn){ btn.disabled = true; btn.textContent = '⏳ بيجيب تفاصيل الأوردر...'; }
+    const O = await orderInfo(f.phone), info = infoText(O);
+    if(O){ if(!f.name) f.name = O.name || ''; if(!f.serial && O.serial) f.serial = O.serial; }
     const E = esraa();
     const { data:ins, error } = await sb().from('order_issues').insert({ customer_name:f.name || null, phone:f.phone || null, serial:f.serial || null, brand:f.brand || null, problem:f.problem, status:'open', created_by:me().id, created_by_name:nm(), ...(E ? { assigned_to:E.id, assigned_name:E.name } : {}) }).select('id').maybeSingle();
-    if(error) return alert('ماتسجلش: ' + error.message);
+    if(error){ draw(); return alert('ماتسجلش: ' + error.message); }
     if(E){
-      if(ins && ins.id) try{ await sb().from('order_issue_replies').insert({ issue_id:ins.id, body:`@${E.name} — لازم ردك على المشكلة دي: إيه اللي هيتم فيها؟`, by_id:me().id, by_name:nm() }); }catch(e){}
-      await notify(E.id, '🧩 مشكلة أوردر جديدة — لازم ردك' + (f.name ? ' — ' + f.name : ''), `${f.problem}\n${f.phone ? '📞 ' + f.phone + '\n' : ''}${f.serial ? '📦 ' + f.serial + '\n' : ''}من: ${nm()}\nادخلي 🧩 مشاكل الأوردرات وردي: إيه اللي هيتم في المشكلة دي؟`);
+      if(ins && ins.id) try{ await sb().from('order_issue_replies').insert({ issue_id:ins.id, body:`@${E.name} — لازم ردك على المشكلة دي: إيه اللي هيتم فيها؟` + (info ? '\n\n' + info : ''), by_id:me().id, by_name:nm() }); }catch(e){}
+      await notify(E.id, '🧩 مشكلة أوردر جديدة — لازم ردك' + (f.name ? ' — ' + f.name : ''), `❗ المشكلة: ${f.problem}\nمن: ${nm()}\n\n${info || ((f.name ? '👤 ' + f.name + '\n' : '') + (f.phone ? '📞 ' + f.phone + '\n' : '') + (f.serial ? '📦 ' + f.serial + '\n' : '') + '(مالقيناش الأوردر في السيستم بالرقم ده)')}\n\nادخلي 🧩 مشاكل الأوردرات وردي: إيه اللي هيتم في المشكلة دي؟`);
     }
     // إشعار للأدمن
-    try{ const { data:ad } = await sb().from('profiles').select('id').eq('is_admin', true); for(const a of (ad || [])) await notify(a.id, '🧩 مشكلة أوردر جديدة' + (f.name ? ' — ' + f.name : ''), f.problem + '\nافتح 🧩 مشاكل الأوردرات.'); }catch(e){}
+    try{ const { data:ad } = await sb().from('profiles').select('id').eq('is_admin', true); for(const a of (ad || [])) await notify(a.id, '🧩 مشكلة أوردر جديدة' + (f.name ? ' — ' + f.name : ''), f.problem + (info ? '\n\n' + info : '') + '\nافتح 🧩 مشاكل الأوردرات.'); }catch(e){}
     S.form = { name:'', phone:'', serial:'', brand:'', problem:'' }; load();
   }
   async function reply(id){
@@ -19573,7 +19607,7 @@ table.gs tr.wk td.day{color:#c5221f}
         <div class="oi-p">${esc(x.problem)}</div>
         ${waitE(x) ? `<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a;font-size:13.5px;font-weight:700">⏳ لازم رد من ${esc(x.assigned_name || EN)} على المشكلة دي: إيه اللي هيتم فيها؟</div>` : ''}
         <div class="oi-d">${x.customer_name ? `<span>👤 ${esc(x.customer_name)}</span>` : ''}${x.phone ? `<span style="direction:ltr">📞 ${esc(x.phone)}</span>` : ''}${x.serial ? `<span style="direction:ltr">📦 ${esc(x.serial)}</span>` : ''}${x.brand ? `<span>🏷️ ${esc(x.brand)}</span>` : ''}</div>
-        ${R.length ? `<div class="oi-rep">${R.map(r => `<div class="oi-r"><b>${esc(r.by_name || '')}:</b> ${esc(r.body)} <small>${esc(when(r.created_at))}</small></div>`).join('')}</div>` : ''}
+        ${R.length ? `<div class="oi-rep">${R.map(r => `<div class="oi-r" style="white-space:pre-line"><b>${esc(r.by_name || '')}:</b> ${esc(r.body)} <small>${esc(when(r.created_at))}</small></div>`).join('')}</div>` : ''}
         <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input class="oi-in" id="oir_${x.id}" placeholder="${waitE(x) && me().id === x.assigned_to ? 'اكتبي ردك: إيه اللي هيتم في المشكلة دي؟' : 'اكتب رد...'}" style="flex:1;min-width:200px"><button class="oi-btn pri" data-oirep="${x.id}">ابعت</button>
           ${me().is_admin ? `<select class="oi-in" style="width:auto" data-oimen="${x.id}"><option value="">@ منشن لـ...</option>${(S.people || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : ''}
           ${x.status === 'closed' ? `<button class="oi-btn" data-oist="${x.id}" data-st="open">↩️ افتحها تاني</button>` : `<button class="oi-btn" data-oist="${x.id}" data-st="closed">✅ اتحلّت — اقفلها</button>`}</div></div>`; }).join('') || '<p style="color:var(--muted)">مفيش مشاكل هنا 👌</p>';
