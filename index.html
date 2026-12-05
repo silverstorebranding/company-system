@@ -13400,7 +13400,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const txt = await r.text(); let j = null; try{ j = JSON.parse(txt); }catch(e){}
     if(!r.ok){
       let m = j ? (j.detail || j.message || j.error || Object.entries(j).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join('، ') : (typeof v === 'object' ? JSON.stringify(v) : v))).join(' | ')) : txt.slice(0, 200);
-      throw new Error(m || ('HTTP ' + r.status));
+      // 🧯 QP بيرجّع صفحة HTML لما السيرفر بتاعه يقع (500) — نكتب رسالة مفهومة بدل الكود
+      if(!j && /<html|<!doctype/i.test(txt)) m = r.status >= 500 ? `سيرفر QP وقع (${r.status}) — المشكلة من عندهم مش من الأوردر` : `QP رجّع غلط (${r.status})`;
+      const er = new Error(m || ('HTTP ' + r.status)); er.status = r.status; throw er;
     }
     return j;
   }
@@ -15136,9 +15138,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
      بنقارن بالموبايل، وبنشيل الأوردر بس لو اللي على QP اتعمل **بعد** وقت الأوردر (يعني هو نفسه اترفع) —
      لو العميلة ليها أوردر قديم على QP قبل الأوردر ده، يبقى ده أوردر جديد ويفضل */
   let QPIDX = { at:0, idx:null };
-  async function qpIndex(){
+  async function qpIndex(force){
     const api = window.QP && window.QP.api; if(!api || !api.hasCreds()) return null;
-    if(QPIDX.idx && Date.now() - QPIDX.at < 180000) return QPIDX.idx;
+    if(!force && QPIDX.idx && Date.now() - QPIDX.at < 180000) return QPIDX.idx;
     await loadCutoff();
     const from = new Date(); from.setDate(from.getDate() - QP_CMP_DAYS); from.setHours(0, 0, 0, 0);   // 🔁 بنقارن باللي اترفع على QP في آخر 10 أيام بس
     const list = await (api.fetchRangeAll || api.fetchRange)(ymd(from), ymd(new Date()));
@@ -15552,9 +15554,19 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         let res;
         try{ res = await qpCall('order', { method:'POST', body: JSON.stringify(body) }); }
         catch(e1){
-          if(body.city || !/city|مدينه|مدينة/i.test(e1.message)) throw e1;
-          const b2 = { ...body }; delete b2.city;
-          res = await qpCall('order', { method:'POST', body: JSON.stringify(b2) });
+          if(e1.status >= 500){
+            // 🧯 سيرفر QP وقع: ساعات الأوردر بيتسجل برغم الغلط — نتأكد الأول إنه مااترفعش، وبعدين نجرّب تاني (من غير المدينة لو كانت مكتوبة)
+            await new Promise(z => setTimeout(z, 2500));
+            let found = null; try{ const idx = await window.__qpIndex(true); found = idx && window.__onQP(r, idx); }catch(e){}
+            if(found && Date.now() - new Date(found.order_date).getTime() < 15 * 60000) res = { serial:found.serial };
+            else { const b2 = { ...body }; if(b2.city) delete b2.city;
+              try{ res = await qpCall('order', { method:'POST', body: JSON.stringify(b2) }); }
+              catch(e2){ if(e2.status >= 500) e2.message += ' — جرّبت تاني ووقع برضه. استنى شوية ودوس ارفع تاني، ولو فضل كده كلّم QP'; throw e2; } }
+          } else {
+            if(body.city || !/city|مدينه|مدينة/i.test(e1.message)) throw e1;
+            const b2 = { ...body }; delete b2.city;
+            res = await qpCall('order', { method:'POST', body: JSON.stringify(b2) });
+          }
         }
         r.serial = String((res && (res.serial || res.order_serial || (res.data && res.data.serial) || res.id)) || '✔');
         r.upErr = ''; ok++;
