@@ -22207,7 +22207,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(error){ S.msg = '❌ ماتسجلش: ' + error.message; S.msgErr = true; return draw(); }
     S.msg = kind === 'in' ? '✅ اتسجل حضورك الساعة ' + tm(Date.now()) + ' — يوم موفق 💪' : '✅ اتسجل انصرافك الساعة ' + tm(Date.now()) + ' — تتعب وتروح بالسلامة 👋'; S.msgErr = false;
     await loadMine(); if(me().is_admin) await loadAll(); draw();
-    if(firstIn) celebrate(m);
+    if(kind === 'in') celebrate(m);   // 🏅 كل مرة حضور بيتسجّل (زي الانصراف)
     else if(kind === 'out') celebrate(m, 'out', inAt);
   }
   /* 🏅 احتفال أول حضور في اليوم: كارت كحلي ودهبي + مقولة قصيرة (بتتغيّر كل يوم) */
