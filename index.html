@@ -2814,6 +2814,7 @@ const Squad = (function(){
      - ✅ العمولة المستحقة = عمولة اللي اتسلم + عمولة قيد التنفيذ، بس لو نسبة تسليمات الموظف عدّت 50%
        (لو النسبة مش عدّت 50% المستحقة = عمولة اللي اتسلم بس)
        (نسبة التسليم = اللي اتسلم ÷ (اللي اتسلم + اللي اتلغى)، والأوردرات اللي لسه قيد التنفيذ مش داخلة فيها)
+     - 🚫 أي أوردر قيمته أقل من 100 ج = مالوش عمولة خالص
      - النظام ده بيتطبق على كل الأوردرات، القديمة والجديدة
      - ⚠️ النسبة اللي بتظهر للموظفين في الشاشات (delRate) = اللي اتسلم ÷ إجمالي الأوردرات
      ===================================================================== */
@@ -2839,8 +2840,12 @@ const Squad = (function(){
   const HIGH_PRICE = 625, MANUAL_FROM = 2000;
   const COMM_TIERS = [ [625, 15], [1100, 20], [1500, 25], [2000, 35] ];
   const isManualComm = o => Number(o && o.amount) > MANUAL_FROM;
+  // 🚫 أي أوردر قيمته أقل من 100 ج مالوش أي عمولة (لا تسليم ولا قيد التنفيذ)
+  const NO_COMM_BELOW = 100;
+  const noComm = o => (Number(o && o.amount) || 0) < NO_COMM_BELOW;
   const deliveredFor = o => {
     const amt = Number(o && o.amount) || 0;
+    if(amt < NO_COMM_BELOW) return 0;
     if(amt > MANUAL_FROM) return Number(o.manual_commission) || 0;
     const t = COMM_TIERS.find(([mx]) => amt <= mx)[1];
     return (o && isErsalSrc(o.page_name)) ? Math.max(30, t) : t;   // إرسال صفحة مالهاش أقل من 30 (زي ما كانت)
@@ -2872,7 +2877,7 @@ const Squad = (function(){
   const pendingByPrice = o => Number(o && o.amount) > HIGH_PRICE ? PENDING_HIGH : PENDING_LOW;
   // ✅ القاعدة الجديدة: أي أوردر ماتسلمش (قيد التنفيذ / اندلفرد / ملغي) عليه 5 ج — وبتدخل المستحقة بس لو نسبة التسليم عدّت 50%
   const NOT_DELIVERED_COMM = 5;
-  const pendingCommission = o => NOT_DELIVERED_COMM;
+  const pendingCommission = o => noComm(o) ? 0 : NOT_DELIVERED_COMM;
   // 📏 لو عمود المقاس لسه مش متضاف في Supabase، الأوردر بيتسجل من غيره بدل ما يفشل خالص
   const missingSizeCol = e => !!e && /size/i.test(e.message || '') && /column|schema/i.test(e.message || '');
   const SIZE_SQL_MSG = 'المقاس مااتحفظش في قاعدة البيانات — لازم سطر الـ SQL بتاع عمود المقاس يتشغّل في Supabase. (المقاس اتبعت للشيت عادي)';
@@ -3685,6 +3690,7 @@ const Squad = (function(){
     if(o.status === 'delivered' && isManualComm(o) && (o.manual_commission === null || o.manual_commission === undefined || o.manual_commission === ''))
       return isAdminUser() ? `<span style="white-space:nowrap"><input type="number" min="0" data-mcomm="${esc(o.id)}" placeholder="✍️ اكتب" style="width:70px;padding:3px 6px;border:1.5px solid #e0a020;border-radius:6px;font-family:inherit"> <button class="sq-icon" data-mcomm-save="${esc(o.id)}" title="احفظ العمولة">💾</button></span>`
         : `<span style="color:#b7791f;font-weight:700" title="أوردر فوق 2000 ج — الأدمن هيكتب عمولته">✍️ مستني الأدمن</span>`;
+    if(noComm(o)) return `<span style="color:var(--muted)" title="الأوردر أقل من 100 ج — مالوش عمولة">🚫 0</span>`;
     if(o.status === 'delivered') return `<b>${deliveredCommission(o)} ج</b>${isManualComm(o) ? ' <small style="color:var(--muted)">✍️</small>' : ''}`;
     const c = pendingCommission(o);
     if(!c) return '—';
