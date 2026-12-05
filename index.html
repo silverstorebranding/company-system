@@ -1771,26 +1771,30 @@ function prGuideAtQP(G){
   const pendLbl='⏳ Pending'+(Object.keys(pendNames).some(n=>n.toLowerCase()!=='pending')?`<br><small style="font-weight:400">(${Object.entries(pendNames).map(([n,q])=>String(n).replace(/[<>&"]/g,'')+' '+q).join(' · ')})</small>`:'');
   const F=x=>prFmt(Math.round(x)), saved=(prQPRates()[G.k])||{};
   const labels={pend:pendLbl,ofd:'🛵 مع المندوب',hold:'✋ هولد',undel:'↩️ Undelivered (مرجعش)',other:'❔ حالات تانية'};
+  // 📊 نسبة البضاعة من البيع لكل حالة + القطع في الأوردر — عشان يبان مين اللي بيغيّر نسبة البضاعة بعد التوقع عن الفعلي
+  const actPct=(()=>{ let gg=0,vv=0; G.m.forEach(b=>{ const c=prBrandCalc[b]; if(c){ gg+=c.cogs||0; vv+=c.revenue||0; } }); return vv?gg/vv*100:null; })();
+  const gvPct=(g,v,p,n)=>{ if(!v) return '—'; const x=g/v*100, lo=actPct!=null&&x<actPct-1, hi=actPct!=null&&x>actPct+1;
+    return `<b style="color:${lo?'#2b6cb0':hi?'#b3261e':'inherit'}">${x.toFixed(1)}%</b>${anyPiece&&n&&p?`<br><small style="color:var(--muted)">${prFmt(Math.round(p/n*10)/10)} قطعة/أوردر · ${prFmt(Math.round(v/n))} ج</small>`:''}`; };
   let tot={n:0,p:0,v:0,g:0}, body='', data=[];
   let estN=0;
   ['pend','ofd','hold','undel','other'].forEach(k=>{ const L=S[k]; if(!L.length) return; const n=L.length,p=pcs(L),v=val(L),g=goods(L),r0=defRate(L,k), r=saved[k]!=null?saved[k]/100:r0, np=noPrice(L); estN+=np;
     tot.n+=n; tot.p+=p; tot.v+=v; tot.g+=g; data.push({k,n,v,g,def:r0});
-    body+=`<tr class="${k==='undel'?'gWarn':''}"><td class="lbl">${labels[k]}</td><td>${n}</td>${anyPiece?`<td>${F(p)}</td>`:''}<td>${F(v)}${np?`<br><small class="gNote">(${np} أوردر من غير سعر في الشيت — اتحسبوا × ${G.m.length===1||new Set(L.map(x=>x.b)).size===1?`متوسط ${F(avgP(L[0].b))} ج`:'متوسط سعر كل براند'})</small>`:''}</td><td><b>${F(g)}</b></td>
+    body+=`<tr class="${k==='undel'?'gWarn':''}"><td class="lbl">${labels[k]}</td><td>${n}</td>${anyPiece?`<td>${F(p)}</td>`:''}<td>${F(v)}${np?`<br><small class="gNote">(${np} أوردر من غير سعر في الشيت — اتحسبوا × ${G.m.length===1||new Set(L.map(x=>x.b)).size===1?`متوسط ${F(avgP(L[0].b))} ج`:'متوسط سعر كل براند'})</small>`:''}</td><td><b>${F(g)}</b></td><td>${gvPct(g,v,p,n)}</td>
       <td><input class="gRate ${saved[k]!=null?'gEdited':''}" type="number" min="0" max="100" step="1" value="${Math.round(r*100)}" data-qb="${G.k}" data-qk="${k}">%</td><td data-qen="${G.k}|${k}"></td><td data-qev="${G.k}|${k}"></td></tr>`; });
   // 📦 أوردرات لسه مخرجتش (اتكتبت بإيدك فوق) — بمتوسط سعر وبضاعة الأوردر المتسلم للبراند
   { const nn=+(((window.__prAdj||{}).notout||{})[G.k])||0;
     if(nn>0){ const dl=prGSum(G.m,b=>(prBrandCalc[b]||{}).delivered), rv=prGSum(G.m,b=>(prBrandCalc[b]||{}).revenue), cg=prGSum(G.m,b=>(prBrandCalc[b]||{}).cogs);
       const ap=dl?rv/dl:0, ag=dl?cg/dl:0, v=nn*ap, g=nn*ag, r0=G.m.length?prRatesFor(G.m[0]).ofd:PR_OFD_RATE, r=saved.notout!=null?saved.notout/100:r0;
       tot.n+=nn; tot.v+=v; tot.g+=g; data.push({k:'notout',n:nn,v,g,def:r0,extra:true});
-      body+=`<tr style="background:#fffaf0"><td class="lbl">📦 لسه مخرجتش (بإيدك)<br><small style="font-weight:400">إعلاناتها محسوبة — بمتوسط ${F(ap)} ج للأوردر</small></td><td>${nn}</td>${anyPiece?'<td>—</td>':''}<td>${F(v)}</td><td><b>${F(g)}</b></td>
+      body+=`<tr style="background:#fffaf0"><td class="lbl">📦 لسه مخرجتش (بإيدك)<br><small style="font-weight:400">إعلاناتها محسوبة — بمتوسط ${F(ap)} ج للأوردر</small></td><td>${nn}</td>${anyPiece?'<td>—</td>':''}<td>${F(v)}</td><td><b>${F(g)}</b></td><td>${gvPct(g,v)}</td>
         <td><input class="gRate ${saved.notout!=null?'gEdited':''}" type="number" min="0" max="100" step="1" value="${Math.round(r*100)}" data-qb="${G.k}" data-qk="notout">%</td><td data-qen="${G.k}|notout"></td><td data-qev="${G.k}|notout"></td></tr>`; } }
   if(!tot.n) return '<div class="gQP">🚚 مفيش أوردرات عند QP دلوقتي.</div>';
   const c=window.__gCalc[G.k], allShip=rows.reduce((s,x)=>s+prNum(x.r[PR_shipCol-1]),0), avgShip=c.delivered?c.shipDel/c.delivered:(rows.length?allShip/rows.length:0);
   window.__prExpData[G.k]={data,avgShip};
   setTimeout(()=>prQPRecalc(G.k),0);
   return `<div class="gQP"><div class="gQPh">🚚 عند QP دلوقتي — بضاعتك فيهم <b>${F(tot.g)} ج</b>${anyPiece?` (${F(tot.p)} قطعة)`:''}</div>
-    <div class="tablewrap"><table class="pr gQPt"><tr><th>الحالة</th><th>أوردرات</th>${anyPiece?'<th>قطع</th>':''}<th>قيمة البيع</th><th>بضاعتك</th><th>نسبة التسليم المتوقعة</th><th>متوقع يتسلم</th><th>بيع متوقع</th></tr>
-    ${body}<tr class="total"><td class="lbl">الإجمالي عند QP</td><td>${tot.n}</td>${anyPiece?`<td>${F(tot.p)}</td>`:''}<td>${F(tot.v)}</td><td>${F(tot.g)}</td><td><button class="mockbtn" style="padding:2px 8px;font-size:11.5px" onclick="prQPReset('${G.k}')">↺ الافتراضي</button></td><td data-qen="${G.k}|tot"></td><td data-qev="${G.k}|tot"></td></tr></table></div>
+    <div class="tablewrap"><table class="pr gQPt"><tr><th>الحالة</th><th>أوردرات</th>${anyPiece?'<th>قطع</th>':''}<th>قيمة البيع</th><th>بضاعتك</th><th title="البضاعة ÷ قيمة البيع — لو أقل من نسبة الفعلي يبقى الحالة دي بتنزّل نسبة البضاعة بعد التوقع">البضاعة ÷ البيع</th><th>نسبة التسليم المتوقعة</th><th>متوقع يتسلم</th><th>بيع متوقع</th></tr>
+    ${body}<tr class="total"><td class="lbl">الإجمالي عند QP</td><td>${tot.n}</td>${anyPiece?`<td>${F(tot.p)}</td>`:''}<td>${F(tot.v)}</td><td>${F(tot.g)}</td><td>${gvPct(tot.g,tot.v,tot.p,tot.n)}</td><td><button class="mockbtn" style="padding:2px 8px;font-size:11.5px" onclick="prQPReset('${G.k}')">↺ الافتراضي</button></td><td data-qen="${G.k}|tot"></td><td data-qev="${G.k}|tot"></td></tr></table></div>
     ${estN?`<div class="gEst">💡 ${estN} أوردر سعرهم مش مكتوب في الشيت (غالبًا الـ Pending) — اتحسبوا بمتوسط سعر الأوردر المتسلم لنفس البراند${G.m.length===1?` (${F(avgP(G.m[0]))} ج)`:''}.</div>`:''}
     ${S.undel.length?`<div class="gUndel">↩️ <b>${S.undel.length} أوردر Undelivered لسه مرجعوش</b>${anyPiece?` (${F(pcs(S.undel))} قطعة)`:''} — بضاعة ${F(goods(S.undel))} ج لازم ترجعلك. تابعهم مع QP.</div>`:''}</div>`;
 }
