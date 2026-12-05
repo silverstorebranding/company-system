@@ -15104,13 +15104,30 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return `<div class="card days-card"><b>📅 لسه ماترفعش على QP لكل يوم:</b><div class="days">${keys.map(k => `<span class="day"><small>${k === '—' ? 'من غير تاريخ' : new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}</small><b>${by[k]}</b></span>`).join('')}
       <span class="day tot"><small>الإجمالي</small><b>${L.length}</b></span></div></div>`;
   }
+  // 🚦 حالة الأوردر على QP + نرفعه تاني ولا لا
+  function qpAdvice(q){
+    if(!q) return { t:'', a:'', c:'' };
+    const api = window.QP && window.QP.api, raw = String((api && api.label) ? api.label(q) : (q.Order_Delivery_Status ?? '')).replace(/\s*#\d+$/, ''), l = raw.toLowerCase(), st = String(q.Order_Delivery_Status ?? '').trim();
+    let mp = { '1':'pending', '2':'ofd', '3':'delivered', '4':'hold', '5':'undelivered', '6':'undelivered' }; try{ mp = Object.assign(mp, JSON.parse(localStorage.getItem('qp_status_map')) || {}); }catch(e){}
+    const cat = mp[st];
+    if(cat === 'undelivered') return { t:raw, a:'↩️ اندلفرد — لو العميلة لسه عايزاه دوس "رجّعه" وارفعه تاني', c:'#c05621', re:1 };
+    if(cat === 'hold') return { t:raw, a:'✋ هولد — كلّم العميلة: لو عايزاه بميعاد جديد سيبه على QP، ولو اتلغى عندهم ارفعه تاني', c:'#b7791f', re:1 };
+    if(cat === 'delivered') return { t:raw, a:'✅ اتسلم قبل كده — لو ده أوردر جديد للعميلة دوس "رجّعه" وارفعه', c:'#2f855a' };
+    if(cat === 'pending' || cat === 'ofd') return { t:raw, a:'⏳ لسه شغال على QP — ماترفعوش تاني', c:'#2b6cb0' };
+    if(/undeliver|return|reject|cancel|refus|مرتجع|ملغ|رفض|اندلفرد/.test(l)) return { t:raw, a:'↩️ اندلفرد — لو العميلة لسه عايزاه دوس "رجّعه" وارفعه تاني', c:'#c05621', re:1 };
+    if(/hold|هولد|مؤجل|postpon/.test(l) || st === '4') return { t:raw, a:'✋ هولد — كلّم العميلة: لو عايزاه بميعاد جديد سيبه على QP، ولو اتلغى عندهم ارفعه تاني', c:'#b7791f', re:1 };
+    if(/deliver|اتسلم|تم التسليم/.test(l)) return { t:raw, a:'✅ اتسلم قبل كده — لو ده أوردر جديد للعميلة دوس "رجّعه" وارفعه', c:'#2f855a' };
+    return { t:raw, a:'⏳ لسه شغال على QP — ماترفعوش تاني', c:'#2b6cb0' };
+  }
   function droppedCard(){
     const L = S.dropped || []; if(!L.length) return '';
-    return `<details class="card qpcmp"><summary style="cursor:pointer"><b>🔁 اتشال ${L.length} أوردر لأنهم مرفوعين بالفعل على QP</b> — دوس تشوفهم</summary>
-      <div class="up-sheet" style="max-height:300px;overflow:auto;margin-top:8px"><table><thead><tr><th>المصدر</th><th>العميل</th><th>الموبايل</th><th>السعر</th><th>على QP</th><th></th></tr></thead><tbody>
-      ${L.map((r, i) => `<tr><td style="padding:5px 8px">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}</td><td style="padding:5px 8px">${esc(r.name)}</td><td style="padding:5px 8px;direction:ltr">${esc(r.phone)}</td><td style="padding:5px 8px">${esc(r.amount)}</td>
+    const nRe = L.filter(r => qpAdvice(r.qpFound).re).length;
+    return `<details class="card qpcmp"><summary style="cursor:pointer"><b>🔁 اتشال ${L.length} أوردر لأنهم مرفوعين بالفعل على QP</b> — دوس تشوفهم${nRe ? ` <span style="color:#c05621;font-weight:700">· ⚠️ ${nRe} منهم اندلفرد/هولد — شوف ترفعهم تاني ولا لا</span>` : ''}</summary>
+      <div class="up-sheet" style="max-height:300px;overflow:auto;margin-top:8px"><table><thead><tr><th>المصدر</th><th>العميل</th><th>الموبايل</th><th>السعر</th><th>على QP</th><th>حالته على QP</th><th>نرفعه تاني؟</th><th></th></tr></thead><tbody>
+      ${L.map((r, i) => { const A = qpAdvice(r.qpFound); return `<tr${A.re ? ' style="background:#fff7ed"' : ''}><td style="padding:5px 8px">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}</td><td style="padding:5px 8px">${esc(r.name)}</td><td style="padding:5px 8px;direction:ltr">${esc(r.phone)}</td><td style="padding:5px 8px">${esc(r.amount)}</td>
         <td style="padding:5px 8px">${r.qpFound ? `${esc(r.qpFound.serial)} · ${esc(new Date(r.qpFound.order_date).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))}` : ''}</td>
-        <td style="padding:5px 8px"><button class="up-btn" data-undrop="${i}" style="padding:3px 9px;font-size:12px">↩️ رجّعه</button></td></tr>`).join('')}</tbody></table></div></details>`;
+        <td style="padding:5px 8px;font-weight:700;color:${A.c || 'inherit'}">${esc(A.t || '—')}</td><td style="padding:5px 8px;font-size:12.5px;color:${A.c || 'inherit'}">${esc(A.a)}</td>
+        <td style="padding:5px 8px"><button class="up-btn" data-undrop="${i}" style="padding:3px 9px;font-size:12px">↩️ رجّعه</button></td></tr>`; }).join('')}</tbody></table></div></details>`;
   }
   /* 📅 هات أوردرات فترة وقارنها بـ QP في نفس الفترة (للمراجعة — مش بيحرّك "آخر أوردر اتاخد") */
   const PR = { open:false, from:'', to:'', busy:false, res:null, msg:'' };
