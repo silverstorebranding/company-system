@@ -20740,6 +20740,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(S.err) h += `<div class="mono-note">${esc(S.err)}</div>`;
     if(!S.d) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
     const admin = me().is_admin;
+    h += dailyView();
     h += `<div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input class="ef-in" id="efNew" placeholder="اسم البيدج" value="${esc(S.newName)}" style="flex:1;min-width:200px"><button class="ef-btn pri" id="efAdd">➕ ضيف اسم بيدج</button>
       <label style="font-size:13.5px;display:inline-flex;gap:6px;align-items:center">👩‍💼 مديرة خدمة العملاء: <select class="ef-in" id="efMgr"><option value="">— اختار —</option>${(S.people || []).map(p => `<option value="${esc(p.id)}" ${S.d.manager === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label></div></div>`;
@@ -20764,6 +20765,49 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div style="display:flex;gap:8px;margin-top:6px"><button class="ef-btn pri" data-efsend="${i}">📨 ابعت لمديرة خدمة العملاء</button><button class="ef-btn" data-efx>إلغاء</button></div></div>` : ''}</div>`).join('');
     if(S.d.log.length) h += `<div class="card"><h3>🕘 السجل</h3>${S.d.log.slice(0, 20).map(x => `<div style="font-size:13px;padding:3px 0">${({ on:'🎯 شغّل ريتارجت', off:'⏹️ وقّف', ack:'📥 خدمة العملاء استلمت', done:'✅ خدمة العملاء خلصت المتابعة', undo:'↩️ خدمة العملاء رجّعت العلامة' })[x.act] || x.act} — <b>${esc(x.page)}</b> · ${esc(when(x.at))} · ${esc(x.by || '')}${x.to ? ' ← ' + esc(x.to) : ''}</div>`).join('')}</div>`;
     return h;
+  }
+  /* 📅 يومية الإرسال: كل يوم اتعمل فيه إيه + اتبعت لأنهي صفحات + كام رسالة — أي حد فاتحله القسم يملاها
+     التخزين: ersal_focus.daily = { "YYYY-MM-DD": { done, pages:[...], msgs, by, at } } */
+  const ymdL = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  S.dDays = 14; S.dOpen = null;
+  function dayAuto(k){   // الصفحات اللي اتشغّل عليها ريتارجت في اليوم ده (من السجل) — اقتراح لو اليوم لسه فاضي
+    return [...new Set((S.d.log || []).filter(x => x.act === 'on' && x.at && ymdL(new Date(x.at)) === k).flatMap(x => String(x.page || '').split('، ')).filter(Boolean))]; }
+  function dailyView(){
+    const D = S.d.daily || {}, days = [], today = new Date();
+    for(let i = 0; i < S.dDays; i++){ const d = new Date(today); d.setDate(d.getDate() - i); days.push(ymdL(d)); }
+    const nf = n => Number(n || 0).toLocaleString('ar-EG');
+    const tot = days.reduce((a, k) => a + (Number((D[k] || {}).msgs) || 0), 0), filled = days.filter(k => D[k] && (D[k].done || (D[k].msgs != null && D[k].msgs !== '') || (D[k].pages || []).length)).length;
+    let h = `<div class="card"><h3 style="margin:0 0 6px">📅 يومية الإرسال — كل يوم اتعمل فيه إيه</h3>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:8px">آخر ${S.dDays} يوم · اتملى ${filled} يوم · إجمالي الرسايل <b style="color:#8a4fb0">${nf(tot)}</b> — دوس ✏️ على أي يوم تملاه.</div>
+      <div class="tablewrap" style="overflow-x:auto"><table class="pr" style="width:100%;min-width:620px;font-size:13.5px"><tr><th>اليوم</th><th style="text-align:right">إيه اتعمل</th><th style="text-align:right">اتبعت لأنهي صفحات</th><th>عدد الرسايل</th><th>سجّله</th><th></th></tr>`;
+    days.forEach(k => { const r = D[k] || {}, dt = new Date(k + 'T12:00:00'), isT = k === ymdL(today), open = S.dOpen === k;
+      const lbl = `${isT ? '<b style="color:#2f7d55">النهارده</b><br>' : ''}${dt.toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}`;
+      if(open){
+        const pg = r.pages || dayAuto(k), names = S.d.pages.map(p => p.name); (r.pages || []).forEach(n => { if(!names.includes(n)) names.push(n); });
+        h += `<tr style="background:#f6f0fb"><td>${lbl}</td><td colspan="5" style="text-align:right">
+          <label style="font-size:12.5px;color:var(--muted)">إيه اتعمل النهارده:</label><textarea class="ef-in" id="efdDone" rows="3" style="width:100%;margin:3px 0 8px" placeholder="مثلاً: بعتنا عرض الـ 30% على الصفحات، ورد على الرسايل القديمة...">${esc(r.done || '')}</textarea>
+          <label style="font-size:12.5px;color:var(--muted)">اتبعت لأنهي صفحات:</label>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px">${names.map(n => `<label style="display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:3px 9px;font-size:13px;cursor:pointer"><input type="checkbox" data-efdpg="${esc(n)}" ${pg.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+          <label style="font-size:12.5px;color:var(--muted)">بعت كام رسالة في الإرسال:</label> <input class="ef-in" id="efdMsgs" type="number" min="0" inputmode="numeric" value="${r.msgs ?? ''}" style="width:130px">
+          <div style="display:flex;gap:8px;margin-top:8px"><button class="ef-btn pri" id="efdSave" data-k="${k}">💾 حفظ</button><button class="ef-btn" id="efdX">إلغاء</button></div></td></tr>`;
+      } else {
+        const has = r.done || (r.pages || []).length || (r.msgs != null && r.msgs !== '');
+        h += `<tr${has ? '' : ' style="color:var(--muted)"'}><td>${lbl}</td><td style="text-align:right;white-space:pre-wrap">${r.done ? esc(r.done) : '—'}</td>
+          <td style="text-align:right">${(r.pages || []).length ? r.pages.map(n => `<span style="display:inline-block;background:#f1e8f8;color:#6b3a8f;border-radius:10px;padding:1px 8px;margin:1px;font-size:12.5px">${esc(n)}</span>`).join('') : '—'}</td>
+          <td><b>${r.msgs != null && r.msgs !== '' ? nf(r.msgs) : '—'}</b></td><td style="font-size:12px">${esc(r.by || '')}${r.at ? '<br>' + esc(when(r.at)) : ''}</td>
+          <td><button class="ef-btn" data-efdopen="${k}" style="padding:3px 10px">✏️</button></td></tr>`;
+      } });
+    h += `<tr style="background:var(--chip);font-weight:800"><td>الإجمالي</td><td></td><td></td><td>${nf(tot)}</td><td colspan="2"></td></tr></table></div>
+      <div style="margin-top:6px"><button class="ef-btn" id="efdMore">${S.dDays < 60 ? '📆 اعرض أيام أكتر' : '📆 آخر 14 يوم بس'}</button></div></div>`;
+    return h;
+  }
+  async function saveDay(k){
+    const done = (document.getElementById('efdDone') || {}).value || '', mv = (document.getElementById('efdMsgs') || {}).value;
+    const pages = [...document.querySelectorAll('[data-efdpg]')].filter(c => c.checked).map(c => c.dataset.efdpg);
+    try{ await fresh(); }catch(e){ S.msg = '⚠️ مااتحفظش: ' + e.message; return draw(); }
+    S.d.daily = S.d.daily || {};
+    S.d.daily[k] = { done:done.trim(), pages, msgs: mv === '' || mv == null ? null : Math.max(0, Math.round(Number(mv) || 0)), by:by(), at:new Date().toISOString() };
+    if(await save()){ S.dOpen = null; S.msg = '✅ اتحفظت يومية ' + new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' }); draw(); }
   }
   // 👩‍💼 حالة المتابعة من خدمة العملاء (بتتعلّم من Squad ← 📨 إرسال فوكس)
   function csBadge(p){
@@ -20834,6 +20878,10 @@ table.cs tr.cs-open td{background:#fff7dd}
     if($('efMany')) $('efMany').onclick = () => { S.multi = true; S.pick = ''; draw(); };
     if($('efMx')) $('efMx').onclick = () => { S.multi = false; draw(); };
     if($('efSendMany')) $('efSendMany').onclick = e => { e.target.disabled = true; startMany(); };
+    main.querySelectorAll('[data-efdopen]').forEach(b => b.onclick = () => { S.dOpen = b.dataset.efdopen; S.msg = ''; draw(); });
+    if($('efdX')) $('efdX').onclick = () => { S.dOpen = null; draw(); };
+    if($('efdSave')) $('efdSave').onclick = e => { e.target.disabled = true; e.target.textContent = '⏳ بيحفظ...'; saveDay(e.target.dataset.k); };
+    if($('efdMore')) $('efdMore').onclick = () => { S.dDays = S.dDays < 60 ? 60 : 14; draw(); };
   }
   function mount(){
     if(!isEF()) return;
