@@ -19504,11 +19504,21 @@ table.gs tr.wk td.day{color:#c5221f}
     const p = (S.people || []).find(x => x.id === to);
     try{ await sb().from('inbox').insert({ kind:'task', from_id:me().id, from_name:nm(), to_id:to, to_name:p ? p.name : '', title, body }); }catch(e){}
   }
+  // 👩‍💼 أي مشكلة جديدة بتروح لإسراء على طول، ولازم ترد: إيه اللي هيتم فيها
+  const ESRAA = /^(إسراء|اسراء|أسراء|اسرا|إسرا|esraa|israa|esra)/i;
+  const esraa = () => (S.people || []).find(p => ESRAA.test(String(p.name || '').trim())) || null;
+  // مستنية رد إسراء = متحوّلة لها ولسه مردتش بنفسها
+  const waitE = x => x.status !== 'closed' && x.assigned_to && esraa() && x.assigned_to === esraa().id && !(S.reps[x.id] || []).some(r => r.by_id === x.assigned_to);
   async function add(){
     const f = S.form; ['name', 'phone', 'serial', 'brand', 'problem'].forEach(k => { const e = document.getElementById('oi_' + k); if(e) f[k] = e.value.trim(); });
     if(!f.problem || (!f.name && !f.phone && !f.serial)) return alert('اكتب بيانات الأوردر (الاسم أو الموبايل أو رقم الشحنة) والمشكلة.');
-    const { error } = await sb().from('order_issues').insert({ customer_name:f.name || null, phone:f.phone || null, serial:f.serial || null, brand:f.brand || null, problem:f.problem, status:'open', created_by:me().id, created_by_name:nm() });
+    const E = esraa();
+    const { data:ins, error } = await sb().from('order_issues').insert({ customer_name:f.name || null, phone:f.phone || null, serial:f.serial || null, brand:f.brand || null, problem:f.problem, status:'open', created_by:me().id, created_by_name:nm(), ...(E ? { assigned_to:E.id, assigned_name:E.name } : {}) }).select('id').maybeSingle();
     if(error) return alert('ماتسجلش: ' + error.message);
+    if(E){
+      if(ins && ins.id) try{ await sb().from('order_issue_replies').insert({ issue_id:ins.id, body:`@${E.name} — لازم ردك على المشكلة دي: إيه اللي هيتم فيها؟`, by_id:me().id, by_name:nm() }); }catch(e){}
+      await notify(E.id, '🧩 مشكلة أوردر جديدة — لازم ردك' + (f.name ? ' — ' + f.name : ''), `${f.problem}\n${f.phone ? '📞 ' + f.phone + '\n' : ''}${f.serial ? '📦 ' + f.serial + '\n' : ''}من: ${nm()}\nادخلي 🧩 مشاكل الأوردرات وردي: إيه اللي هيتم في المشكلة دي؟`);
+    }
     // إشعار للأدمن
     try{ const { data:ad } = await sb().from('profiles').select('id').eq('is_admin', true); for(const a of (ad || [])) await notify(a.id, '🧩 مشكلة أوردر جديدة' + (f.name ? ' — ' + f.name : ''), f.problem + '\nافتح 🧩 مشاكل الأوردرات.'); }catch(e){}
     S.form = { name:'', phone:'', serial:'', brand:'', problem:'' }; load();
@@ -19544,7 +19554,7 @@ table.gs tr.wk td.day{color:#c5221f}
       <tr class="total"><td>الإجمالي</td><td>${T.n}</td><td>${T.closed}</td><td>${T.n - T.closed}</td></tr></table></div></details>`;
   }
   function view(){
-    let h = `<div class="pagehead"><h1>🧩 مشاكل الأوردرات</h1><p>اكتبي بيانات الأوردر ومشكلته، والأدمن يعمل منشن للمسؤول (زي مديرة التجهيزات) وهي ترد بالسبب — كل الكلام تحت المشكلة.</p></div>`;
+    let h = `<div class="pagehead"><h1>🧩 مشاكل الأوردرات</h1><p>اكتبي بيانات الأوردر ومشكلته — المشكلة بتروح لإسراء على طول ولازم ترد إيه اللي هيتم فيها، والأدمن يقدر يعمل منشن لحد تاني. كل الكلام تحت المشكلة.</p></div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>`;
     const f = S.form;
     h += `<div class="card"><h3>➕ مشكلة جديدة</h3><div class="oi-grid">
@@ -19554,15 +19564,17 @@ table.gs tr.wk td.day{color:#c5221f}
       <div style="margin-top:8px"><button class="oi-btn pri" id="oiAdd">📨 سجّل المشكلة</button></div></div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
     h += dayTable();
-    const L = S.list.filter(x => S.f === 'all' || (S.f === 'mine' ? (x.assigned_to === me().id || x.created_by === me().id) : x.status === S.f));
-    const cnt = k => S.list.filter(x => k === 'mine' ? (x.assigned_to === me().id || x.created_by === me().id) : x.status === k).length;
-    h += `<div class="ug-tabs" style="display:flex;gap:6px;margin-bottom:10px">${[['open', '🟡 مفتوحة'], ['mine', '👤 تخصّني'], ['closed', '✅ اتقفلت'], ['all', 'الكل']].map(([k, l]) => `<button class="oi-btn ${S.f === k ? 'pri' : ''}" data-oif="${k}">${l}${k !== 'all' ? ' (' + cnt(k) + ')' : ''}</button>`).join('')}</div>`;
+    const fx = (x, k) => k === 'all' || (k === 'mine' ? (x.assigned_to === me().id || x.created_by === me().id) : k === 'waitE' ? waitE(x) : x.status === k);
+    const L = S.list.filter(x => fx(x, S.f)), cnt = k => S.list.filter(x => fx(x, k)).length;
+    const EN = esraa() ? esraa().name : 'إسراء';
+    h += `<div class="ug-tabs" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${[['open', '🟡 مفتوحة'], ['waitE', '⏳ مستنية رد ' + EN], ['mine', '👤 تخصّني'], ['closed', '✅ اتقفلت'], ['all', 'الكل']].map(([k, l]) => `<button class="oi-btn ${S.f === k ? 'pri' : ''}" data-oif="${k}">${l}${k !== 'all' ? ' (' + cnt(k) + ')' : ''}</button>`).join('')}</div>`;
     h += L.map(x => { const R = S.reps[x.id] || [];
       return `<div class="oi-card ${x.status}"><div class="oi-h"><span>${esc(x.created_by_name || '')} · ${esc(when(x.created_at))}</span><span>${x.status === 'closed' ? `<span class="oi-tag ok">✅ اتقفلت${x.closed_by_name ? ' — ' + esc(x.closed_by_name) : ''}</span>` : '<span class="oi-tag">🟡 مفتوحة</span>'} ${x.assigned_name ? `<span class="oi-tag m">@${esc(x.assigned_name)}</span>` : ''}</span></div>
         <div class="oi-p">${esc(x.problem)}</div>
+        ${waitE(x) ? `<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a;font-size:13.5px;font-weight:700">⏳ لازم رد من ${esc(x.assigned_name || EN)} على المشكلة دي: إيه اللي هيتم فيها؟</div>` : ''}
         <div class="oi-d">${x.customer_name ? `<span>👤 ${esc(x.customer_name)}</span>` : ''}${x.phone ? `<span style="direction:ltr">📞 ${esc(x.phone)}</span>` : ''}${x.serial ? `<span style="direction:ltr">📦 ${esc(x.serial)}</span>` : ''}${x.brand ? `<span>🏷️ ${esc(x.brand)}</span>` : ''}</div>
         ${R.length ? `<div class="oi-rep">${R.map(r => `<div class="oi-r"><b>${esc(r.by_name || '')}:</b> ${esc(r.body)} <small>${esc(when(r.created_at))}</small></div>`).join('')}</div>` : ''}
-        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input class="oi-in" id="oir_${x.id}" placeholder="اكتب رد..." style="flex:1;min-width:200px"><button class="oi-btn pri" data-oirep="${x.id}">ابعت</button>
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input class="oi-in" id="oir_${x.id}" placeholder="${waitE(x) && me().id === x.assigned_to ? 'اكتبي ردك: إيه اللي هيتم في المشكلة دي؟' : 'اكتب رد...'}" style="flex:1;min-width:200px"><button class="oi-btn pri" data-oirep="${x.id}">ابعت</button>
           ${me().is_admin ? `<select class="oi-in" style="width:auto" data-oimen="${x.id}"><option value="">@ منشن لـ...</option>${(S.people || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : ''}
           ${x.status === 'closed' ? `<button class="oi-btn" data-oist="${x.id}" data-st="open">↩️ افتحها تاني</button>` : `<button class="oi-btn" data-oist="${x.id}" data-st="closed">✅ اتحلّت — اقفلها</button>`}</div></div>`; }).join('') || '<p style="color:var(--muted)">مفيش مشاكل هنا 👌</p>';
     return h;
