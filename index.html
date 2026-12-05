@@ -9044,6 +9044,34 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
      اسم الصنف = "الماركة — الشكل — مقاس X" (التصنيف = الماركة) */
   const KID_BRANDS = [ { n:'ديفاكتو', c:'#c0392b' }, { n:'ال سي', c:'#2f7d55' }, { n:'الو', c:'#8a4fb0' }, { n:'بيبو', c:'#d4789c' }, { n:'سبايدر مان', c:'#1d4f91' } ];
   const kidBC = b => (KID_BRANDS.find(x => x.n === b) || { c:'#7a7466' }).c;
+  /* 📷 صورة لكل شكل: بتتصغّر على الجهاز (أقصى 700px JPEG) وتترفع على Storage (sheets/kid_photos) واللينك يتحفظ في app_kv kid_photos = { "الماركة|الشكل": { url, at, by } } */
+  let KPH = null, kphLoading = false;
+  async function kphLoad(){ if(KPH || kphLoading || !sb()) return; kphLoading = true;
+    try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'kid_photos').maybeSingle(); KPH = (data && data.value) || {}; }catch(e){ KPH = {}; }
+    kphLoading = false; draw(); }
+  const kphKey = r => r.b + '|' + r.d;
+  const kphCell = r => { if(!KPH) setTimeout(kphLoad, 0); const p = KPH && KPH[kphKey(r)], k = esc(kphKey(r));
+    return `<span style="display:inline-flex;gap:4px;align-items:center;vertical-align:middle">${p ? `<img src="${esc(p.url)}" data-kphv="${k}" alt="" loading="lazy" style="width:34px;height:34px;object-fit:cover;border-radius:6px;cursor:zoom-in;border:1px solid var(--line)">` : ''}<button type="button" class="inv-btn sm" data-kph="${k}" title="${p ? 'غيّر الصورة' : 'صوّر الشكل'}" style="padding:2px 7px">📷</button></span>`; };
+  function kphShrink(f){ return new Promise((ok, no) => { const u = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { const m = 700, sc = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? ok(b) : no(new Error('الصورة مااتقريتش')), 'image/jpeg', .8); };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error('الصورة مااتقريتش')); }; im.src = u; }); }
+  async function kphTake(key){
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => { const f = inp.files && inp.files[0]; if(!f) return;
+      try{ const b = await kphShrink(f), path = 'kid_photos/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.jpg';
+        const { error } = await sb().storage.from('sheets').upload(path, b, { contentType:'image/jpeg', upsert:true }); if(error) throw error;
+        const url = sb().storage.from('sheets').getPublicUrl(path).data.publicUrl, who = (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+        const { data } = await sb().from('app_kv').select('value').eq('key', 'kid_photos').maybeSingle(); const cur = (data && data.value) || {};
+        cur[key] = { url, at:new Date().toISOString(), by:who.full_name || who.username || '' };
+        const r = await sb().from('app_kv').upsert({ key:'kid_photos', value:cur, updated_at:new Date().toISOString(), updated_by_name:who.full_name || who.username || '' }); if(r.error) throw r.error;
+        KPH = cur; draw();
+      }catch(e){ alert('⚠️ الصورة ماتحفظتش: ' + (e.message || e)); } };
+    inp.click();
+  }
+  function kphView(key){ const p = KPH && KPH[key]; if(!p) return; const bg = document.createElement('div'); bg.className = 'mm-bg';
+    bg.innerHTML = `<div class="mm-box" style="max-width:520px;text-align:center"><div class="mm-head"><h2>📷 ${esc(key.replace('|', ' — '))}</h2><button type="button" class="mm-x">✕</button></div><img src="${esc(p.url)}" alt="" style="max-width:100%;max-height:70vh;border-radius:10px"><div class="mm-sub">${p.by ? 'صوّرها ' + esc(p.by) + ' · ' : ''}${new Date(p.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' })}</div></div>`;
+    document.body.appendChild(bg); bg.onclick = e => { if(e.target === bg || e.target.classList.contains('mm-x')) bg.remove(); }; }
   function kidParse(i){ const k = kidSplit(i.name), parts = k.p.split(/\s+—\s+/);
     return parts.length >= 2 ? { b:parts[0].trim(), d:parts.slice(1).join(' — ').trim(), z:k.z } : { b:'بدون ماركة', d:k.p, z:k.z }; }
   // كل شكل في صف: { b, d, q:{مقاس:عدد}, t, ids:{مقاس:id} }
@@ -9076,7 +9104,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px">
         <div class="card" style="margin:0"><h3 style="margin:0 0 10px">🏆 أكتر ١٠ أشكال موجودة</h3>
           <table class="pr" style="width:100%;min-width:0;font-size:13.5px"><tr><th>#</th><th>الشكل</th><th>الماركة</th><th>القطع</th></tr>
-          ${top.map((r, i) => `<tr><td>${i + 1}</td><td class="lbl">${esc(r.d)}</td><td style="color:${kidBC(r.b)};font-weight:700">${esc(r.b)}</td><td><b>${fmtN(r.t)}</b></td></tr>`).join('')}</table></div>
+          ${top.map((r, i) => `<tr><td>${i + 1}</td><td class="lbl">${kphCell(r)} ${esc(r.d)}</td><td style="color:${kidBC(r.b)};font-weight:700">${esc(r.b)}</td><td><b>${fmtN(r.t)}</b></td></tr>`).join('')}</table></div>
         <div class="card" style="margin:0"><h3 style="margin:0 0 10px">⚠️ أشكال قربت تخلص <small style="font-weight:500;color:var(--muted)">(٥ قطع أو أقل)</small></h3>
           ${low.length ? `<div style="max-height:330px;overflow-y:auto"><table class="pr" style="width:100%;min-width:0;font-size:13.5px"><tr><th>الشكل</th><th>الماركة</th><th>الموجود</th></tr>
           ${low.map(r => `<tr><td class="lbl">${esc(r.d)}</td><td style="color:${kidBC(r.b)};font-weight:700">${esc(r.b)}</td><td style="color:#b3261e"><b>${r.t}</b> <small style="color:var(--muted)">(${Object.entries(r.q).filter(x => x[1]).map(([z, n]) => 'مقاس ' + z + ': ' + n).join(' · ')})</small></td></tr>`).join('')}</table></div>` : '<p class="none">مفيش 👌</p>'}</div>
@@ -9102,7 +9130,7 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
       const L = groups[b].sort((x, y) => F.sort === 'qty' ? y.t - x.t : x.d.localeCompare(y.d, 'ar'));
       const sub = Z.map(z => L.reduce((a, r) => a + (r.q[z] || 0), 0)), st = L.reduce((a, r) => a + r.t, 0);
       h += `<tr><td colspan="${Z.length + 2}" style="background:${kidBC(b)};color:#fff;font-weight:800;text-align:right;font-size:15px">${esc(b)} <small style="font-weight:500;opacity:.9">· ${L.length} شكل · ${fmtN(st)} قطعة</small></td></tr>`;
-      h += L.map(r => `<tr><td class="lbl" style="text-align:right">${esc(r.d)}</td>${Z.map(z => cell(r.q[z] || 0)).join('')}<td><b>${fmtN(r.t)}</b></td></tr>`).join('');
+      h += L.map(r => `<tr><td class="lbl" style="text-align:right">${kphCell(r)} ${esc(r.d)}</td>${Z.map(z => cell(r.q[z] || 0)).join('')}<td><b>${fmtN(r.t)}</b></td></tr>`).join('');
       h += `<tr style="background:var(--chip)"><td style="text-align:right"><b>إجمالي ${esc(b)}</b></td>${sub.map(n => `<td><b>${n ? fmtN(n) : '—'}</b></td>`).join('')}<td><b>${fmtN(st)}</b></td></tr>`;
     });
     const tz = Z.map(z => R.reduce((a, r) => a + (r.q[z] || 0), 0)), tt = R.reduce((a, r) => a + r.t, 0);
@@ -9335,6 +9363,8 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const ske = root.querySelector('[data-act=save-kid-edit]'); if(ske) ske.onclick = saveKidEdit;
     const kn = root.querySelector('#kName'); if(kn) kn.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).p = kn.value; };
     const kbr = root.querySelector('#kBrand'); if(kbr) kbr.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).b = kbr.value; };
+    root.querySelectorAll('[data-kph]').forEach(b => b.onclick = e => { e.stopPropagation(); kphTake(b.dataset.kph); });
+    root.querySelectorAll('[data-kphv]').forEach(b => b.onclick = e => { e.stopPropagation(); kphView(b.dataset.kphv); });
     root.querySelectorAll('[data-kfb]').forEach(b => b.onclick = () => { (S.kf = S.kf || { b:'all', q:'', sort:'name' }).b = b.dataset.kfb; draw(); });
     const kfq = root.querySelector('#kfQ'); if(kfq) kfq.oninput = () => { (S.kf = S.kf || { b:'all', q:'', sort:'name' }).q = kfq.value; draw(); };
     const kfs = root.querySelector('#kfSort'); if(kfs) kfs.onchange = () => { (S.kf = S.kf || { b:'all', q:'', sort:'name' }).sort = kfs.value; draw(); };
