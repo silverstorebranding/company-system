@@ -19604,6 +19604,14 @@ table.gs tr.wk td.day{color:#c5221f}
     const k = key(S.q); if(k.length < 9) return alert('اكتب رقم الموبايل كامل.');
     S.busy = true; S.res = null; draw();
     const tail = k.slice(-9), out = [];
+    // 🔓 الأول من دالة order_edit_search (بتشوف كل الأوردرات لأي حساب) — ولو لسه ماتشغّلتش نرجع للطريقة القديمة
+    try{ const { data:R, error:RE } = await sb().rpc('order_edit_search', { p_tail:tail });
+      if(!RE && R){ (R.easy || []).forEach(x => out.push(easyRow(x)));
+        (R.squad || []).forEach(o => out.push({ kind:'squad', id:o.id, at:o.created_at, status:o.status, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '', city:o.city || '', contents:o.order_details || '', amount:o.amount ?? '', page:o.page_name, agent:o.agent_id, raw:o }));
+        const HU = {}; (R.up || []).forEach(u => { const kk = key(u.phone); if(kk) (HU[kk] = HU[kk] || []).push({ serial:u.serial, at:u.at }); });
+        out.forEach(x => { const u = (HU[key(x.phone)] || []).filter(h => new Date(h.at) >= new Date(new Date(x.at).getTime() - 86400000)); x.up = u[0] || null; });
+        out.sort((a, b) => new Date(b.at) - new Date(a.at)); S.rpc = true; S.res = out; S.busy = false; draw(); return; } }catch(e){}
+    S.rpc = false;
     // EasyOrders
     let r = await sb().from('easy_orders').select('*').ilike('payload->>phone', '%' + tail + '%').order('seq', { ascending:false }).limit(50);
     if(r.error || !(r.data || []).length){ r = await sb().from('easy_orders').select('*').order('seq', { ascending:false }).limit(3000); r.data = (r.data || []).filter(x => key((x.payload || {}).phone) === k); }
@@ -19621,7 +19629,11 @@ table.gs tr.wk td.day{color:#c5221f}
     const g = k => (document.getElementById('eo_' + k) || {}).value;
     const v = { name:g('name').trim(), phone:g('phone').trim(), address:g('address').trim(), city:g('city').trim(), contents:g('contents').trim(), amount:g('amount').trim() };
     let error;
-    if(x.kind === 'squad') ({ error } = await sb().from('orders').update({ customer_name:v.name, customer_phone:v.phone, customer_address:v.address, order_details:v.contents, amount:Number(digits(v.amount)) || null }).eq('id', x.id));
+    if(S.rpc){
+      if(x.kind === 'squad') ({ error } = await sb().rpc('order_edit_squad', { p_id:String(x.id), p_name:v.name, p_phone:v.phone, p_address:v.address, p_details:v.contents, p_amount:Number(digits(v.amount)) || null, p_cancel:false }));
+      else ({ error } = await sb().rpc('order_edit_easy', { p_seq:x.seq, p_payload:{ ...(x.raw.payload || {}), __edit:{ ...v, by:nm(), at:new Date().toISOString() } }, p_cancel:false }));
+    }
+    else if(x.kind === 'squad') ({ error } = await sb().from('orders').update({ customer_name:v.name, customer_phone:v.phone, customer_address:v.address, order_details:v.contents, amount:Number(digits(v.amount)) || null }).eq('id', x.id));
     else ({ error } = await sb().from('easy_orders').update({ payload:{ ...(x.raw.payload || {}), __edit:{ ...v, by:nm(), at:new Date().toISOString() } } }).eq('seq', x.seq));
     if(error) return alert('ماتحفظش: ' + error.message + (/policy|permission/i.test(error.message) ? ' — شغّل ملف order_edit.sql في Supabase.' : ''));
     S.edit = null; S.msg = '✅ الأوردر اتعدّل' + (x.up ? ' — ⚠️ بس هو مرفوع على QP بالفعل، لازم يتعدّل في QP كمان.' : '.'); search();
@@ -19629,7 +19641,11 @@ table.gs tr.wk td.day{color:#c5221f}
   async function cancel(x){
     if(!confirm('تلغي الأوردر ده؟ مش هيترفع على QP.')) return;
     let error;
-    if(x.kind === 'squad') ({ error } = await sb().from('orders').update({ status:'cancelled' }).eq('id', x.id));
+    if(S.rpc){
+      if(x.kind === 'squad') ({ error } = await sb().rpc('order_edit_squad', { p_id:String(x.id), p_name:null, p_phone:null, p_address:null, p_details:null, p_amount:null, p_cancel:true }));
+      else ({ error } = await sb().rpc('order_edit_easy', { p_seq:x.seq, p_payload:{ ...(x.raw.payload || {}), __cancel:{ by:nm(), at:new Date().toISOString() } }, p_cancel:true }));
+    }
+    else if(x.kind === 'squad') ({ error } = await sb().from('orders').update({ status:'cancelled' }).eq('id', x.id));
     else ({ error } = await sb().from('easy_orders').update({ status:'cancelled', payload:{ ...(x.raw.payload || {}), __cancel:{ by:nm(), at:new Date().toISOString() } } }).eq('seq', x.seq));
     if(error) return alert('ماتلغاش: ' + error.message + (/policy|permission/i.test(error.message) ? ' — شغّل ملف order_edit.sql في Supabase.' : ''));
     S.msg = '🚫 الأوردر اتلغى' + (x.up ? ' — ⚠️ بس هو مرفوع على QP بالفعل (' + x.up.serial + ')، لازم يتلغي من QP كمان.' : '.'); search();
@@ -19639,7 +19655,7 @@ table.gs tr.wk td.day{color:#c5221f}
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="eo-in" id="eoQ" placeholder="📞 رقم موبايل العميلة" inputmode="tel" value="${esc(S.q)}" style="max-width:280px;direction:ltr"><button class="eo-btn pri" id="eoGo">${S.busy ? '⏳ بيدوّر...' : '🔎 دوّري'}</button></div></div>`;
     if(S.msg) h += `<div class="mono-note" style="background:#e3f3e8;border-color:#a9d8b8;color:#23784a">${esc(S.msg)}</div>`;
     if(!S.res) return h;
-    if(!S.res.length) return h + '<p style="color:var(--muted)">مفيش أوردرات بالرقم ده.</p>';
+    if(!S.res.length) return h + '<p style="color:var(--muted)">مفيش أوردرات بالرقم ده.' + (S.rpc === false ? '<br><small>⚠️ ممكن يكون الأوردر موجود بس الحساب ده مش شايفه — الأدمن يشغّل ملف <b>order_edit.sql</b> مرة واحدة في Supabase → SQL Editor عشان كل الحسابات تشوف كل الأوردرات هنا.</small>' : '') + '</p>';
     return h + S.res.map((x, i) => { const cx = isCx(x.status), ed = S.edit === i;
       const src = x.kind === 'squad' ? '🏆 Squad' + (x.page ? ' · ' + x.page : '') : '🌐 EasyOrders · ' + x.src;
       return `<div class="eo-card ${cx ? 'cx' : ''}"><div class="eo-h"><span><b>${esc(src)}</b> · ${esc(when(x.at))}</span><span>${cx ? '<span class="eo-tag">🚫 ملغي</span>' : `<span class="eo-tag">${esc(x.status || 'جديد')}</span>`} ${x.up ? `<span class="eo-tag" style="background:#e3f3e8;color:#23784a">🚚 اترفع على QP · ${esc(x.up.serial)}</span>` : '<span class="eo-tag">⏳ لسه ماترفعش</span>'}${x.edited ? ` <span class="eo-tag" style="background:#e6eef8;color:#2c5282">✏️ اتعدّل — ${esc(x.edited.by || '')}</span>` : ''}</span></div>
