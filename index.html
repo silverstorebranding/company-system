@@ -1698,6 +1698,17 @@ const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||
 const prGSum=(m,f)=>m.reduce((s,b)=>s+(f(b)||0),0);
 const prIsPieceB=b=>(b in PR_PIECE_COST)&&+PR_PIECE_COST[b]>0;
 // تكلفة بضاعة أوردر واحد حسب براند الأوردر
+// 💲 سعر أوردر من عدد قطعه (للأوردرات اللي مالهاش سعر في الشيت) — من أسعار اللاندينج + ماب "القطع حسب السعر"
+function prPriceForPcs(b,n){
+  if(!(n>0)) return 0; const T={}, lk=(typeof cbLike==='function'&&cbLike(b))||b;
+  [PR_PP_SUGG[lk]||PR_PP_SUGG[b]||{}, (window.PR_PRICE_PCS||{})[b]||{}].forEach(m=>Object.entries(m).forEach(([p,q])=>{ q=+q; p=+p; if(q>0&&p>0&&(T[q]==null||p<T[q])) T[q]=p; }));
+  const ks=Object.keys(T).map(Number).sort((x,y)=>x-y); if(!ks.length) return 0;
+  if(T[n]!=null) return T[n];
+  const lo=ks.filter(k=>k<n).pop(), hi=ks.find(k=>k>n);
+  if(lo==null) return T[hi]/hi*n;                                  // أقل من أصغر عرض ← بسعر قطعة أصغر عرض
+  if(hi==null) return T[lo]+(n-lo)*(T[lo]/lo);                       // أكبر من أكبر عرض ← بسعر قطعة أكبر عرض
+  return T[lo]+(T[hi]-T[lo])*(n-lo)/(hi-lo);                         // بين عرضين ← بالتناسب
+}
 function prRowGoods(r,b){ if(prIsPieceB(b)) return prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],b)*PR_PIECE_COST[b];
   if(b in PR_COGS_PCT) return prNum(r[PR_priceCol-1])*PR_COGS_PCT[b];
   return prHasInsial(r[PR_contentsCol-1])?PR_COGS_YES:PR_COGS_NO; }
@@ -1763,7 +1774,9 @@ function prGuideAtQP(G){
   const pcs=L=>L.reduce((s,x)=>s+(PR_BD_KEY[x.b]?prPiecesSmart(x.r[PR_contentsCol-1],x.r[PR_priceCol-1],x.b):0),0);
   // 💰 السعر: لو مش مكتوب في الشيت (زي أوردرات الـ Pending) بنحسبه بمتوسط سعر الأوردر المتسلم لنفس البراند
   const avgP=b=>{const c=prBrandCalc[b]; return c&&c.delivered?c.revenue/c.delivered:0;};
-  const priceOf=x=>{const p=prNum(x.r[PR_priceCol-1]); return p>0?p:avgP(x.b);};
+  const priceOf=x=>{const p=prNum(x.r[PR_priceCol-1]); if(p>0) return p;
+    if(prIsPieceB(x.b)){ const q=prPiecesSmart(x.r[PR_contentsCol-1],'',x.b), pp=prPriceForPcs(x.b,q); if(pp>0) return pp; }   // 🧸 من عدد القطع
+    return avgP(x.b);};
   const noPrice=L=>L.filter(x=>!(prNum(x.r[PR_priceCol-1])>0)).length;
   const goods=L=>L.reduce((s,x)=>s+prRowGoods(x.r,x.b),0), val=L=>L.reduce((s,x)=>s+priceOf(x),0);
   // النسبة الافتراضية لكل حالة = متوسط نسب البراندات اللي جوه (حسب عدد أوردراتها)
@@ -1779,7 +1792,7 @@ function prGuideAtQP(G){
   let estN=0;
   ['pend','ofd','hold','undel','other'].forEach(k=>{ const L=S[k]; if(!L.length) return; const n=L.length,p=pcs(L),v=val(L),g=goods(L),r0=defRate(L,k), r=saved[k]!=null?saved[k]/100:r0, np=noPrice(L); estN+=np;
     tot.n+=n; tot.p+=p; tot.v+=v; tot.g+=g; data.push({k,n,v,g,def:r0});
-    body+=`<tr class="${k==='undel'?'gWarn':''}"><td class="lbl">${labels[k]}</td><td>${n}</td>${anyPiece?`<td>${F(p)}</td>`:''}<td>${F(v)}${np?`<br><small class="gNote">(${np} أوردر من غير سعر في الشيت — اتحسبوا × ${G.m.length===1||new Set(L.map(x=>x.b)).size===1?`متوسط ${F(avgP(L[0].b))} ج`:'متوسط سعر كل براند'})</small>`:''}</td><td><b>${F(g)}</b></td><td>${gvPct(g,v,p,n)}</td>
+    body+=`<tr class="${k==='undel'?'gWarn':''}"><td class="lbl">${labels[k]}</td><td>${n}</td>${anyPiece?`<td>${F(p)}</td>`:''}<td>${F(v)}${np?`<br><small class="gNote">(${np} أوردر من غير سعر في الشيت — ${anyPiece?'اتسعّروا من عدد قطعهم على أسعار اللاندينج':`اتحسبوا × ${G.m.length===1||new Set(L.map(x=>x.b)).size===1?`متوسط ${F(avgP(L[0].b))} ج`:'متوسط سعر كل براند'}`})</small>`:''}</td><td><b>${F(g)}</b></td><td>${gvPct(g,v,p,n)}</td>
       <td><input class="gRate ${saved[k]!=null?'gEdited':''}" type="number" min="0" max="100" step="1" value="${Math.round(r*100)}" data-qb="${G.k}" data-qk="${k}">%</td><td data-qen="${G.k}|${k}"></td><td data-qev="${G.k}|${k}"></td></tr>`; });
   // 📦 أوردرات لسه مخرجتش (اتكتبت بإيدك فوق) — بمتوسط سعر وبضاعة الأوردر المتسلم للبراند
   { const nn=+(((window.__prAdj||{}).notout||{})[G.k])||0;
@@ -1795,7 +1808,7 @@ function prGuideAtQP(G){
   return `<div class="gQP"><div class="gQPh">🚚 عند QP دلوقتي — بضاعتك فيهم <b>${F(tot.g)} ج</b>${anyPiece?` (${F(tot.p)} قطعة)`:''}</div>
     <div class="tablewrap"><table class="pr gQPt"><tr><th>الحالة</th><th>أوردرات</th>${anyPiece?'<th>قطع</th>':''}<th>قيمة البيع</th><th>بضاعتك</th><th title="البضاعة ÷ قيمة البيع — لو أقل من نسبة الفعلي يبقى الحالة دي بتنزّل نسبة البضاعة بعد التوقع">البضاعة ÷ البيع</th><th>نسبة التسليم المتوقعة</th><th>متوقع يتسلم</th><th>بيع متوقع</th></tr>
     ${body}<tr class="total"><td class="lbl">الإجمالي عند QP</td><td>${tot.n}</td>${anyPiece?`<td>${F(tot.p)}</td>`:''}<td>${F(tot.v)}</td><td>${F(tot.g)}</td><td>${gvPct(tot.g,tot.v,tot.p,tot.n)}</td><td><button class="mockbtn" style="padding:2px 8px;font-size:11.5px" onclick="prQPReset('${G.k}')">↺ الافتراضي</button></td><td data-qen="${G.k}|tot"></td><td data-qev="${G.k}|tot"></td></tr></table></div>
-    ${estN?`<div class="gEst">💡 ${estN} أوردر سعرهم مش مكتوب في الشيت (غالبًا الـ Pending) — اتحسبوا بمتوسط سعر الأوردر المتسلم لنفس البراند${G.m.length===1?` (${F(avgP(G.m[0]))} ج)`:''}.</div>`:''}
+    ${estN?`<div class="gEst">💡 ${estN} أوردر سعرهم مش مكتوب في الشيت (غالبًا الـ Pending) — ${anyPiece?'اتسعّروا من عدد قطع كل أوردر على أسعار اللاندينج (مثلًا ٤ قطع = ٩٩٩)، واللي مفيهوش محتوى نتعدّ منه اتحسب بمتوسط سعر الأوردر المتسلم':`اتحسبوا بمتوسط سعر الأوردر المتسلم لنفس البراند${G.m.length===1?` (${F(avgP(G.m[0]))} ج)`:''}`}.</div>`:''}
     ${S.undel.length?`<div class="gUndel">↩️ <b>${S.undel.length} أوردر Undelivered لسه مرجعوش</b>${anyPiece?` (${F(pcs(S.undel))} قطعة)`:''} — بضاعة ${F(goods(S.undel))} ج لازم ترجعلك. تابعهم مع QP.</div>`:''}</div>`;
 }
 function prQPRecalc(gk){
