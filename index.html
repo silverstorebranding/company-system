@@ -13525,9 +13525,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       if(!S.periodMode && (isEasy(S.src) || S.src === 'all')) await advancePtr();
       await saveDone([...(S.skipped || [])]);
       // 🔁 أوردر إعادة رفع اتشال من الشيت بإيدك ← يطلع من ليستة إعادة الرفع
-      const sk = [...(S.skipped || [])].filter(k => k.startsWith('squad|at|'));
+      const sk = [...(S.skipped || [])];
       if(sk.length){ const { data } = await sbc().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle();
-        const ids = ((data && data.value && data.value.list) || []).filter(r => sk.includes(`squad|at|${r.at}`)).map(r => r.id); await clearRequeue(ids); }
+        const ids = ((data && data.value && data.value.list) || []).filter(r => r.kind === 'easy' ? sk.includes(`${r.src || 'dream'}|seq|${r.seq}`) : sk.includes(`squad|at|${r.at}`)).map(r => r.id); await clearRequeue(ids); }
     }catch(e){}
   }
   // 🔁 الأوردرات اللي اترفعت تاني بتتشال من ليستة إعادة الرفع
@@ -13597,7 +13597,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     let REQ = [];
     if(!fromOverride){ try{
       const { data: rq } = await sbc().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle();
-      REQ = ((rq && rq.value && rq.value.list) || []);
+      REQ = ((rq && rq.value && rq.value.list) || []).filter(r => r.kind !== 'easy');
       const have = new Set(data.map(o => String(o.id))), ids = REQ.map(r => r.id).filter(id => !have.has(String(id)));
       RQD.req = REQ.length; RQD.notPend = []; RQD.gone = 0;
       if(ids.length){ const { data: all } = await sbc().from('orders').select('*').in('id', ids);
@@ -13614,7 +13614,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         agent: SQ.names[o.agent_id] || '', contents: [o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || ''].filter(Boolean).join(' '),
         source:page, size:o.size || '', note:'', city:'', srcKey:'squad', sqId:o.id, sqAt:o.created_at, orderAt:o.created_at, page,
         ref: SQ.names[o.agent_id] || '', estatus: o.status === 'pending' ? '' : (o.status || '') };
-      if(reqIds.has(String(o.id))) r.requeued = true;
+      if(reqIds.has(String(o.id))){ r.requeued = true; const q = REQ.find(x => String(x.id) === String(o.id)); if(q && q.edit){ r.editReup = q; r.dupOk = true; } }
       r.city = guessCity(r.address);
       return check(r);
     });
@@ -13714,6 +13714,19 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // 📍 العلامة بتتقدّم لوحدها على الأوردرات المتتالية اللي اترفعت أو اتشالت أو اتلغت
     if(!E.showOld){ try{ await loadDone(); let last = 0; for(const r of rows){ if(DONE.has(skipKey(r)) || isCancel(r.estatus)) last = r.seq; else break; }
       if(last > (p.seq || 0)) await savePtr(src, 'seq', last); }catch(e){} }
+    // ✏️ أوردرات اتعدّلت بعد ما اترفعت على QP ← بترجع تترفع كأوردر جديد (up_requeue بـ kind:'easy')
+    try{
+      const { data: rq } = await sbc().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle();
+      const RE = ((rq && rq.value && rq.value.list) || []).filter(r => r.kind === 'easy' && (r.src || 'dream') === src);
+      if(RE.length){
+        await loadDone();
+        const have = new Set(rows.map(r => Number(r.seq))), need = RE.map(r => Number(r.seq)).filter(q => q && !have.has(q));
+        if(need.length){ const { data: ex } = await sbc().from('easy_orders').select('*').in('seq', need);
+          (ex || []).forEach(x => { const r = fromEasy(x.payload || {}, x.seq, src); r.estatus = x.status || r.estatus; r.orderAt = (x.payload && (x.payload.created_at || x.payload.createdAt)) || x.received_at || ''; rows.push(r); }); }
+        rows.forEach(r => { const q = RE.find(e => Number(e.seq) === Number(r.seq)); if(!q) return;
+          DONE.delete(skipKey(r)); r.requeued = true; r.reqId = q.id; if(q.edit){ r.editReup = q; r.dupOk = true; } });
+      }
+    }catch(e){}
     return rows;
   }
   /* 🔎 افحص مصدر: كل الأوردرات اللي وصلت من وقت معيّن — ومين هيظهر ومين لأ وليه */
@@ -15157,7 +15170,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     let idx = null;
     try{ idx = await qpIndex(); }catch(e){}
     if(idx && S.rows && S.rows.length){
-      const drop = S.rows.filter(r => !r.serial && !r.urgentFix && onQP(r, idx));
+      const drop = S.rows.filter(r => !r.serial && !r.urgentFix && !r.editReup && onQP(r, idx));
       if(drop.length){
         drop.forEach(r => { r.qpFound = onQP(r, idx); if(r.srcKey === 'squad' || isEasy(r.srcKey)) S.skipped.add(skipKey(r)); });
         S.rows = S.rows.filter(r => !drop.includes(r)); S.dropped = (S.dropped || []).concat(drop);
@@ -15577,7 +15590,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(ok && (S.src === 'squad' || S.src === 'all')){ try{ if(!S.periodMode) await advanceSquad(); await savePageNotes(); }catch(e){} }
     if(ok && (S.src === 'squad' || S.src === 'all' || isEasy(S.src))){
       try{ await saveDone([...(S.rows || []).filter(r => r.serial && (r.srcKey === 'squad' || isEasy(r.srcKey))).map(skipKey), ...[...(S.skipped || [])]]); }catch(e){}
-      try{ await clearRequeue((S.rows || []).filter(r => r.requeued && r.serial).map(r => r.sqId)); }catch(e){}
+      try{ await clearRequeue((S.rows || []).filter(r => r.requeued && r.serial).map(r => r.reqId || r.sqId)); }catch(e){}
     }
     if(ok){ try{ await closeUrgent(rows.filter(r => r.serial)); }catch(e){} }
     if(ok && S.src === 'restore'){ try{ await markRestored(S.rows || []); }catch(e){} }
@@ -15700,7 +15713,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${(() => {
         const head = `<thead><tr><th class="col"></th><th class="col">B</th><th class="col"></th><th class="col">C</th><th class="col">D</th><th class="col">E</th><th class="col">F</th><th class="col">G</th><th class="col">I</th><th class="col">K</th><th class="col"></th><th class="col"></th><th class="col"></th></tr>
           <tr><th>1</th><th>serial</th><th>المصدر</th><th>full name</th><th>phone</th><th>address</th><th>total amount</th><th>notes</th><th>shipment contents</th><th>city</th><th>في QP؟</th><th>الحالة</th><th></th></tr></thead>`;
-        const rowHtml = (r, i) => `<tr class="${r.serial ? '' : (r.errs.length || r.upErr || !finalNote(r) ? 'bad' : (isDupPending(r) ? 'dup' : ''))}" ${r.serial ? 'style="background:#eef8f1"' : ''} ${r.urgentId ? `data-urg="${r.urgentId}"` : ''}><td class="rn">${i + 2}</td><td style="font-size:12px;padding:4px 6px;color:#2f7d55">${esc(r.serial || '')}</td><td style="font-size:11.5px;padding:4px 6px;white-space:nowrap;color:${esc((srcOf(r.srcKey) || {}).color || '#8a6a3a')}"><b>${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + r.page : srcLabel(r.srcKey))}</b><br>${esc(r.ref || '')} <span style="color:#888">${esc(r.estatus || '')}</span>${orderTime(r) ? `<div style="color:#2b2f33;margin-top:2px">🕒 ${esc(orderTime(r))}</div>` : ''}${r.urgent ? `<div class="urg-tag open">🚨 عند ${esc(r.urgent.assigned_name || '')}</div>` : ''}${r.urgentFix ? `<div class="urg-tag done">✏️ اتعدّل ${esc(fixWhen(r.urgentFix.fixedAt))}${r.urgentFix.by ? ' — ' + esc(r.urgentFix.by) : ''}<br>📨 التعديل اتطلب ${esc(fixWhen(r.urgentFix.askedAt))}</div>` : ''}</td>
+        const rowHtml = (r, i) => `<tr class="${r.serial ? '' : (r.errs.length || r.upErr || !finalNote(r) ? 'bad' : (isDupPending(r) ? 'dup' : ''))}" ${r.serial ? 'style="background:#eef8f1"' : ''} ${r.urgentId ? `data-urg="${r.urgentId}"` : ''}><td class="rn">${i + 2}</td><td style="font-size:12px;padding:4px 6px;color:#2f7d55">${esc(r.serial || '')}</td><td style="font-size:11.5px;padding:4px 6px;white-space:nowrap;color:${esc((srcOf(r.srcKey) || {}).color || '#8a6a3a')}"><b>${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + r.page : srcLabel(r.srcKey))}</b><br>${esc(r.ref || '')} <span style="color:#888">${esc(r.estatus || '')}</span>${orderTime(r) ? `<div style="color:#2b2f33;margin-top:2px">🕒 ${esc(orderTime(r))}</div>` : ''}${r.urgent ? `<div class="urg-tag open">🚨 عند ${esc(r.urgent.assigned_name || '')}</div>` : ''}${r.editReup ? `<div class="urg-tag open">✏️ تعديل — أوردر جديد بدل شحنة ${esc(r.editReup.serial || '')}${r.editReup.by ? ' · ' + esc(r.editReup.by) : ''}</div>` : ''}${r.urgentFix ? `<div class="urg-tag done">✏️ اتعدّل ${esc(fixWhen(r.urgentFix.fixedAt))}${r.urgentFix.by ? ' — ' + esc(r.urgentFix.by) : ''}<br>📨 التعديل اتطلب ${esc(fixWhen(r.urgentFix.askedAt))}</div>` : ''}</td>
           <td><input data-upf="${i}.name" value="${esc(r.name)}"></td>
           <td><input data-upf="${i}.phone" value="${esc(phoneOf(r.phone))}" style="direction:ltr;text-align:left;min-width:105px"></td>
           <td><input data-upf="${i}.address" value="${esc(r.address)}" style="min-width:260px"></td>
@@ -19636,7 +19649,54 @@ table.gs tr.wk td.day{color:#c5221f}
     else if(x.kind === 'squad') ({ error } = await sb().from('orders').update({ customer_name:v.name, customer_phone:v.phone, customer_address:v.address, order_details:v.contents, amount:Number(digits(v.amount)) || null }).eq('id', x.id));
     else ({ error } = await sb().from('easy_orders').update({ payload:{ ...(x.raw.payload || {}), __edit:{ ...v, by:nm(), at:new Date().toISOString() } } }).eq('seq', x.seq));
     if(error) return alert('ماتحفظش: ' + error.message + (/policy|permission/i.test(error.message) ? ' — شغّل ملف order_edit.sql في Supabase.' : ''));
-    S.edit = null; S.msg = '✅ الأوردر اتعدّل' + (x.up ? ' — ⚠️ بس هو مرفوع على QP بالفعل، لازم يتعدّل في QP كمان.' : '.'); search();
+    S.edit = null;
+    if(x.up){ const rq = await requeue(x, v); S.msg = '✅ الأوردر اتعدّل' + (rq ? ' ورجع لقسم 📤 رفع الأوردرات كأوردر جديد.' : ' — ⚠️ بس مارجعش للرفع: ' + S.rqErr); qpNotice(x, v, rq); }
+    else S.msg = '✅ الأوردر اتعدّل.';
+    search();
+  }
+  /* 🔁 أوردر اتعدّل بعد ما اترفع على QP ← يرجع لقسم 📤 رفع الأوردرات ويترفع كأوردر جديد بالبيانات الجديدة
+     app_kv up_requeue: { id, kind:'squad'|'easy', at, seq, src, edit:true, serial, by, t } */
+  const rqId = x => x.kind === 'squad' ? String(x.id) : 'e' + x.seq;
+  async function requeue(x, v){
+    try{
+      const { data, error:e1 } = await sb().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle(); if(e1) throw e1;
+      const id = rqId(x), list = ((data && data.value && data.value.list) || []).filter(r => String(r.id) !== id);
+      list.push(x.kind === 'squad' ? { id:x.id, kind:'squad', at:x.raw.created_at, edit:true, serial:x.up.serial, by:nm(), t:new Date().toISOString() }
+        : { id, kind:'easy', seq:x.seq, src:x.raw.source || 'dream', at:x.at, edit:true, serial:x.up.serial, by:nm(), t:new Date().toISOString() });
+      const { error } = await sb().from('app_kv').upsert({ key:'up_requeue', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:nm() });
+      if(error) throw error; return true;
+    }catch(e){ S.rqErr = /row-level security|permission denied|policy/i.test(e.message || '') ? 'محتاج الأدمن يشغّل ملف app_kv_requeue.sql في Supabase مرة واحدة.' : e.message; return false; }
+  }
+  async function unqueue(x){
+    try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'up_requeue').maybeSingle();
+      const list = ((data && data.value && data.value.list) || []).filter(r => String(r.id) !== rqId(x));
+      const { error } = await sb().from('app_kv').upsert({ key:'up_requeue', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:nm() }); if(error) throw error; return true; }
+    catch(e){ alert('ماتشالش من الرفع: ' + e.message); return false; }
+  }
+  // 📣 رسالة للموظفة: تبلّغ جروب QP، أو تعدّل الشحنة في التجهيزات لو المندوب لسه مااستلمهاش
+  function qpNotice(x, v, rq){
+    const old = document.getElementById('eoQpN'); if(old) old.remove();
+    const txt = `🔁 تعديل على شحنة ${x.up.serial}\nالعميلة: ${v.name} — ${v.phone}\nالأوردر اتعدّل وبعتنالكم أوردر جديد بالبيانات الجديدة 👇\n📍 ${v.address}${v.city ? ' — ' + v.city : ''}\n🛍️ ${v.contents}\n💰 ${v.amount} ج\nيُرجى إلغاء الشحنة القديمة ${x.up.serial} وعدم تسليمها. شكرًا 🙏`;
+    const d = document.createElement('div'); d.id = 'eoQpN';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(10,14,20,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    d.innerHTML = `<div style="background:var(--panel);color:var(--ink);border-radius:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+      <h3 style="margin:0 0 6px">⚠️ الأوردر ده كان اترفع على QP</h3>
+      <div style="font-size:14px;line-height:1.8">رقم الشحنة القديمة: <b style="direction:ltr;display:inline-block">${esc(x.up.serial)}</b><br>
+      ${rq ? '✅ التعديل اتحفظ، والأوردر <b>رجع لقسم 📤 رفع الأوردرات</b> عشان يترفع كأوردر جديد بالبيانات الجديدة.' : '⚠️ التعديل اتحفظ بس الأوردر <b>مارجعش للرفع</b>: ' + esc(S.rqErr || '')}</div>
+      <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff3cd;color:#6b4a00;font-size:14px;line-height:1.8"><b>المطلوب منك دلوقتي — واحدة من الاتنين:</b><br>
+      1️⃣ <b>كلّمي جروب QP</b> وقوليلهم إن الأوردر اتعدّل وبعتنا أوردر جديد، ويلغوا الشحنة القديمة (الرسالة جاهزة تحت).<br>
+      2️⃣ أو <b>شوفي لو البيك أب لسه Pending</b> والمندوب مااستلمش الشحنة ← روحي عدّليها في <b>قسم التجهيزات</b> قبل ما تخرج.</div>
+      <label style="font-size:12.5px;color:var(--muted);display:block;margin-top:10px">رسالة جروب QP:</label>
+      <textarea id="eoQpT" rows="7" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13.5px;background:var(--panel);color:var(--ink)">${esc(txt)}</textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="eo-btn pri" id="eoQpC">📋 انسخي رسالة QP</button>
+        ${rq ? '<button class="eo-btn" id="eoQpU" title="لو عدّلتيها في التجهيزات قبل ما تخرج ومش محتاجين أوردر جديد">📦 اتعدّلت في التجهيزات — مش محتاجين أوردر جديد</button>' : ''}
+        <button class="eo-btn" id="eoQpX">تمام</button></div></div>`;
+    document.body.appendChild(d);
+    const $ = id => document.getElementById(id);
+    $('eoQpC').onclick = async () => { const t = $('eoQpT').value; try{ await navigator.clipboard.writeText(t); }catch(e){ $('eoQpT').select(); document.execCommand('copy'); } $('eoQpC').textContent = '✅ اتنسخت'; };
+    $('eoQpX').onclick = () => d.remove();
+    if($('eoQpU')) $('eoQpU').onclick = async () => { if(await unqueue(x)){ d.remove(); S.msg = '📦 تمام — الأوردر اتشال من الرفع (اتعدّل في التجهيزات على نفس الشحنة ' + x.up.serial + ').'; draw(); } };
   }
   async function cancel(x){
     if(!confirm('تلغي الأوردر ده؟ مش هيترفع على QP.')) return;
@@ -19664,7 +19724,7 @@ table.gs tr.wk td.day{color:#c5221f}
           <div style="display:flex;gap:8px;margin-top:8px"><button class="eo-btn pri" data-eosave="${i}">💾 احفظ التعديل</button><button class="eo-btn" data-eox>إلغاء</button></div>`
         : `<div style="margin-top:6px;font-size:14px"><b>${esc(x.name)}</b> · <span style="direction:ltr">${esc(x.phone)}</span> · ${esc(x.amount)} ج<br><span style="color:var(--muted)">${esc(x.address)}${x.city ? ' — ' + esc(x.city) : ''}</span><br>🛍️ ${esc(x.contents)}</div>
           ${cx ? '' : `<div style="display:flex;gap:8px;margin-top:8px"><button class="eo-btn" data-eoedit="${i}">✏️ عدّل</button><button class="eo-btn red" data-eocx="${i}">🚫 الغي الأوردر</button></div>`}`}
-        ${x.up && !cx ? `<div class="eo-warn">⚠️ الأوردر ده اترفع على QP برقم ${esc(x.up.serial)} — أي تعديل أو إلغاء هنا لازم يتعمل في QP كمان.</div>` : ''}</div>`; }).join('');
+        ${x.up && !cx ? `<div class="eo-warn">⚠️ الأوردر ده اترفع على QP برقم ${esc(x.up.serial)} — لو عدّلتيه هيرجع يترفع كأوردر جديد، وهيطلعلك المطلوب تبلّغي بيه جروب QP أو التجهيزات.</div>` : ''}</div>`; }).join('');
   }
   function draw(){
     if(!isEO()) return;
@@ -20912,17 +20972,12 @@ table.cs tr.cs-open td{background:#fff7dd}
     const tot = days.reduce((a, k) => a + (Number((D[k] || {}).msgs) || 0), 0), filled = days.filter(k => D[k] && (D[k].done || (D[k].msgs != null && D[k].msgs !== '') || (D[k].pages || []).length)).length;
     let h = `<div class="card"><h3 style="margin:0 0 6px">📅 يومية الإرسال — كل يوم اتعمل فيه إيه</h3>
       <div style="font-size:13px;color:var(--muted);margin-bottom:8px">آخر ${S.dDays} يوم · اتملى ${filled} يوم · إجمالي الرسايل <b style="color:#8a4fb0">${nf(tot)}</b> — دوس ✏️ على أي يوم تملاه.</div>
+      ${S.dOpen ? dayEditor(S.dOpen) : ''}
       <div class="tablewrap" style="overflow-x:auto"><table class="pr" style="width:100%;min-width:620px;font-size:13.5px"><tr><th>اليوم</th><th style="text-align:right">إيه اتعمل</th><th style="text-align:right">اتبعت لأنهي صفحات</th><th>عدد الرسايل</th><th>سجّله</th><th></th></tr>`;
     days.forEach(k => { const r = D[k] || {}, dt = new Date(k + 'T12:00:00'), isT = k === ymdL(today), open = S.dOpen === k;
       const lbl = `${isT ? '<b style="color:#2f7d55">النهارده</b><br>' : ''}${dt.toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}`;
       if(open){
-        const pg = r.pages || dayAuto(k), names = S.d.pages.map(p => p.name); (r.pages || []).forEach(n => { if(!names.includes(n)) names.push(n); });
-        h += `<tr style="background:#f6f0fb"><td>${lbl}</td><td colspan="5" style="text-align:right">
-          <label style="font-size:12.5px;color:var(--muted)">إيه اتعمل النهارده:</label><textarea class="ef-in" id="efdDone" rows="3" style="width:100%;margin:3px 0 8px" placeholder="مثلاً: بعتنا عرض الـ 30% على الصفحات، ورد على الرسايل القديمة...">${esc(r.done || '')}</textarea>
-          <label style="font-size:12.5px;color:var(--muted)">اتبعت لأنهي صفحات:</label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px">${names.map(n => `<label style="display:inline-flex;gap:4px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:3px 9px;font-size:13px;cursor:pointer"><input type="checkbox" data-efdpg="${esc(n)}" ${pg.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div>
-          <label style="font-size:12.5px;color:var(--muted)">بعت كام رسالة في الإرسال:</label> <input class="ef-in" id="efdMsgs" type="number" min="0" inputmode="numeric" value="${r.msgs ?? ''}" style="width:130px">
-          <div style="display:flex;gap:8px;margin-top:8px"><button class="ef-btn pri" id="efdSave" data-k="${k}">💾 حفظ</button><button class="ef-btn" id="efdX">إلغاء</button></div></td></tr>`;
+        h += `<tr style="outline:2px solid #8a4fb0;outline-offset:-2px"><td>${lbl}</td><td colspan="5" style="text-align:right;color:#8a4fb0;font-weight:700">✏️ بيتملى فوق ⬆️</td></tr>`;
       } else {
         const has = r.done || (r.pages || []).length || (r.msgs != null && r.msgs !== '');
         h += `<tr${has ? '' : ' style="color:var(--muted)"'}><td>${lbl}</td><td style="text-align:right;white-space:pre-wrap">${r.done ? esc(r.done) : '—'}</td>
@@ -20933,6 +20988,19 @@ table.cs tr.cs-open td{background:#fff7dd}
     h += `<tr style="background:var(--chip);font-weight:800"><td>الإجمالي</td><td></td><td></td><td>${nf(tot)}</td><td colspan="2"></td></tr></table></div>
       <div style="margin-top:6px"><button class="ef-btn" id="efdMore">${S.dDays < 60 ? '📆 اعرض أيام أكتر' : '📆 آخر 14 يوم بس'}</button></div></div>`;
     return h;
+  }
+  // ✏️ فورم اليوم — برّه الجدول عشان يبان كامل على الموبايل وفي الوضع الغامق
+  function dayEditor(k){
+    const D = S.d.daily || {}, r = D[k] || {}, dt = new Date(k + 'T12:00:00');
+    const pg = r.pages || dayAuto(k), names = S.d.pages.map(p => p.name); (r.pages || []).forEach(n => { if(!names.includes(n)) names.push(n); });
+    const lb = 'font-size:13px;font-weight:700;color:var(--ink);display:block';
+    return `<div id="efdBox" style="border:2px solid #8a4fb0;border-radius:12px;padding:12px;margin:0 0 10px;background:var(--panel);color:var(--ink)">
+      <div style="font-weight:800;margin-bottom:8px">✏️ يومية ${esc(dt.toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }))}</div>
+      <label style="${lb}">إيه اتعمل في اليوم ده:</label><textarea class="ef-in" id="efdDone" rows="3" style="width:100%;box-sizing:border-box;margin:4px 0 10px" placeholder="مثلاً: بعتنا عرض الـ 30% على الصفحات، ورد على الرسايل القديمة...">${esc(r.done || '')}</textarea>
+      <label style="${lb}">اتبعت لأنهي صفحات (${names.length}):</label>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px">${names.map(n => `<label style="display:inline-flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:5px 10px;font-size:13.5px;cursor:pointer;color:var(--ink);background:var(--panel)"><input type="checkbox" data-efdpg="${esc(n)}" ${pg.includes(n) ? 'checked' : ''} style="width:18px;height:18px"> ${esc(n)}</label>`).join('')}</div>
+      <label style="${lb}">بعت كام رسالة في الإرسال:</label> <input class="ef-in" id="efdMsgs" type="number" min="0" inputmode="numeric" value="${r.msgs ?? ''}" style="width:140px;margin-top:4px">
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="ef-btn pri" id="efdSave" data-k="${k}">💾 حفظ</button><button class="ef-btn" id="efdX">إلغاء</button></div></div>`;
   }
   async function saveDay(k){
     const done = (document.getElementById('efdDone') || {}).value || '', mv = (document.getElementById('efdMsgs') || {}).value;
@@ -21011,7 +21079,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     if($('efMany')) $('efMany').onclick = () => { S.multi = true; S.pick = ''; draw(); };
     if($('efMx')) $('efMx').onclick = () => { S.multi = false; draw(); };
     if($('efSendMany')) $('efSendMany').onclick = e => { e.target.disabled = true; startMany(); };
-    main.querySelectorAll('[data-efdopen]').forEach(b => b.onclick = () => { S.dOpen = b.dataset.efdopen; S.msg = ''; draw(); });
+    main.querySelectorAll('[data-efdopen]').forEach(b => b.onclick = () => { S.dOpen = b.dataset.efdopen; S.msg = ''; draw(); const f = document.getElementById('efdBox'); if(f) f.scrollIntoView({ behavior:'smooth', block:'start' }); });
     if($('efdX')) $('efdX').onclick = () => { S.dOpen = null; draw(); };
     if($('efdSave')) $('efdSave').onclick = e => { e.target.disabled = true; e.target.textContent = '⏳ بيحفظ...'; saveDay(e.target.dataset.k); };
     if($('efdMore')) $('efdMore').onclick = () => { S.dDays = S.dDays < 60 ? 60 : 14; draw(); };
