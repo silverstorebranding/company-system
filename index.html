@@ -556,9 +556,6 @@ body:has(#vaBanner){padding-top:38px}
       <a class="navlink" href="#/qp-delete">📷 البوالص</a>
       <a class="navlink" href="#/pickup">📦 مراجعة البيكب</a>
       <a class="navlink" href="#/dept/warehouse">🏬 المخزن</a>
-      <a class="navlink" href="#/inv-pickup">📤 بيكب المخزن</a>
-      <a class="navlink" href="#/inv-returns">↩️ المرتجعات</a>
-      <a class="navlink" href="#/inv-new">🆕 بضاعة جديدة</a>
     </div>
     <div class="grp"><div class="grp-title">المالية</div>
       <a class="navlink" href="#/where">📍 احنا فين؟</a>
@@ -7931,6 +7928,9 @@ async function exportToSheet(btn) {
 <style id="inv-style">
 /* ===== 🏬 المخزن ===== */
 .inv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.inv-sheets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.inv-sheets a{display:block;text-align:center;padding:14px 10px;border-radius:12px;background:var(--sc);color:#fff;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.inv-sheets a:hover{filter:brightness(1.08)}
 .inv-tab{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:9px;cursor:pointer;font-family:inherit;font-size:14px}
 .inv-tab.on{background:var(--brass);border-color:var(--brass);color:#fff;font-weight:700}
 .inv-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
@@ -8143,6 +8143,8 @@ table.pr tr.out td{background:#fff5f4}
     const B = curBrand();
     let h = `<div class="acb-bar">${INV_BRANDS.map(b => `<button type="button" class="${S.brand === b.key ? 'on' : ''}" style="--bc:${b.color}" data-invbrand="${b.key}">${b.icon} مخزن ${b.name}</button>`).join('')}</div>
       <div class="pagehead"><h1>🏬 مخزن ${B.name} ${B.icon}</h1><p>إدخال وإخراج الأصناف، والمخزون الحالي، والجرد — كله متسجل باسم اللي عمله. كل براند ليه مخزنه لوحده.</p></div>
+      <div class="inv-sheets">${[['inv-pickup', '📤 البيكب', '#b3423a'], ['inv-returns', '↩️ المرتجعات', '#2b6cb0'], ['inv-new', '🆕 بضاعة جديدة', '#2f7d55']]
+        .filter(([r]) => !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/' + r)).map(([r, l, c]) => `<a href="#/${r}" style="--sc:${c}">${l}</a>`).join('')}</div>
       <div class="inv-tabs">${tabs.map(([k, l]) => `<button class="inv-tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}
         <button class="inv-btn" data-act="reload" style="margin-inline-start:auto">🔄 تحديث</button></div>`;
     if(S.msg) h += `<div class="inv-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
@@ -18294,7 +18296,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   }
   function view(){
     const C = cur(), admin = !!me().is_admin, canMerge = admin || C.k !== 'pickup';
-    let h = `<div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
+    let h = `<a href="#/dept/warehouse" style="display:inline-block;margin-bottom:8px;font-weight:700;text-decoration:none">→ رجوع للمخزن</a><div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
     if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
     h += `<div class="ish-bar"><select id="ishBrand">${BRANDS.map(b => `<option value="${b.k}" ${S.brand === b.k ? 'selected' : ''}>${b.n}</option>`).join('')}</select>
       <input type="date" id="ishDay" value="${S.day}"><input type="search" id="ishF" placeholder="🔍 دوّري على شكل..." value="${esc(S.f)}" style="flex:1;min-width:160px"></div>`;
@@ -18341,9 +18343,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
   }
   function mount(){
-    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + route()));
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/dept/warehouse'));
     if(!me().id || !sb()) return;
-    if(S.route !== route()){ S.route = route(); S.mine = null; S.all = null; S.tab = 'mine'; S.q = {}; S.dirty = false; S.mineKey = ''; }
+    if(S.route !== route()){ try{ const wb = localStorage.getItem('inv_brand'); if(BRANDS.some(b => b.k === wb)) S.brand = wb; }catch(e){}   // نفس المخزن اللي كنت فاتحه
+      S.route = route(); S.mine = null; S.all = null; S.tab = 'mine'; S.q = {}; S.dirty = false; S.mineKey = ''; }
     draw(); (async () => { await loadItems(); if(S.tab === 'all') await loadAll(); else await loadMine(); draw(); })();
   }
   const _render = render;
