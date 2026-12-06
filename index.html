@@ -8144,7 +8144,7 @@ table.pr tr.out td{background:#fff5f4}
     if(S.items === null) return h + `<div class="card"><p class="none">⏳ بيحمّل المخزن...</p></div>`;
     if(!S.items.length && S.tab !== 'items' && S.tab !== 'admin' && S.tab !== 'rep')
       return h + `<div class="card"><p class="none" style="margin-bottom:10px">لسه مفيش أصناف. ابدأ بإضافة الأصناف ورصيدها الحالي.</p><button class="inv-btn pri" data-tab="items">🏷️ ضيف أول صنف</button></div>`;
-    if(S.tab === 'stock' && S.brand === 'kidzzly'){ const pcs = active().reduce((a, i) => a + (Number(i.qty) || 0), 0); return h + vKidDash() + vKidMatrix() + vKidAfter(pcs) + (S.qpHide ? `<div style="margin:0 0 10px"><button class="inv-btn sm" data-act="qp-show">👁️ اظهر قطع QP</button></div>` : vKidQP()); }   // 🚚 قطع Kidzzly عند QP فوق المخزون
+    if(S.tab === 'stock' && S.brand === 'kidzzly'){ const pcs = active().reduce((a, i) => a + (Number(i.qty) || 0), 0); return h + vKidDash() + vKidText() + vKidMatrix() + vKidAfter(pcs) + (S.qpHide ? `<div style="margin:0 0 10px"><button class="inv-btn sm" data-act="qp-show">👁️ اظهر قطع QP</button></div>` : vKidQP()); }   // 🚚 قطع Kidzzly عند QP فوق المخزون
     return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin, barcode:vBarcode }[S.tab])();
   }
 
@@ -9177,6 +9177,122 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     h += R.length ? `<tr class="total"><td style="text-align:right">الإجمالي الكلي</td>${tz.map(n => `<td>${fmtN(n)}</td>`).join('')}<td>${fmtN(tt)}</td></tr>` : `<tr><td colspan="${Z.length + 2}" class="none">مفيش نتايج.</td></tr>`;
     return h + `</table></div><div style="font-size:12px;color:var(--muted);margin-top:6px">🟥 ٣ قطع أو أقل · 🟩 ٢٠ قطعة أو أكتر · — = مفيش. الأعداد بتتعدّل من 📋 الجرد أو حركات الدخول والخروج.</div></div>`;
   }
+  /* 📝 جرد Kidzzly من تيكست: بيقرا التيكست (مقاس ← ماركة ← "عدد شكل") ويقارنه بالمخزن
+     - بيغيّر الأرقام بس (حركة جرد) — الاسم والصور زي ما هما
+     - بيطلع جدول: اللي اتطابق (قبل/بعد) · اللي في التيكست ومش في المخزن · اللي في المخزن ومش في التيكست */
+  const ktAD = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[‎‏‪-‮⁦-⁩]/g, '');
+  const KT_SYN = { 'الوو':'الو', 'الو':'الو', 'استيش':'استيتش', 'استيتش':'استيتش', 'تركوز':'تركواز', 'تركواز':'تركواز', 'تركويز':'تركواز', 'تركوان':'تركواز', 'تركوازي':'تركواز',
+    'سيمون':'سيمون', 'سمون':'سيمون', 'سموني':'سيمون', 'سيموني':'سيمون', 'رصاص':'رمادي', 'رصاصي':'رمادي', 'رمادي':'رمادي', 'جراي':'رمادي', 'مكي':'ميكي', 'ميكي':'ميكي',
+    'ارزق':'ازرق', 'بنك':'بينك', 'خضرا':'اخضر', 'خضراء':'اخضر', 'صفرا':'اصفر', 'بيضه':'ابيض', 'بيضا':'ابيض', 'ورده':'ورد', 'فيونكا':'فيونكه', 'قلوب':'قلب', 'الوان':'ملون', 'ملونه':'ملون',
+    'سبايدرمان':'سبايدر', 'اسبيدر':'سبايدر', 'سبايدر':'سبايدر', 'كابيشو':'كابيشو', 'كابشوه':'كابيشو', 'كابتشو':'كابيشو', 'كابيشوه':'كابيشو', 'كابتشوه':'كابيشو', 'بكابشوه':'كابيشو', 'بكابيشو':'كابيشو', 'بكابتشو':'كابيشو', 'ليمونه':'لمونه', 'فراشة':'فراشه' };
+  const KT_STOP = new Set(['في', 'عليه', 'و', 'بي', 'ب', 'مقاس', 'مان', 'ال', 'سي', 'ديفاكتو', 'بيبو', 'بدون']);
+  function ktTok(s){
+    s = ktAD(s).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/alo/g, ' الو ').replace(/يوني\s*كورن/g, 'يونيكورن').replace(/سبايدر\s*مان/g, 'سبايدر')
+      .replace(/(^|\s)ب\s*(كابتشو|كابشوه|كابيشو)/g, ' كابيشو').replace(/[*:،,.\-–—()\/]/g, ' ').replace(/\d+/g, ' ');
+    return s.split(/\s+/).filter(Boolean).map(t => t.length >= 5 && t[0] === 'و' && !KT_SYN[t] ? t.slice(1) : t).map(t => KT_SYN[t] || t);
+  }
+  const ktInfo = toks => ({ alo:toks.includes('الو'), cap:toks.includes('كابيشو') && !toks.includes('بدون'), nocap:toks.includes('بدون'),
+    brands:[toks.includes('ديفاكتو') && 'ديفاكتو', (toks.join(' ').includes('ال سي')) && 'ال سي', toks.includes('بيبو') && 'بيبو', toks.includes('سبايدر') && 'سبايدر مان', toks.includes('الو') && 'الو'].filter(Boolean),
+    d:toks.filter(t => !KT_STOP.has(t) && t !== 'الو' && t !== 'كابيشو') });
+  function ktParse(text){
+    const out = []; let z = '', ctx = { brands:[], alo:false, cap:false, h:'' };
+    ktAD(text).split(/\n/).forEach((raw, ln) => {
+      const line = raw.replace(/[‏‎]/g, '').trim(); if(!line || /^[—\-_\s]+$/.test(line)) return;
+      const sz = /مقاس\s*\(?\s*(\d+)/.exec(line); if(sz){ z = sz[1]; ctx = { brands:[], alo:false, cap:false, h:'' }; return; }
+      let m = /^(\d+)\s*(.*)$/.exec(line) || /^(.*?)\s*(\d+)$/.exec(line), q = null, nm = '';
+      if(m){ if(/^\d+$/.test(m[1])){ q = Number(m[1]); nm = m[2]; } else { nm = m[1]; q = Number(m[2]); } }
+      else if(/^ا\s+\S/.test(line)){ q = 1; nm = line.replace(/^ا\s+/, ''); }   // "ا سنجاب" = ١
+      const toks = ktTok(nm || line), inf = ktInfo(toks);
+      if(q === null){ ctx = { brands:inf.brands, alo:inf.alo, cap:inf.cap, h:line.replace(/:$/, '').trim() }; return; }   // سطر ماركة
+      out.push({ i:out.length, ln, z, line, q, toks:inf.d, aloLine:inf.alo, alo:inf.alo || ctx.alo, cap:inf.cap || ctx.cap, brands:ctx.brands, head:ctx.h });
+    });
+    return out;
+  }
+  function ktItems(){
+    return active().map(i => { const x = kidParse(i), toks = ktTok(x.d), inf = ktInfo(toks.concat(ktTok(x.b)));
+      return { id:i.id, b:x.b, d:x.d, z:ktAD(x.z), qty:Number(i.qty) || 0, toks:inf.d, alo:x.b === 'الو' || inf.alo, cap:inf.cap }; }).filter(x => x.z);
+  }
+  function ktScore(r, it){
+    const L = new Set(r.toks.filter(t => t !== 'سبايدر')), I = new Set(it.toks.filter(t => t !== 'سبايدر')), same = (a, b) => a === b || (a.length >= 3 && b.length >= 3 && Math.abs(a.length - b.length) <= 1 && (a.startsWith(b) || b.startsWith(a)));
+    let c = 0; L.forEach(t => { if([...I].some(u => same(t, u))) c++; });
+    if(!c) return 0;
+    let s = c / Math.max(L.size, I.size, 1);
+    if(r.brands.includes(it.b) || (r.alo && it.alo)) s += 0.4; else if(r.brands.length) s -= 0.2;
+    if(r.alo && it.alo) s += (r.cap === it.cap) ? 0.3 : -0.5; else if((r.aloLine && !it.alo) || (!r.alo && it.alo)) s -= 0.3;
+    return s;
+  }
+  function ktMatch(){
+    const K = S.kt, IT = ktItems(), used = {};
+    K.rows.forEach(r => {
+      const C = IT.filter(it => it.z === r.z).map(it => ({ it, s:ktScore(r, it) })).filter(x => x.s >= 0.5).sort((a, b) => b.s - a.s);
+      r.auto = null; r.why = '';
+      if(!C.length){ r.why = 'مالقيتش صنف شبهه في المقاس ده'; return; }
+      if(C[1] && C[1].s > C[0].s - 0.05){ r.why = 'فيه أكتر من صنف شبهه — اختار'; r.cands = C.slice(0, 4).map(x => x.it.id); return; }
+      if(used[C[0].it.id] !== undefined){ r.why = `نفس صنف السطر #${used[C[0].it.id] + 1} (متكرر في التيكست؟)`; return; }
+      r.auto = C[0].it.id; used[r.auto] = r.i;
+    });
+    K.map = {}; K.rows.forEach(r => { if(r.auto) K.map[r.i] = String(r.auto); });
+  }
+  function ktResult(){
+    const K = S.kt, IT = ktItems(), byId = {}; IT.forEach(it => byId[it.id] = it);
+    const cnt = {}; Object.values(K.map).forEach(id => { if(id) cnt[id] = (cnt[id] || 0) + 1; });
+    const rows = K.rows.map(r => { const id = K.map[r.i], it = id ? byId[id] : null; return { r, it, dup: it && cnt[id] > 1 }; });
+    const mapped = new Set(Object.values(K.map).filter(Boolean).map(String));
+    const missing = IT.filter(it => !mapped.has(String(it.id))).sort((a, b) => (parseFloat(a.z) || 99) - (parseFloat(b.z) || 99) || a.b.localeCompare(b.b, 'ar') || a.d.localeCompare(b.d, 'ar'));
+    return { rows, missing, IT };
+  }
+  function vKidText(){
+    if(!me().is_admin) return '';
+    const K = S.kt = S.kt || { open:false, text:'', rows:null, map:{} };
+    let h = `<details class="card" id="ktBox" ${K.open ? 'open' : ''}><summary style="cursor:pointer;font-weight:800;font-size:16px">📝 جرد من تيكست — غيّر الأرقام بس (الاسم والصور زي ما هما)</summary>
+      <p style="font-size:13px;color:var(--muted);margin:8px 0">الصق التيكست بالشكل ده: <b>مقاس ٢</b> ← <b>ديفاكتو :</b> ← <b>٢٨ استيتش ازرق</b>. هيطلعلك جدول بكل سطر واتطابق مع أنهي صنف، واللي مالقاهوش، واللي في المخزن ومش في التيكست — راجعه وبعدين سجّل.</p>
+      <textarea id="ktText" class="inv-in" rows="8" style="width:100%;box-sizing:border-box;font-family:inherit" placeholder="مقاس ٢&#10;ديفاكتو :&#10;٢٨ استيتش ازرق&#10;...">${esc(K.text)}</textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="inv-btn" data-act="kt-run" style="background:#1d4f91;color:#fff">🔎 قارن بالمخزن</button>${K.rows ? `<button class="inv-btn" data-act="kt-xlsx">⬇️ Excel الجدول</button><button class="inv-btn" data-act="kt-clear">✕ امسح</button>` : ''}</div>`;
+    if(K.rows){
+      const R = ktResult(), ok = R.rows.filter(x => x.it && !x.dup), notIn = R.rows.filter(x => !x.it), dups = R.rows.filter(x => x.dup);
+      const ch = ok.filter(x => x.r.q !== x.it.qty);
+      const opt = (r, sel) => { const L = R.IT.filter(it => it.z === r.z).sort((a, b) => a.b.localeCompare(b.b, 'ar') || a.d.localeCompare(b.d, 'ar'));
+        return `<option value="">— مش موجود في المخزن —</option>` + L.map(it => `<option value="${it.id}" ${String(sel) === String(it.id) ? 'selected' : ''}>${esc(it.b + ' — ' + it.d)} (${it.qty})</option>`).join(''); };
+      h += `<div class="inv-kpis" style="margin-top:12px">
+          <div class="inv-kpi"><div class="n">${K.rows.length}</div><div class="l">سطر في التيكست</div></div>
+          <div class="inv-kpi" style="border-top:4px solid #2f7d55"><div class="n">${ok.length}</div><div class="l">✅ اتطابقوا (${ch.length} رقمهم هيتغير)</div></div>
+          <div class="inv-kpi" style="border-top:4px solid #c0392b"><div class="n">${notIn.length}</div><div class="l">📄 في التيكست ومش في المخزن</div></div>
+          <div class="inv-kpi" style="border-top:4px solid #b7791f"><div class="n">${R.missing.length}</div><div class="l">🏬 في المخزن ومش في التيكست</div></div></div>
+        ${dups.length ? `<p style="color:#c0392b;font-weight:700">⚠️ ${dups.length} سطر اتربطوا بنفس الصنف — صلّحهم قبل التسجيل (متعلّمين بالأحمر).</p>` : ''}
+        <h4 style="margin:14px 0 6px">📄 كل سطور التيكست</h4>
+        <div class="tablewrap" style="max-height:520px;overflow:auto"><table class="pr" style="width:100%;font-size:13px"><tr><th>#</th><th>مقاس</th><th style="text-align:right">السطر في التيكست</th><th style="text-align:right">الصنف في المخزن</th><th>الحالي</th><th>الجديد</th><th>الفرق</th></tr>
+        ${R.rows.map(({ r, it, dup }) => { const d = it ? r.q - it.qty : null;
+          return `<tr style="${!it ? 'background:#fdecea' : dup ? 'background:#fff1e0' : ''}"><td>${r.i + 1}</td><td><b>${esc(r.z || '؟')}</b></td><td style="text-align:right">${esc(r.line)}${r.head ? `<small style="display:block;color:var(--muted)">${esc(r.head)}</small>` : ''}</td>
+            <td style="text-align:right"><select class="inv-in" data-ktmap="${r.i}" style="min-width:220px;font-size:12.5px">${opt(r, K.map[r.i])}</select>${!it && r.why ? `<small style="display:block;color:#c0392b">${esc(r.why)}</small>` : ''}${dup ? '<small style="display:block;color:#c0392b">⚠️ صنف متكرر</small>' : ''}</td>
+            <td>${it ? fmtN(it.qty) : '—'}</td><td><b>${fmtN(r.q)}</b></td><td style="font-weight:700;color:${d > 0 ? '#2f7d55' : d < 0 ? '#c0392b' : 'var(--muted)'}">${d === null ? '—' : d > 0 ? '+' + fmtN(d) : d ? fmtN(d) : '='}</td></tr>`; }).join('')}</table></div>
+        <h4 style="margin:14px 0 6px">🏬 في المخزن ومش في التيكست <small style="font-weight:500;color:var(--muted)">(مش هيتغيروا)</small></h4>
+        ${R.missing.length ? `<div class="tablewrap" style="max-height:360px;overflow:auto"><table class="pr" style="width:100%;font-size:13px"><tr><th>مقاس</th><th style="text-align:right">الماركة</th><th style="text-align:right">الشكل</th><th>الرصيد</th></tr>
+          ${R.missing.map(it => `<tr><td><b>${esc(it.z)}</b></td><td style="text-align:right;color:${kidBC(it.b)};font-weight:700">${esc(it.b)}</td><td style="text-align:right">${esc(it.d)}</td><td>${fmtN(it.qty)}</td></tr>`).join('')}</table></div>` : '<p class="none">كل أصناف المخزن موجودة في التيكست 👌</p>'}
+        <div style="margin-top:12px"><button class="inv-btn" data-act="kt-save" ${dups.length || !ch.length || S.busy ? 'disabled' : ''} style="background:#2f7d55;color:#fff;font-size:15px;padding:9px 20px">💾 سجّل الأرقام الجديدة (${ch.length} صنف)</button>
+        <small style="color:var(--muted);margin-inline-start:8px">بيتسجل كحركة جرد — الاسم والصور مش بيتغيروا، واللي مش في التيكست زي ما هو.</small></div>`;
+    }
+    return h + '</details>';
+  }
+  async function ktSave(){
+    const R = ktResult(); if(R.rows.some(x => x.dup)) return flash('فيه أصناف متكررة — صلّحها الأول.', true);
+    const rows = R.rows.filter(x => x.it && x.r.q !== x.it.qty).map(x => ({ item_id:Number(x.it.id), kind:'adjust', qty:x.r.q - x.it.qty, note:'جرد من تيكست', created_by_name: myName() }));
+    if(!rows.length) return flash('مفيش أرقام هتتغير.', true);
+    if(!confirm(`هيتعدّل رصيد ${rows.length} صنف حسب التيكست. تكمل؟`)) return;
+    S.busy = true; draw();
+    const { error } = await sb().from('inv_moves').insert(rows);
+    S.busy = false;
+    if(error) return flash('❌ ماتحفظش: ' + error.message, true);
+    S.kt = { open:false, text:'', rows:null, map:{} };
+    S.msg = `✅ اتحفظ الجرد من التيكست — اتعدّل ${rows.length} صنف.`; S.msgErr = false;
+    await load();
+  }
+  function ktXlsx(){
+    const R = ktResult(), wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(R.rows.map(({ r, it, dup }) => ({ '#':r.i + 1, 'مقاس':r.z, 'السطر في التيكست':r.line, 'تحت':r.head, 'الصنف في المخزن':it ? it.b + ' — ' + it.d : (r.why || 'مش موجود'), 'الحالي':it ? it.qty : '', 'الجديد':r.q, 'الفرق':it ? r.q - it.qty : '', 'ملاحظة':dup ? 'متكرر' : '' }))), 'التيكست');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(R.rows.filter(x => !x.it).map(({ r }) => ({ 'مقاس':r.z, 'السطر':r.line, 'تحت':r.head, 'العدد':r.q }))), 'في التيكست مش في المخزن');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(R.missing.map(it => ({ 'مقاس':it.z, 'الماركة':it.b, 'الشكل':it.d, 'الرصيد':it.qty }))), 'في المخزن مش في التيكست');
+    XLSX.writeFile(wb, 'جرد-Kidzzly-من-تيكست.xlsx');
+  }
   function kidXlsx(){
     const R = kidRows(), Z = kidSizesOf(R);
     const rows = R.sort((a, b) => a.b.localeCompare(b.b, 'ar') || a.d.localeCompare(b.d, 'ar')).map(r => { const o = { 'الماركة':r.b, 'الشكل':r.d }; Z.forEach(z => o['مقاس ' + z] = r.q[z] || 0); o['الإجمالي'] = r.t; return o; });
@@ -9409,6 +9525,14 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
     const kfq = root.querySelector('#kfQ'); if(kfq) kfq.oninput = () => { (S.kf = S.kf || { b:'all', q:'', sort:'name' }).q = kfq.value; draw(); };
     const kfs = root.querySelector('#kfSort'); if(kfs) kfs.onchange = () => { (S.kf = S.kf || { b:'all', q:'', sort:'name' }).sort = kfs.value; draw(); };
     const kxl = root.querySelector('[data-act=kid-xlsx]'); if(kxl) kxl.onclick = kidXlsx;
+    // 📝 جرد من تيكست
+    const ktb = root.querySelector('#ktBox'); if(ktb) ktb.ontoggle = () => { S.kt.open = ktb.open; };
+    const ktt = root.querySelector('#ktText'); if(ktt) ktt.oninput = () => { S.kt.text = ktt.value; };
+    const ktr = root.querySelector('[data-act=kt-run]'); if(ktr) ktr.onclick = () => { S.kt.text = ktt.value; S.kt.rows = ktParse(S.kt.text); if(!S.kt.rows.length) return flash('مالقيتش ولا سطر فيه عدد — اتأكد من التيكست.', true); ktMatch(); draw(); };
+    const ktx = root.querySelector('[data-act=kt-xlsx]'); if(ktx) ktx.onclick = ktXlsx;
+    const ktc = root.querySelector('[data-act=kt-clear]'); if(ktc) ktc.onclick = () => { S.kt = { open:true, text:'', rows:null, map:{} }; draw(); };
+    const kts = root.querySelector('[data-act=kt-save]'); if(kts) kts.onclick = ktSave;
+    root.querySelectorAll('[data-ktmap]').forEach(el => el.onchange = () => { S.kt.map[el.dataset.ktmap] = el.value; draw(); });
     const kc = root.querySelector('#kCost'); if(kc) kc.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).cost = kc.value; };
     const kx = root.querySelector('#kExtraSize'); if(kx) kx.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).extra = kx.value; };
     root.querySelectorAll('[data-kq]').forEach(el => el.oninput = () => { (S.kid = S.kid || { p:'', q:{}, extra:'' }).q[el.dataset.kq] = el.value; });
