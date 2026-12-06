@@ -3661,6 +3661,7 @@ const Squad = (function(){
     const tabs = [
       { key:'dashboard', label:'لوحتي' },
       { key:'new-order', label:'أوردر جديد' },
+      { key:'urgent', label:'🚨 مشاكل بيانات الأوردر (عاجل) <span class="ib-badge" id="sqUrgBadge"></span>' },
       { key:'leaderboard', label:'ترتيب الـSquad' },
       { key:'search', label:'🔎 دوّر برقم العميل' },
       { key:'office', label:'🏢 عمولة المكتب' },
@@ -4927,9 +4928,10 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'ersal') body = '<div id="ef-cs"><div class="sq-loading">بنجيب الصفحات...</div></div>';
     else if(state.view === 'followbonus') body = '<div id="sq-fb"><div class="sq-loading">بنجيب مكافأة المتابعة...</div></div>';
     else if(state.view === 'search') body = '<div id="sq-search"></div>';   // 🔎 بحث برقم العميل
+    else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';   // 🚨 مشاكل بيانات الأوردر (عاجل)
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'search'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
     root.innerHTML = Bar() + daySum + teamBox + daily + body;
@@ -4937,13 +4939,15 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(daySum && window.SqDaySum) window.SqDaySum.mount();
     wireAppEvents();
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
+    if(state.view === 'urgent' && window.Urgent && window.Urgent.mountIn) window.Urgent.mountIn();
+    if(window.Urgent && window.Urgent.paint) window.Urgent.paint();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
     sqArrange(root, state.view);
   }
 
   /* ↕️ ترتيب أقسام Squad: كل قسم فوقه شريط صغير فيه ▲ ▼ يطلّعه وينزّله و ➖ يخفيه — بيتحفظ على الجهاز لكل صفحة */
-  const SQ_SEC_NAMES = { 'sq-daysum':'🗓️ ملخص امبارح والنهارده / الأسبوع', 'sq-daily':'📋 مهام اليوم', 'sq-search':'🔎 البحث', 'sq-fb':'💰 مكافأة المتابعة', 'ef-cs':'📨 الإرسال' }, SQ_CLS_NAMES = { 'sq-stats':'📊 أرقامك', 'sq-team':'🎧 مبيعات خدمة العملاء' };
+  const SQ_SEC_NAMES = { 'sq-daysum':'🗓️ ملخص امبارح والنهارده / الأسبوع', 'sq-daily':'📋 مهام اليوم', 'sq-search':'🔎 البحث', 'sq-fb':'💰 مكافأة المتابعة', 'ef-cs':'📨 الإرسال', 'sq-urg':'🚨 مشاكل بيانات الأوردر' }, SQ_CLS_NAMES = { 'sq-stats':'📊 أرقامك', 'sq-team':'🎧 مبيعات خدمة العملاء' };
   const sqLS = (k, v) => { try{ if(v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); }catch(e){ return null; } };
   function sqArrange(root, view){
     if(!root) return;
@@ -15055,7 +15059,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       if(error) return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true);
       await sbc().from('inbox').insert({ kind:'task', from_id:me().id, from_name:by, to_id:aid, to_name:nmA,
         title:`📵 ${L.length === 1 ? 'أوردر' : L.length + ' أوردرات'} سجلتيها في Squad والموبايل غلط — عدّليه`,
-        body:`الأوردرات دي مش هتترفع على QP لحد ما الرقم يتصلّح:\n${L.map(r => `• ${r.name || '—'} — الرقم المكتوب: ${String(r.phone || '').trim() || 'فاضي'}${r.page ? ' · ' + r.page : ''}`).join('\n')}\n\nكلّمي العميلة وخدي الرقم الصح، وافتحي 🚨 أوردرات عاجلة وعدّلي الرقم ودوسي ✔ تم — هيوصلني إشعار على طول.` });
+        body:`الأوردرات دي مش هتترفع على QP لحد ما الرقم يتصلّح:\n${L.map(r => `• ${r.name || '—'} — الرقم المكتوب: ${String(r.phone || '').trim() || 'فاضي'}${r.page ? ' · ' + r.page : ''}`).join('\n')}\n\nكلّمي العميلة وخدي الرقم الصح، وافتحي Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) وعدّلي الرقم ودوسي ✔ تم — هيوصلني إشعار على طول.` });
       sent += L.length; names.push(nmA + ' (' + L.length + ')');
     }
     await loadUrgent(); draw();
@@ -15072,7 +15076,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const { error } = await sbc().from('urgent_orders').insert(recs);
     if(error){ U.sending = false; draw(); return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true); }
     await sbc().from('inbox').insert({ kind:'task', from_id:me().id, from_name:by, to_id:to.id, to_name:to.name,
-      title:`🚨 عندك ${P.rows.length} أوردر عاجل محتاج يتصلّح`, body:`${P.rows.length} أوردر فيهم مشاكل (رقم ناقص / عنوان ناقص / ...).\nالمصادر: ${[...new Set(P.rows.map(r => r.srcKey === 'squad' ? 'Squad · ' + (r.page || '') : srcLabel(r.srcKey)))].join('، ')}.\nافتح قسم 🚨 أوردرات عاجلة وصلّحهم، ودوس ✔ تم.${P.note ? '\n\nملاحظة: ' + P.note : ''}`, due_date:ymd(new Date()) });
+      title:`🚨 عندك ${P.rows.length} أوردر عاجل محتاج يتصلّح`, body:`${P.rows.length} أوردر فيهم مشاكل (رقم ناقص / عنوان ناقص / ...).\nالمصادر: ${[...new Set(P.rows.map(r => r.srcKey === 'squad' ? 'Squad · ' + (r.page || '') : srcLabel(r.srcKey)))].join('، ')}.\nافتح Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) وصلّحهم، ودوس ✔ تم.${P.note ? '\n\nملاحظة: ' + P.note : ''}`, due_date:ymd(new Date()) });
     U.sending = false; S.urgPick = null;
     await loadUrgent();
     flash(`🚨 اتبعت ${recs.length} أوردر لـ ${to.name} — هيجيلك إشعار لما يخلّصهم.`);
@@ -15109,7 +15113,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   function urgPickHtml(){
     const P = S.urgPick; if(!P) return '';
     return `<div class="urg-modal" id="urgModal"><div class="urg-box"><h3>🚨 ابعت ${P.rows.length} أوردر عاجل</h3>
-      <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">هيوصلوا للشخص ده في قسم <b>🚨 أوردرات عاجلة</b> + مهمة بإشعار وصوت. أول ما يخلّصهم يجيلك إشعار، وتضمّهم للشيت بدوسة.</p>
+      <p style="margin:0 0 10px;font-size:13px;color:var(--muted)">هيوصلوا للشخص ده في Squad ← <b>🚨 مشاكل بيانات الأوردر (عاجل)</b> + مهمة بإشعار وصوت. أول ما يخلّصهم يجيلك إشعار، وتضمّهم للشيت بدوسة.</p>
       <label style="font-size:13px;color:var(--muted)">لمين؟</label>
       <select id="urgTo" style="width:100%;padding:9px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin:4px 0 10px"><option value="">— اختار —</option>${(U.people || []).map(p => `<option value="${esc(p.id)}" ${P.to === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <label style="font-size:13px;color:var(--muted)">ملاحظة (اختياري)</label>
@@ -17776,6 +17780,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 
 <style>
 /* 🚨 أوردرات عاجلة */
+.ug-sqhead{display:flex;flex-direction:column;gap:3px;padding:12px 14px;margin:0 0 12px;border-radius:12px;background:#fdecea;border:1px solid #f1c7c2}
+.ug-sqhead b{font-size:17px;color:#a3271a}.ug-sqhead span{font-size:13px;color:var(--muted)}
 .ug-batch{border:1px solid #f1c7c2;border-radius:14px;padding:12px;margin-bottom:16px;background:var(--panel)}
 .ug-bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:14px}
 .ug-bh b{font-size:15.5px}
@@ -17812,6 +17818,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const isUG = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'urgent';
+  const host = () => isUG() ? document.getElementById('main') : document.getElementById('sq-urg');   // صفحة 🚨 لوحدها أو جوه Squad
   const phoneOk = p => /^1[0125]\d{8}$/.test(String(p || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^20(?=1\d{9}$)/, '').replace(/^0/, ''));
   const S = { tab:'mine', list:null, missing:false, msg:'', msgErr:false, edits:{} };
 
@@ -17824,10 +17831,12 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if(error){ S.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); S.list = []; S.msg = S.missing ? '' : error.message; S.msgErr = !S.missing; draw(); return; }
     S.missing = false; S.list = data || []; draw(); badge();
   }
+  let lastN = 0;
+  const paint = () => ['urgBadge', 'sqUrgBadge'].forEach(id => { const b = document.getElementById(id); if(b){ b.textContent = lastN || ''; b.classList.toggle('on', !!lastN); } });
   async function badge(){
     const m = me(); if(!m.id || !sb()) return;
     const { count } = await sb().from('urgent_orders').select('id', { count:'exact', head:true }).eq('assigned_to', m.id).eq('status', 'open');
-    const b = document.getElementById('urgBadge'); if(b){ b.textContent = count || ''; b.classList.toggle('on', !!count); }
+    lastN = count || 0; paint();
   }
   const flash = (t, err) => { S.msg = t; S.msgErr = !!err; draw(); setTimeout(() => { if(S.msg === t){ S.msg = ''; draw(); } }, 6000); };
   const val = (u, k) => (S.edits[u.id] && S.edits[u.id][k] !== undefined) ? S.edits[u.id][k] : ((u.fixed || {})[k] ?? (u.data || {})[k] ?? '');
@@ -17874,7 +17883,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
         ${phoneOk(val(u, 'phone')) ? `<a class="ug-btn" href="tel:0${esc(String(val(u, 'phone')).replace(/\D/g, '').replace(/^0/, ''))}" style="text-decoration:none">📞 اتصل</a><a class="ug-btn" target="_blank" rel="noopener" href="https://wa.me/20${esc(String(val(u, 'phone')).replace(/\D/g, '').replace(/^0/, ''))}" style="text-decoration:none">💬 واتساب</a>` : ''}</div>` : ''}</div>`;
   }
   function view(){
-    let h = `<div class="pagehead"><h1>🚨 أوردرات عاجلة</h1><p>أوردرات فيها مشاكل (رقم ناقص، عنوان ناقص...) اتبعتتلك عشان تصلّحيها. صلّحي البيانات ودوسي ✔ تم — واللي بعتها هيجيله إشعار ويرفعها.</p></div>`;
+    let h = !isUG() ? `<div class="ug-sqhead"><b>🚨 مشاكل بيانات الأوردر (عاجل)</b><span>أوردرات فيها رقم غلط / عنوان ناقص اتبعتتلك. صلّحي البيانات ودوسي ✔ تم — واللي بعتها هيجيله إشعار.</span></div>` : `<div class="pagehead"><h1>🚨 أوردرات عاجلة</h1><p>أوردرات فيها مشاكل (رقم ناقص، عنوان ناقص...) اتبعتتلك عشان تصلّحيها. صلّحي البيانات ودوسي ✔ تم — واللي بعتها هيجيله إشعار ويرفعها.</p></div>`;
     if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.${me().is_admin ? ' شغّل ملف urgent_orders.sql في SQL Editor.' : ' كلّم الأدمن.'}</div>`;
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     h += `<div class="ug-tabs">${[['mine', '📥 اللي عندي'], ['sent', '📤 اللي بعته']].concat(me().is_admin ? [['all', '👁️ الكل']] : []).map(([k, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-ugtab="${k}">${l}</button>`).join('')}</div>`;
@@ -17890,8 +17899,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     return h;
   }
   function draw(){
-    if(!isUG()) return;
-    const main = document.getElementById('main'); if(!main) return;
+    const main = host(); if(!main) return;
     // ما نعيدش الرسم وإنت بتكتب
     const a = document.activeElement; const keep = a && a.dataset && a.dataset.ug ? { id:a.dataset.ug, k:a.dataset.k, pos:a.selectionStart } : null;
     const y = scrollY; main.innerHTML = view(); scrollTo(0, y);
@@ -17909,7 +17917,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   render = function(){ _render.apply(this, arguments); if(isUG()) mount(); };
   window.addEventListener('hashchange', () => { if(isUG()) setTimeout(mount, 0); });
   const w = setInterval(() => { if(me().id && sb()){ clearInterval(w); badge(); if(isUG()) mount(); setInterval(badge, 60000); } }, 700);
-  window.Urgent = { count: async () => { const { count } = await sb().from('urgent_orders').select('id', { count:'exact', head:true }).eq('assigned_to', me().id).eq('status', 'open'); return count || 0; } };
+  window.Urgent = { paint, mountIn(){ if(!document.getElementById('sq-urg') || !me().id || !sb()) return; draw(); load(); }, count: async () => { const { count } = await sb().from('urgent_orders').select('id', { count:'exact', head:true }).eq('assigned_to', me().id).eq('status', 'open'); return count || 0; } };
 })();
 </script>
 
