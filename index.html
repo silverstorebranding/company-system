@@ -556,6 +556,9 @@ body:has(#vaBanner){padding-top:38px}
       <a class="navlink" href="#/qp-delete">📷 البوالص</a>
       <a class="navlink" href="#/pickup">📦 مراجعة البيكب</a>
       <a class="navlink" href="#/dept/warehouse">🏬 المخزن</a>
+      <a class="navlink" href="#/inv-pickup">📤 بيكب المخزن</a>
+      <a class="navlink" href="#/inv-returns">↩️ المرتجعات</a>
+      <a class="navlink" href="#/inv-new">🆕 بضاعة جديدة</a>
     </div>
     <div class="grp"><div class="grp-title">المالية</div>
       <a class="navlink" href="#/where">📍 احنا فين؟</a>
@@ -7447,6 +7450,8 @@ async function exportToSheet(btn) {
       { key:'transfers', label:'💳 التحويلات (إنستاباي / فودافون كاش)', routes:['transfers'] },
       { key:'brands', label:'🏷️ Brands', routes:['brands'] },
       { key:'dept:warehouse', label:'🏬 المخزن', routes:[] },
+      { key:'inv_returns', label:'↩️ المرتجعات (تكتب أعداد المرتجع — الإضافة للمخزن من الأدمن)', routes:['inv-returns'] },
+      { key:'inv_new', label:'🆕 بضاعة جديدة (تكتب أعداد البضاعة — الإضافة للمخزن من الأدمن)', routes:['inv-new'] },
       { key:'ads',     label:'📢 الإعلانات',  routes:['ads'] },
       { key:'compass', label:'🧭 البوصلة',    routes:['compass'] },
       { key:'qp',      label:'🚚 QP',         routes:['qp'] },
@@ -7487,6 +7492,7 @@ async function exportToSheet(btn) {
     if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 الأدمن بس
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
+    if(r === 'inv-pickup') return true;   // 📤 بيكب المخزن: كل البنات
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
     const al = allowedSet();
@@ -18134,6 +18140,220 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   window.Urgent = { paint, mountIn(){ if(!document.getElementById('sq-urg') || !me().id || !sb()) return; draw(); load(); }, count: async () => { const { count } = await sb().from('urgent_orders').select('id', { count:'exact', head:true }).eq('assigned_to', me().id).eq('status', 'open'); return count || 0; } };
 })();
 </script>
+
+<style>
+/* 📤 بيكب المخزن · ↩️ المرتجعات · 🆕 بضاعة جديدة */
+.ish-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.ish-bar select,.ish-bar input{padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:14px;background:var(--panel);color:var(--ink)}
+.ish-btn{padding:9px 16px;border:1.5px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.ish-btn.ok{background:#2f7d55;border-color:#2f7d55;color:#fff}.ish-btn.blue{background:#1d4f91;border-color:#1d4f91;color:#fff}.ish-btn.red{background:#b3423a;border-color:#b3423a;color:#fff}
+.ish-btn:disabled{opacity:.45;cursor:default}
+.ish-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.ish-tabs button{padding:8px 15px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink);font-family:inherit;font-weight:700;cursor:pointer}
+.ish-tabs button.on{background:var(--brass-d);border-color:var(--brass-d);color:#fff}
+.ish-msg{padding:10px 14px;border-radius:9px;margin-bottom:12px;background:#e3f3e8;color:#23784a}.ish-msg.err{background:#fdecea;color:#a3271a}
+.ish-grid{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-bottom:14px}
+.ish-grid table{border-collapse:collapse;width:100%;font-size:13.5px}
+.ish-grid th{background:var(--slate-l);padding:7px 6px;white-space:nowrap;position:sticky;top:0;z-index:1}
+.ish-grid td{border-top:1px solid var(--line);padding:4px 6px;text-align:center}
+.ish-grid td.nm{text-align:right;white-space:nowrap;font-weight:600}
+.ish-grid tr.bh td{color:#fff;font-weight:800;text-align:right;font-size:14.5px}
+.ish-grid input{width:58px;padding:6px 4px;border:1.5px solid var(--line);border-radius:7px;text-align:center;font-family:inherit;font-size:14px;background:var(--panel);color:var(--ink)}
+.ish-grid input.has{border-color:#2f7d55;background:#e3f3e8;font-weight:800}
+.ish-grid td.na{color:#cfc8b8}
+.ish-save{position:sticky;bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -4px 14px rgba(0,0,0,.06);z-index:3}
+.ish-ppl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.ish-ppl span{padding:6px 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel);font-size:13px}
+.ish-ppl span.posted{border-color:#2f7d55;color:#23784a}
+.ish-warn{color:#b3261e;font-weight:700}
+</style>
+<script>
+/* =====================================================================
+   📤 بيكب المخزن · ↩️ المرتجعات · 🆕 بضاعة جديدة
+   - كل بنت بتفتح الصفحة: كل أصناف المخزن (ماركة ← شكل ← مقاس) من غير أعداد، وتكتب هي العدد وتدوس 💾 حفظ
+   - الأدمن: 🔀 دمج الكل ← شيت واحد (لكل صنف: مجموع الكل + كل بنت كتبت كام) ← زرار يخرّج من المخزن / يضيف للمخزن
+   - الحفظ في app_kv: invs:<نوع>:<براند>:<يوم>:<user> = { q:{صنف:عدد}, posted:{صنف:عدد اترحّل} }
+     الترحيل بيسجّل الفرق بس (اللي اتكتب بعد آخر ترحيل) — فلو بنت زوّدت بعد الترحيل، الزيادة بس هي اللي بتترحّل
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = n => Number(n || 0).toLocaleString('ar-EG');
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const num = v => { const x = parseInt(String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, ''), 10); return isNaN(x) ? 0 : x; };
+  const T = {
+    'inv-pickup':  { k:'pickup', t:'📤 بيكب المخزن', sub:'اكتبي عدد القطع اللي خرّجتيها النهارده من كل صنف ومقاس، ودوسي 💾 حفظ. الأعداد بتتجمع عند الأدمن ويطلعها من المخزن.', post:'➖ اعمله إخراج من المخزن', dir:-1, src:null, note:'بيكب' },
+    'inv-returns': { k:'returns', t:'↩️ المرتجعات', sub:'اكتبي عدد القطع اللي رجعت من كل صنف ومقاس، ودوسي 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'return', note:'مرتجع' },
+    'inv-new':     { k:'new', t:'🆕 بضاعة جديدة', sub:'اكتبي عدد القطع اللي وصلت من كل صنف ومقاس، ودوسي 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'purchase', note:'بضاعة جديدة' }
+  };
+  const route = () => (location.hash.replace('#/', '') || 'home').split('/')[0];
+  const cur = () => T[route()];
+  const BRANDS = [{ k:'kidzzly', n:'🧸 Kidzzly' }, { k:'italy', n:'💍 Italy' }];
+  const S = { brand:(() => { try{ return localStorage.getItem('ish_brand') || 'kidzzly'; }catch(e){ return 'kidzzly'; } })(), day:ymd(new Date()), items:null, itemsBrand:'', mine:null, mineKey:'', q:{}, dirty:false, msg:'', err:false, tab:'mine', all:null, busy:false, f:'' };
+  const keyOf = (uid, k = cur().k, brand = S.brand, day = S.day) => `invs:${k}:${brand}:${day}:${uid}`;
+  const flash = (t, e) => { S.msg = t; S.err = !!e; draw(); setTimeout(() => { if(S.msg === t){ S.msg = ''; draw(); } }, 7000); };
+
+  // 🧸 اسم الصنف "ماركة — شكل — مقاس X" ← ماركة / شكل / مقاس
+  function parseItem(i){
+    const m = /^(.*?)\s*—\s*مقاس\s*(.+)$/.exec(String(i.name || '')), p = m ? m[1].trim() : String(i.name || ''), z = m ? m[2].trim() : '';
+    const parts = p.split(/\s+—\s+/);
+    return parts.length >= 2 ? { b:parts[0].trim(), d:parts.slice(1).join(' — ').trim(), z } : { b:i.category || 'أصناف', d:p, z };
+  }
+  async function loadItems(){
+    if(S.itemsBrand === S.brand && S.items) return;
+    S.items = null; draw();
+    let out = []; for(let f = 0; ; f += 1000){ const { data, error } = await sb().from('inv_stock').select('*').eq('brand', S.brand).order('name').range(f, f + 999);
+      if(error){ S.items = []; return flash('مقدرناش نجيب أصناف المخزن: ' + error.message, true); }
+      out = out.concat(data || []); if(!data || data.length < 1000) break; }
+    S.items = out.filter(i => i.active !== false).map(i => ({ ...i, ...parseItem(i) })); S.itemsBrand = S.brand;
+  }
+  async function loadMine(){
+    const k = keyOf(me().id); if(S.mineKey === k && S.mine) return;
+    const { data, error } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle();
+    if(error){ S.mine = {}; return flash('مقدرناش نجيب اللي كتبتيه: ' + error.message, true); }
+    S.mine = (data && data.value) || {}; S.mineKey = k; S.q = { ...(S.mine.q || {}) }; S.dirty = false;
+  }
+  async function loadAll(){
+    const pre = `invs:${cur().k}:${S.brand}:${S.day}:`;
+    const { data, error } = await sb().from('app_kv').select('key, value, updated_at').like('key', pre + '%');
+    if(error){ S.all = []; return flash('مقدرناش نجيب الشيتات: ' + error.message, true); }
+    S.all = (data || []).map(r => ({ key:r.key, uid:r.key.slice(pre.length), at:r.updated_at, ...(r.value || {}) }));
+  }
+  async function save(){
+    if(!S.dirty) return flash('مفيش تغيير تحفظيه.');
+    S.busy = true; draw();
+    const q = {}; Object.entries(S.q).forEach(([id, n]) => { n = num(n); if(n > 0) q[id] = n; });
+    const value = { ...(S.mine || {}), uid:me().id, name: me().full_name || me().username || '', q, at:new Date().toISOString() };
+    const { error } = await sb().from('app_kv').upsert({ key:keyOf(me().id), value, updated_at:new Date().toISOString(), updated_by_name:value.name });
+    S.busy = false;
+    if(error) return flash('❌ ماتحفظش: ' + error.message, true);
+    S.mine = value; S.q = { ...q }; S.dirty = false;
+    flash(`✅ اتحفظ — ${fmt(Object.values(q).reduce((a, n) => a + n, 0))} قطعة في ${Object.keys(q).length} صنف.`);
+  }
+  // 🔀 الدمج: لكل صنف ← المجموع + اللي اترحّل قبل كده + الفرق اللي لسه هيترحّل
+  function merged(){
+    const by = {};
+    (S.all || []).forEach(sh => { Object.entries(sh.q || {}).forEach(([id, n]) => { const x = by[id] = by[id] || { tot:0, posted:0, who:[] }; x.tot += num(n); x.who.push([sh.name || '؟', num(n)]); });
+      Object.entries(sh.posted || {}).forEach(([id, n]) => { const x = by[id] = by[id] || { tot:0, posted:0, who:[] }; x.posted += num(n); }); });
+    return by;
+  }
+  async function post(){
+    if(!me().is_admin) return flash('الأدمن بس اللي يقدر يعمل ده.', true);
+    const C = cur(), M = merged(), items = S.items || [], byId = {}; items.forEach(i => byId[i.id] = i);
+    const L = Object.entries(M).map(([id, x]) => ({ id, d:x.tot - x.posted, it:byId[id] })).filter(x => x.d && x.it);
+    if(!L.length) return flash('مفيش حاجة جديدة تترحّل — كله اترحّل قبل كده.', true);
+    const short = C.dir < 0 ? L.filter(x => x.d > Number(x.it.qty || 0)) : [];
+    const pcs = L.reduce((a, x) => a + x.d, 0);
+    if(!confirm(`${C.dir < 0 ? 'هيخرج من' : 'هيدخل'} المخزن ${fmt(pcs)} قطعة في ${L.length} صنف (يوم ${S.day}).${short.length ? `\n⚠️ ${short.length} صنف العدد أكبر من الموجود في المخزن.` : ''}\nتكمل؟`)) return;
+    S.busy = true; draw();
+    const by = me().full_name || me().username || '';
+    const rows = L.map(x => { const q = x.d * C.dir;   // الإخراج بيتسجّل بالسالب (زي صفحة المخزن)
+      const r = { item_id:Number(x.id), kind: q < 0 ? 'out' : 'in', qty:q, note:`${C.note} ${S.day}`, created_by_name:by };
+      if(q > 0) r.source = C.dir < 0 ? 'other' : C.src;
+      if(q > 0 && C.src === 'purchase' && x.it.cost != null) r.unit_cost = Number(x.it.cost);
+      return r; });
+    const { error } = await sb().from('inv_moves').insert(rows);
+    if(error){ S.busy = false; return flash('❌ ماتسجلش في المخزن: ' + error.message, true); }
+    // كل شيت: اللي اترحّل = اللي مكتوب دلوقتي
+    for(const sh of S.all || []){ const v = { uid:sh.uid, name:sh.name, q:sh.q || {}, at:sh.at, posted:{ ...(sh.q || {}) }, postedAt:new Date().toISOString(), postedBy:by };
+      await sb().from('app_kv').upsert({ key:sh.key, value:v, updated_at:new Date().toISOString(), updated_by_name:by }); }
+    S.busy = false; S.itemsBrand = ''; await loadItems(); await loadAll();
+    flash(`✅ اتسجل في المخزن: ${C.dir < 0 ? 'خرج' : 'دخل'} ${fmt(pcs)} قطعة في ${L.length} صنف.`);
+  }
+  function xlsx(){
+    if(!window.XLSX) return flash('مكتبة Excel مش متحمّلة، اعمل Refresh.', true);
+    const M = merged(), ppl = (S.all || []).map(s => s.name || '؟');
+    const rows = (S.items || []).filter(i => M[i.id] && M[i.id].tot).map(i => { const o = { 'الماركة':i.b, 'الشكل':i.d, 'المقاس':i.z, 'المجموع':M[i.id].tot };
+      ppl.forEach(p => o[p] = (M[i.id].who.find(w => w[0] === p) || [0, 0])[1] || ''); o['في المخزن'] = Number(i.qty || 0); return o; });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), cur().k); XLSX.writeFile(wb, `${cur().t.replace(/^\S+\s/, '')} ${S.brand} ${S.day}.xlsx`);
+  }
+
+  // 🧱 الشبكة: ماركة ← شكل (صف) ← مقاس (عمود)
+  function grid(cell, opt = {}){
+    const items = (S.items || []).filter(i => !S.f || (i.b + ' ' + i.d).includes(S.f.trim()));
+    if(!items.length) return '<p style="color:var(--muted)">مفيش أصناف.</p>';
+    const zs = [...new Set(items.map(i => i.z))].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999) || a.localeCompare(b));
+    const brands = {}; items.forEach(i => { const B = brands[i.b] = brands[i.b] || {}; (B[i.d] = B[i.d] || {})[i.z] = i; });
+    const BC = { 'ديفاكتو':'#c0392b', 'ال سي':'#2f7d55', 'الو':'#8a4fb0', 'بيبو':'#d4789c', 'سبايدر مان':'#1d4f91' };
+    let h = `<div class="ish-grid" style="max-height:${opt.h || 620}px"><table><tr><th style="text-align:right">الشكل</th>${zs.map(z => `<th>${z ? 'مقاس ' + esc(z) : '—'}</th>`).join('')}${opt.tot ? '<th>المجموع</th>' : ''}</tr>`;
+    let any = false;
+    Object.keys(brands).sort((a, b) => a.localeCompare(b, 'ar')).forEach(b => {
+      let rows = '', bt = 0;
+      Object.keys(brands[b]).sort((a, c) => a.localeCompare(c, 'ar')).forEach(d => {
+        const row = brands[b][d]; let t = 0;
+        const tds = zs.map(z => { const it = row[z]; if(!it) return '<td class="na">·</td>'; const c = cell(it); t += c.n || 0; return `<td>${c.h}</td>`; }).join('');
+        if(opt.skipEmpty && !t) return;   // 🔀 الشيت المدموج: الأصناف اللي ليها أعداد بس
+        bt += t; rows += `<tr><td class="nm">${esc(d)}</td>${tds}${opt.tot ? `<td><b>${t ? fmt(t) : ''}</b></td>` : ''}</tr>`;
+      });
+      if(!rows) return; any = true;
+      h += `<tr class="bh"><td colspan="${zs.length + 1 + (opt.tot ? 1 : 0)}" style="background:${BC[b] || '#7a7466'}">${esc(b)}${opt.tot && bt ? ` <small style="font-weight:500;opacity:.9">· ${fmt(bt)} قطعة</small>` : ''}</td></tr>` + rows;
+    });
+    if(!any) return '<p style="color:var(--muted)">مفيش أعداد لسه.</p>';
+    return h + '</table></div>';
+  }
+  function view(){
+    const C = cur(), admin = !!me().is_admin, canMerge = admin || C.k !== 'pickup';
+    let h = `<div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
+    if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
+    h += `<div class="ish-bar"><select id="ishBrand">${BRANDS.map(b => `<option value="${b.k}" ${S.brand === b.k ? 'selected' : ''}>${b.n}</option>`).join('')}</select>
+      <input type="date" id="ishDay" value="${S.day}"><input type="search" id="ishF" placeholder="🔍 دوّري على شكل..." value="${esc(S.f)}" style="flex:1;min-width:160px"></div>`;
+    if(canMerge) h += `<div class="ish-tabs"><button class="${S.tab === 'mine' ? 'on' : ''}" data-ishtab="mine">✍️ اللي هكتبه أنا</button><button class="${S.tab === 'all' ? 'on' : ''}" data-ishtab="all">🔀 دمج كل ${C.k === 'pickup' ? 'البيكب' : 'الشيتات'}</button></div>`;
+    if(!S.items) return h + '<p style="color:var(--muted)">⏳ بيحمّل أصناف المخزن...</p>';
+    if(S.tab === 'all' && canMerge){
+      if(!S.all) return h + '<p style="color:var(--muted)">⏳ بيجمع الشيتات...</p>';
+      const M = merged(), tot = Object.values(M).reduce((a, x) => a + x.tot, 0), pend = Object.values(M).reduce((a, x) => a + x.tot - x.posted, 0), byId = {}; S.items.forEach(i => byId[i.id] = i);
+      const short = C.dir < 0 ? Object.entries(M).filter(([id, x]) => byId[id] && x.tot - x.posted > Number(byId[id].qty || 0)).length : 0;
+      h += `<div class="ish-ppl">${(S.all || []).length ? S.all.map(sh => { const n = Object.values(sh.q || {}).reduce((a, x) => a + num(x), 0), p = Object.values(sh.posted || {}).reduce((a, x) => a + num(x), 0);
+        return `<span class="${n && n === p ? 'posted' : ''}">👤 ${esc(sh.name || '؟')}: <b>${fmt(n)}</b> قطعة${p ? ` · اترحّل ${fmt(p)}` : ''}</span>`; }).join('') : '<span>لسه محدش كتب حاجة في اليوم ده.</span>'}</div>`;
+      h += `<p>المجموع: <b>${fmt(tot)}</b> قطعة · لسه ماترحّلش: <b style="color:${pend ? '#b3423a' : '#2f7d55'}">${fmt(pend)}</b>${short ? ` · <span class="ish-warn">⚠️ ${short} صنف العدد أكبر من الموجود في المخزن (متعلّم بالأحمر)</span>` : ''}</p>`;
+      h += grid(it => { const x = M[it.id]; if(!x || !x.tot) return { h:'', n:0 }; const p = x.tot - x.posted, bad = C.dir < 0 && p > Number(it.qty || 0);
+        return { n:x.tot, h:`<b title="${esc(x.who.map(w => w[0] + ': ' + w[1]).join('\n'))}" style="${bad ? 'color:#b3261e' : ''}">${fmt(x.tot)}</b>${x.posted ? `<div style="font-size:11px;color:#2f7d55">✔ ${fmt(x.posted)}</div>` : ''}` }; }, { tot:true, h:560, skipEmpty:true });
+      h += `<div class="ish-save"><button class="ish-btn" data-ish="xlsx">⬇️ Excel</button><button class="ish-btn" data-ish="reload">🔄 حدّث</button>
+        ${admin ? `<button class="ish-btn ${C.dir < 0 ? 'red' : 'ok'}" data-ish="post" ${S.busy || !pend ? 'disabled' : ''}>${S.busy ? '⏳' : C.post} (${fmt(pend)} قطعة)</button>` : '<span style="color:var(--muted);font-size:13px">الإضافة للمخزن من الأدمن بس.</span>'}
+        <span style="font-size:12px;color:var(--muted)">حط الماوس على الرقم تشوف كل بنت كتبت كام · ✔ = اترحّل</span></div>`;
+      return h;
+    }
+    if(!S.mine) return h + '<p style="color:var(--muted)">⏳ ...</p>';
+    const myTot = Object.values(S.q).reduce((a, n) => a + num(n), 0);
+    h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${it.id}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true });
+    const p = Object.values(S.mine.posted || {}).reduce((a, x) => a + num(x), 0);
+    h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>
+      <span>إجمالي اللي كتبتيه: <b id="ishMyTot">${fmt(myTot)}</b> قطعة</span>${S.dirty ? '<span style="color:#b3423a;font-weight:700">● فيه تغيير مش محفوظ</span>' : ''}${p ? `<span style="color:#2f7d55;font-size:13px">✔ اترحّل منه ${fmt(p)}</span>` : ''}</div>`;
+    return h;
+  }
+  function draw(){
+    if(!cur()) return;
+    const main = document.getElementById('main'); if(!main) return;
+    const a = document.activeElement, keep = a && a.dataset && a.dataset.ishq ? a.dataset.ishq : (a && a.id === 'ishF' ? 'F' : null), y = scrollY, gs = (main.querySelector('.ish-grid') || {}).scrollTop || 0;
+    main.innerHTML = view(); scrollTo(0, y); const g = main.querySelector('.ish-grid'); if(g) g.scrollTop = gs;
+    if(keep){ const e = keep === 'F' ? main.querySelector('#ishF') : main.querySelector(`[data-ishq="${keep}"]`); if(e){ e.focus(); try{ const l = e.value.length; e.setSelectionRange(l, l); }catch(_){} } }
+    const go = async () => { await loadItems(); if(S.tab === 'all') await loadAll(); else await loadMine(); draw(); };
+    const leave = () => !S.dirty || confirm('فيه أعداد مش محفوظة — تكمل من غير حفظ؟');
+    const bs = main.querySelector('#ishBrand'); if(bs) bs.onchange = () => { if(!leave()){ bs.value = S.brand; return; } S.brand = bs.value; try{ localStorage.setItem('ish_brand', S.brand); }catch(e){} S.mine = null; S.all = null; go(); };
+    const dy = main.querySelector('#ishDay'); if(dy) dy.onchange = () => { if(!dy.value || !leave()){ dy.value = S.day; return; } S.day = dy.value; S.mine = null; S.all = null; go(); };
+    const f = main.querySelector('#ishF'); if(f) f.oninput = () => { S.f = f.value; draw(); };
+    main.querySelectorAll('[data-ishtab]').forEach(b => b.onclick = () => { if(S.tab === b.dataset.ishtab) return; if(b.dataset.ishtab === 'all' && !leave()) return; S.tab = b.dataset.ishtab; S.all = null; if(S.tab === 'mine'){ S.mine = null; } draw(); go(); });
+    main.querySelectorAll('[data-ishq]').forEach(el => el.oninput = () => { el.value = el.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+      S.q[el.dataset.ishq] = el.value; S.dirty = true; el.classList.toggle('has', !!num(el.value));
+      const t = main.querySelector('#ishMyTot'); if(t) t.textContent = fmt(Object.values(S.q).reduce((a, n) => a + num(n), 0)); });
+    main.querySelectorAll('[data-ish]').forEach(b => b.onclick = async () => { const k = b.dataset.ish;
+      if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
+  }
+  function mount(){
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + route()));
+    if(!me().id || !sb()) return;
+    if(S.route !== route()){ S.route = route(); S.mine = null; S.all = null; S.tab = 'mine'; S.q = {}; S.dirty = false; S.mineKey = ''; }
+    draw(); (async () => { await loadItems(); if(S.tab === 'all') await loadAll(); else await loadMine(); draw(); })();
+  }
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); if(cur()) mount(); };
+  window.addEventListener('hashchange', () => { if(cur()) setTimeout(mount, 0); });
+  window.addEventListener('beforeunload', e => { if(cur() && S.dirty){ e.preventDefault(); e.returnValue = ''; } });
+  const w = setInterval(() => { if(me().id && sb()){ clearInterval(w); if(cur()) mount(); } }, 700);
+})();
+</script>
+
 
 <style>
 /* 🛵 مناديب الدفع المقدم */
