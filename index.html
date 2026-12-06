@@ -23055,6 +23055,27 @@ table.cs tr.cs-open td{background:#fff7dd}
 .ol-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:8px}
 .ol-set select{padding:4px 6px;border:1px solid var(--line);border-radius:7px;font-family:inherit;background:var(--panel);color:var(--ink)}
 @media (max-width:700px){.ol-wrap{aspect-ratio:auto;height:640px}.ol-p{transform:scale(.8)}.ol-zone{font-size:12px}}
+.oc{margin-top:12px;text-align:center}
+.oc-dh{font-weight:800;font-size:15px;margin-bottom:8px}.oc-dh small{font-weight:600;color:var(--muted);font-size:12px}
+.oc-top{display:inline-block;background:#1f3d36;color:#fff;border-radius:14px;padding:10px 14px;max-width:100%}.oc-top .oc-dh small{color:#cfe3dc}
+.oc-v{width:2px;height:18px;background:var(--line);margin:0 auto}
+.oc-h{height:2px;background:var(--line);margin:0 25%}
+.oc-ds{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.oc-d{border:1.5px solid var(--line);border-radius:14px;padding:10px;background:var(--panel);position:relative}
+.oc-d:before{content:"";position:absolute;top:-16px;left:50%;width:2px;height:16px;background:var(--line)}
+.oc-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.oc-row.team{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.oc-p{background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:7px 8px;min-width:150px;text-align:center}
+.oc-p.boss{border-color:#b08d57;background:#fbf6ec;box-shadow:0 2px 8px rgba(176,141,87,.25)}
+.oc-p.in{border-inline-start:4px solid #2f7d55}
+.oc-n{font-weight:800;font-size:13.5px}.oc-n i{font-style:normal;font-size:10px}
+.oc-r{font-size:11.5px;color:#8a6a2a;font-weight:700}
+.oc-ed{display:flex;gap:4px;justify-content:center;margin-top:5px}.oc-ed select{font-size:11.5px;padding:2px;max-width:105px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.oc-none{font-size:12.5px;color:var(--muted);padding:4px}
+.oc-hid{margin-top:14px;border-top:1px dashed var(--line);padding-top:10px;opacity:.8}.oc-hid b{display:block;font-size:13px;margin-bottom:6px}
+.oc-tip{font-size:12px;color:var(--muted);margin-top:10px}
+:root[data-theme="dark"] .oc-p.boss{background:#3a3020;color:#f3ead8}:root[data-theme="dark"] .oc-r{color:#e0c48a}
+@media(max-width:700px){.oc-ds{grid-template-columns:1fr}.oc-h{display:none}.oc-d:before{display:none}}
 </style>
 <script>
 (function(){
@@ -23203,9 +23224,25 @@ table.cs tr.cs-open td{background:#fff7dd}
       ${P.filter(p => present(p) && zoneOf(p) !== 'mgmt' || present(p)).map(p => { const s = L[p.id]; return s && s.z !== 'door' && s.z !== 'brk' && s.z !== 'balc' ? `<div class="ol-desk" style="left:${s.x - 3.5}%;top:${s.y + 1}%"></div>` : ''; }).join('')}
       ${P.map(p => L[p.id] ? person(p, L[p.id]) : '').join('')}</div></div>
       <div class="ol-legend"><span>🟢 الرقم على الكتف = أوردرات النهارده</span><span>🧩 = مشاكل أوردرات سجلتها النهارده</span><span>المشي والقعدات في الكوفي كورنر والبلكونة (كلام / ضحك / خناق هزار / هاي فايف 🙌) شكل بس — الكلام اللي فوق الراس هو الحقيقي</span>${S.at ? `<span>🕒 آخر تحديث ${hm(S.at)}</span>` : ''}</div>`;
-    if(me().is_admin) h += `<details class="card ol-set" style="margin-top:12px" ${S.set ? 'open' : ''} id="olSet"><summary style="cursor:pointer;font-weight:800">⚙️ كل واحدة في أنهي قسم</summary>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:10px">${S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => `<label style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13.5px">${esc(p.name)}
-        <span style="display:flex;gap:4px"><select data-olg="${esc(p.id)}">${[['f', '👧'], ['boss', '👩‍💼 مديرة'], ['m', '👦']].map(([k, l]) => `<option value="${k}" ${gOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${zoneOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></span></label>`).join('')}</div></details>`;
+    // 🏢 الهيكل الوظيفي: الإدارة فوق ← تحتها الأقسام (المديرة في الأول وتحتها الفريق) — والأدمن يغيّر القسم والدور من نفس الكارت
+    if(me().is_admin){
+      const card = p => { const bs = isBoss(p), z = zoneOf(p);
+        return `<div class="oc-p${bs ? ' boss' : ''}${present(p) ? ' in' : ''}"><div class="oc-n">${bs ? '👩‍💼' : gOf(p) === 'm' ? '👦' : '👧'} ${esc(p.name)}${present(p) ? ' <i title="في المكتب دلوقتي">🟢</i>' : ''}</div>
+          ${bs ? '<div class="oc-r">مديرة</div>' : z === 'mgmt' ? '<div class="oc-r">إدارة</div>' : ''}
+          <div class="oc-ed"><select data-olg="${esc(p.id)}">${[['f', '👧 موظفة'], ['boss', '👩‍💼 مديرة'], ['m', '👦 موظف']].map(([k, l]) => `<option value="${k}" ${gOf(p) === k ? 'selected' : ''}>${l}</option>`).join('')}</select><select data-olz="${esc(p.id)}">${ZONE_OPTS.map(([k, l]) => `<option value="${k}" ${z === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>`; };
+      const byName = (a, b) => a.name.localeCompare(b.name, 'ar'), in_ = z => S.people.filter(p => zoneOf(p) === z).sort(byName);
+      const mg = in_('mgmt'), hid = in_('hide');
+      const dept = (z, l) => { const L = in_(z), B = L.filter(isBoss), T = L.filter(p => !isBoss(p));
+        return `<div class="oc-d"><div class="oc-dh">${l} <small>${L.length} · 🟢 ${L.filter(present).length} في المكتب</small></div>
+          ${B.length ? `<div class="oc-row">${B.map(card).join('')}</div>` : '<div class="oc-none">مفيش مديرة للقسم ده</div>'}
+          ${T.length ? `<div class="oc-v"></div><div class="oc-row team">${T.map(card).join('')}</div>` : ''}</div>`; };
+      h += `<details class="card ol-set" style="margin-top:12px" ${S.set ? 'open' : ''} id="olSet"><summary style="cursor:pointer;font-weight:800">🏢 الهيكل الوظيفي</summary>
+        <div class="oc"><div class="oc-top"><div class="oc-dh">👔 الإدارة <small>${mg.length}</small></div><div class="oc-row">${mg.map(card).join('') || '<div class="oc-none">—</div>'}</div></div>
+          <div class="oc-v"></div><div class="oc-h"></div>
+          <div class="oc-ds">${dept('cs', '💬 خدمة العملاء')}${dept('prep', '📦 التجهيز')}</div>
+          ${hid.length ? `<div class="oc-hid"><b>🙈 مش ظاهرين في المكتب (${hid.length})</b><div class="oc-row">${hid.map(card).join('')}</div></div>` : ''}
+          <div class="oc-tip">غيّر الدور (موظفة / مديرة / موظف) أو القسم من تحت أي اسم — بيتحفظ على طول ويتغيّر في المكتب فوق.</div></div></details>`;
+    }
     return h;
   }
   async function setZone(id, z){
