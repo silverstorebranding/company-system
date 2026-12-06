@@ -13508,8 +13508,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     });
     E.ptrLoaded = true;
   }
-  async function savePtr(src, kind, n){
+  async function savePtr(src, kind, n, force){
     const by = me().full_name || me().username || '';
+    // 🛡️ العلامة عمرها ما ترجع لورا من جهاز فاتح من بدري (كان بيرجّع أوردرات اترفعت خلاص) — إلا لو إنت اللي غيّرتها بإيدك
+    if(!force){ try{ const { data:cur } = await sbc().from('app_kv').select('value').eq('key', kvKey(src, kind)).maybeSingle(); const c = Number(cur && cur.value && cur.value.n) || 0;
+      if(c >= n){ P(src)[kind] = c; return true; } }catch(e){} }
     const { error } = await sbc().from('app_kv').upsert({ key: kvKey(src, kind), value:{ n }, updated_at:new Date().toISOString(), updated_by_name:by });
     if(!error){ const p = P(src); p[kind] = n; p.at = new Date().toISOString(); p.by = by; }
     return !error;
@@ -13533,7 +13536,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const p = P(src); return Number(n) > Number(p[kind === 'seq' ? 'seq' : 'xid'] || 0);
   }
   async function saveDone(keys){
-    await loadDone();
+    // 🛡️ دايمًا بنقرا الليستة من جديد قبل الحفظ — عشان جهاز تاني (أو صفحة فاتحة من بدري) مايمسحش اللي اتسجل بعدها
+    const old = DONE; DONE = null; await loadDone(); if(old) old.forEach(k => DONE.add(k));
     keys.forEach(k => DONE.add(String(k)));
     const list = [...DONE].filter(stillNeeded).slice(-3000);
     DONE = new Set(list);
@@ -13558,6 +13562,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const all = (data && data.value && data.value.list) || [], list = all.filter(r => !ids.some(id => String(id) === String(r.id)));
     if(list.length !== all.length) await sbc().from('app_kv').upsert({ key:'up_requeue', value:{ list }, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
   }
+  // 🔄 قبل كل "هات الأوردرات": العلامات واللي اترفع بيتقروا من جديد (مش من ذاكرة الصفحة)
+  async function freshMarks(){ DONE = null; try{ await loadDone(); }catch(e){} try{ await loadPtr(); }catch(e){} try{ await loadSquadPtr(); }catch(e){} }
   const notDone = rows => E.showOld ? rows : rows.filter(r => !DONE || !DONE.has(skipKey(r)));
 
   /* =====================================================================
@@ -13580,8 +13586,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     });
     SQ.loaded = true;
   }
-  async function saveSquadPtr(at){
+  async function saveSquadPtr(at, force){
     const by = me().full_name || me().username || '';
+    if(!force){ try{ const { data:cur } = await sbc().from('app_kv').select('value').eq('key', SQ_KV).maybeSingle(); const c = cur && cur.value && cur.value.at;
+      if(c && new Date(c) >= new Date(at)){ SQ.at = c; return; } }catch(e){} }
     const { error } = await sbc().from('app_kv').upsert({ key:SQ_KV, value:{ at }, updated_at:new Date().toISOString(), updated_by_name:by });
     if(!error){ SQ.at = at; SQ.by = by; SQ.updated = new Date().toISOString(); }
   }
@@ -13643,7 +13651,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   async function fetchSquad(){
     E.loading = true; E.err = ''; draw();
     try{ await connect(); }catch(e){}
-    try{ await loadDone(); const rows = notDone(await squadRows()); E.loading = false; easyFinish(rows, 'من Squad'); S.msg += reqDiag(); draw(); }
+    try{ await freshMarks(); const rows = notDone(await squadRows()); E.loading = false; easyFinish(rows, 'من Squad'); S.msg += reqDiag(); draw(); }
     catch(e){ E.loading = false; E.err = 'مقدرناش نجيب أوردرات Squad: ' + e.message; draw(); }
   }
   async function advanceSquad(){
@@ -13721,7 +13729,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(p.seq){ // 🩹 لو الرقم أكبر من آخر أوردر وصل للمصدر ده → يرجع صفر
       const { data: mx } = await filt(sbc().from('easy_orders').select('seq')).order('seq', { ascending:false }).limit(1);
       const maxSeq = mx && mx[0] ? Number(mx[0].seq) : 0;
-      if(p.seq > maxSeq) await savePtr(src, 'seq', 0);
+      if(p.seq > maxSeq) await savePtr(src, 'seq', 0, true);
     }
     // ⚠️ كان فيه حد 500 أوردر — لو فيه أوردرات قديمة اترفعت ومتحدّثش العلامة، الجديد كان بيتقطع. دلوقتي بيجيب كله صفحة صفحة
     let data = [], from = 0;
@@ -15364,8 +15372,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   async function fetchEasy(){
     E.loading = true; E.err = ''; draw();
     try{ await connect(); }catch(e){}
-    if(!E.ptrLoaded) await loadPtr();
-    try{ await loadDone(); const rows = notDone(await sourceRows(S.src)); E.loading = false; easyFinish(rows, 'من ' + (srcOf(S.src) || {}).label); }
+    try{ await freshMarks(); const rows = notDone(await sourceRows(S.src)); E.loading = false; easyFinish(rows, 'من ' + (srcOf(S.src) || {}).label); }
     catch(e){ E.loading = false; easyErr(e); draw(); }
   }
   // 📦 الكل: كل مصادر EasyOrders + أوردرات Squad اللي اتلصقت ولسه ماترفعتش
@@ -15373,9 +15380,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     E.loading = true; E.err = ''; S.sum = null; draw();
     try{ await connect(); }catch(e){}
     try{ if(!E.srcLoaded) await loadSources(); }catch(e){}
-    if(!E.ptrLoaded) await loadPtr();
     let rows = [], errs = [];
-    await loadDone();
+    await freshMarks();
     const RAW = {};   // 📍 كام أوردر جه بعد "وقفنا فين" لكل مصدر (قبل ما نشيل اللي اترفع أو اتشال قبل كده)
     for(const src of SOURCES){
       try{ const L = await sourceRows(src.key); RAW[src.label] = { n:L.length, last:L.length ? L[L.length - 1].orderAt : null }; rows = rows.concat(L); }catch(e){ errs.push(src.label + ': ' + e.message); }
@@ -16607,7 +16613,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       const v = prompt('هات أوردرات Squad اللي اتسجلت من تاريخ (اكتبه كده: 2026-10-14) — الأوردرات من أول اليوم ده هتظهر:', ymd(new Date()));
       if(!v || !/^\d{4}-\d{2}-\d{2}$/.test(v.trim())) return;
       const d = new Date(v.trim() + 'T00:00:00'); d.setMilliseconds(-1);
-      await saveSquadPtr(d.toISOString()); S.rows = null; draw();
+      await saveSquadPtr(d.toISOString(), true); S.rows = null; draw();
     };
     // ⚙️ المصادر
     document.querySelectorAll('[data-srcf]').forEach(el => el.oninput = () => { const [i, k] = el.dataset.srcf.split('.'); E.srcDraft[Number(i)][k] = el.value; });
@@ -16632,7 +16638,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upPtrEdit')) $('upPtrEdit').onclick = async () => {
       // ✏️ بيغيّر رقم ملف الإكسل بس — رقم الأوردرات التلقائية بيتظبط لوحده
       const v = prompt('آخر رقم أوردر اتاخد من ملف الإكسل بتاع ' + ((srcOf(S.src) || {}).label || '') + ' (رقم ID). الأوردرات اللي رقمها بعده هي اللي هتظهر:', P(S.src).xid || '');
-      if(v !== null && v.trim() !== '' && !isNaN(digits(v))) await savePtr(S.src, 'xid', Number(digits(v)));
+      if(v !== null && v.trim() !== '' && !isNaN(digits(v))) await savePtr(S.src, 'xid', Number(digits(v)), true);
       draw();
     };
     document.querySelectorAll('[data-upf]').forEach(el => {
