@@ -17803,7 +17803,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 .ug-sheet td.n{color:var(--muted);text-align:center}.ug-sheet td.src{white-space:nowrap;font-size:12.5px}
 .ug-sheet td.pb{color:#a3271a;font-weight:700;font-size:12.5px;min-width:120px}
 .ug-sheet input{width:100%;min-width:80px;box-sizing:border-box;padding:6px 7px;border:1.5px solid var(--line);border-radius:7px;font-family:inherit;font-size:13px;background:var(--panel);color:var(--ink)}
-.ug-sheet td.w input{min-width:160px}.ug-sheet input.bad{border-color:#c0392b;background:#fdecea}
+.ug-sheet td.w input{min-width:160px}
+.ug-sheet td.ph input{min-width:150px;font-size:14.5px;font-weight:700;letter-spacing:.5px}
+.ug-sheet .ug-pherr{color:#c0392b !important;font-weight:700;font-size:12px !important;margin-top:3px}
+.ug-sheet td.pb{min-width:90px !important;white-space:nowrap}.ug-sheet input.bad{border-color:#c0392b;background:#fdecea}
 .ug-sheet td.act{white-space:nowrap}.ug-sheet td.act .ug-btn{padding:5px 9px;font-size:12.5px;margin:1px;text-decoration:none}
 .ug-sheet.done{opacity:.85}
 .ug-old{margin-top:16px;border:1px dashed var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
@@ -17901,16 +17904,41 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   const SRC_NAMES = { dream:'🌐 Dream Easy', care:'🌐 Care Easy', kidzzly:'🌐 Kidzzly Easy', socky:'🌐 Socky Easy', restore:'♻️ اتمسحت قبل كده' };
   const srcOfU = D => D.srcLabel || (D.srcKey === 'squad' ? '🏆 Squad · ' + (D.page || '') : SRC_NAMES[D.srcKey] || (D.srcKey ? '🌐 ' + D.srcKey : '—'));
   const tm = t => t ? new Date(t).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+  // ✂️ المشكلة مختصرة — ومشكلة الموبايل بتتكتب تحت خانة الموبايل نفسها
+  const digitsOf = p => String(p || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^20(?=1\d{9}$)/, '');
+  function phoneErr(p){
+    const d = digitsOf(p); if(!d) return 'موبايل فاضي';
+    if(phoneOk(p)) return '';
+    const core = d.replace(/^0/, '');
+    if(core.length < 10) return `موبايل ناقص (${d.length} رقم)`;
+    if(core.length > 10) return `موبايل زيادة (${d.length} رقم)`;
+    return 'موبايل غلط (لازم 010/011/012/015)';
+  }
+  function shortProb(u){
+    const out = [];
+    String(u.problem || '').replace(/\([^)]*\)/g, '').replace(/—[^،,]*/g, '').split(/[،,]\s*/).map(x => x.trim()).filter(Boolean).forEach(p => {
+      if(/موبايل|الرقم/.test(p)) return;   // بتظهر تحت خانة الموبايل
+      let t = p;
+      if(/العنوان كلمة|العنوان.*(ناقص|قصير|فاضي)/.test(p)) t = 'عنوان ناقص';
+      else if(/الاسم/.test(p)) t = 'اسم غلط';
+      else if(/notes/i.test(p)) t = 'notes فاضية';
+      else if(/مرفوع في QP/.test(p)) t = 'مرفوع في QP قبل كده';
+      else if(t.length > 28) t = t.slice(0, 28) + '…';
+      if(!out.includes(t)) out.push(t);
+    });
+    return out;
+  }
   function rowOpen(u, n){
     const D = u.data || {};
-    const inp = (k, extra = '') => `<td class="${k === 'address' || k === 'contents' ? 'w' : ''}"><input data-ug="${u.id}" data-k="${k}" value="${esc(val(u, k))}" ${extra}
-      class="${(k === 'phone' && !phoneOk(val(u, k))) || ((k === 'address' || k === 'name') && !String(val(u, k)).trim()) ? 'bad' : ''}"></td>`;
+    const inp = (k, extra = '') => `<td class="${k === 'address' || k === 'contents' ? 'w' : k === 'phone' ? 'ph' : ''}"><input data-ug="${u.id}" data-k="${k}" value="${esc(val(u, k))}" ${extra}
+      class="${(k === 'phone' && !phoneOk(val(u, k))) || ((k === 'address' || k === 'name') && !String(val(u, k)).trim()) ? 'bad' : ''}">${k === 'phone' ? `<small class="ug-pherr" data-pherr="${u.id}">${esc(phoneErr(val(u, k)))}</small>` : ''}</td>`;
+    const sp = shortProb(u);
     const ph = String(val(u, 'phone')).replace(/\D/g, '').replace(/^0/, '');
     return `<tr><td class="n">${n}</td><td class="act"><button class="ug-btn ok" data-ugdone="${u.id}" title="البيانات اتعدّلت مظبوط">✔ تمام</button>
         ${phoneOk(val(u, 'phone')) ? `<a class="ug-btn" href="tel:0${esc(ph)}" title="اتصل">📞</a><a class="ug-btn" target="_blank" rel="noopener" href="https://wa.me/20${esc(ph)}" title="واتساب">💬</a>` : ''}
         <button class="ug-btn no" data-ugfail="${u.id}" title="مينفعش يتعدّل (العميلة لغت / مش بترد)">❌</button></td><td class="src">${esc(srcOfU(D))}${D.agent ? `<small>👤 ${esc(D.agent)}</small>` : ''}<small>🛒 الأوردر: ${esc(tm(D.orderAt) || '—')}</small><small style="color:#a3271a">📨 اتبعت ${esc(tm(u.created_at))}${u.from_name ? ' · من ' + esc(u.from_name) : ''}</small></td>
-      <td class="pb">${esc(u.problem || 'محتاج مراجعة')}${u.note ? `<small>📝 ${esc(u.note)}</small>` : ''}</td>
-      ${inp('name')}${inp('phone', 'inputmode="tel" style="direction:ltr"')}${inp('city')}${inp('address')}${inp('amount', 'inputmode="decimal" style="width:70px"')}${inp('contents')}
+      <td class="pb">${sp.map(esc).join('<br>')}${u.note && !/^غلطات سكواد/.test(u.note) ? `<small>📝 ${esc(u.note)}</small>` : ''}</td>
+      ${inp('name')}${inp('phone', 'inputmode="tel" style="direction:ltr;text-align:left"')}${inp('city')}${inp('address')}${inp('amount', 'inputmode="decimal" style="width:70px"')}${inp('contents')}
 </tr>`;
   }
   function view(){
@@ -17938,6 +17966,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     const y = scrollY; main.innerHTML = view(); scrollTo(0, y);
     if(keep){ const e = main.querySelector(`[data-ug="${keep.id}"][data-k="${keep.k}"]`); if(e){ e.focus(); try{ e.setSelectionRange(keep.pos, keep.pos); }catch(_){} } }
     main.querySelectorAll('[data-ug]').forEach(el => el.oninput = () => { const id = Number(el.dataset.ug); (S.edits[id] = S.edits[id] || {})[el.dataset.k] = el.value;
+      if(el.dataset.k === 'phone'){ const e = main.querySelector(`[data-pherr="${el.dataset.ug}"]`); if(e) e.textContent = phoneErr(el.value); }
       el.classList.toggle('bad', (el.dataset.k === 'phone' && !phoneOk(el.value)) || ((el.dataset.k === 'address' || el.dataset.k === 'name') && !el.value.trim())); });
     const od = main.querySelector('.ug-old'); if(od) od.ontoggle = () => { S.oldOpen = od.open; };
     const oc = main.querySelector('#ugOldClose'); if(oc) oc.onclick = async () => {
