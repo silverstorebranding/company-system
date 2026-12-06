@@ -13629,7 +13629,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       const page = String(o.page_name || '').trim() || 'بدون مصدر';
       const r = { name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '', amount:String(o.amount ?? ''),
         agent: SQ.names[o.agent_id] || '', contents: [o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || ''].filter(Boolean).join(' '),
-        source:page, size:o.size || '', note:'', city:'', srcKey:'squad', sqId:o.id, sqAt:o.created_at, orderAt:o.created_at, page,
+        source:page, size:o.size || '', note:'', city:'', srcKey:'squad', sqId:o.id, agentId:o.agent_id || '', sqAt:o.created_at, orderAt:o.created_at, page,
         ref: SQ.names[o.agent_id] || '', estatus: o.status === 'pending' ? '' : (o.status || '') };
       if(reqIds.has(String(o.id))){ r.requeued = true; const q = REQ.find(x => String(x.id) === String(o.id)); if(q && q.edit){ r.editReup = q; r.dupOk = true; } }
       r.city = guessCity(r.address);
@@ -15038,6 +15038,30 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     S.urgPick = { rows, to:'', note:'' };
     draw();
   }
+  // 📨 غلطات سكواد ← كل أوردر يروح للي خدته (من Squad) تعدّل الرقم، وأول ما تخلّص يجيلك إشعار
+  async function sendToOwners(rows){
+    rows = rows.filter(r => !r.serial && !(r.urgent && r.urgent.status === 'open'));
+    if(!rows.length) return flash('الأوردرات دي اتبعتت قبل كده.', true);
+    const noOwner = rows.filter(r => !r.agentId); rows = rows.filter(r => r.agentId);
+    if(!rows.length) return flash('مش عارفين مين خدت الأوردرات دي في Squad — ابعتهم بـ 🚨 لحد تختاره.', true);
+    const ppl = await urgPeople(), by = me().full_name || me().username || '', byA = {};
+    rows.forEach(r => (byA[r.agentId] = byA[r.agentId] || []).push(r));
+    let sent = 0; const names = [];
+    for(const [aid, L] of Object.entries(byA)){
+      const nmA = ((ppl.find(p => p.id === aid) || {}).name) || L[0].agent || 'موظفة', batch = Date.now().toString(36) + aid.slice(0, 4);
+      const recs = L.map(r => ({ batch, status:'open', from_id:me().id, from_name:by, assigned_to:aid, assigned_name:nmA, row_key:urgKey(r),
+        problem:'📵 رقم الموبايل غلط — عدّلي الرقم', data:rowData(r), note:'غلطات سكواد: الأوردر مش هيترفع على QP لحد ما الرقم يتصلّح' }));
+      const { error } = await sbc().from('urgent_orders').insert(recs);
+      if(error) return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true);
+      await sbc().from('inbox').insert({ kind:'task', from_id:me().id, from_name:by, to_id:aid, to_name:nmA,
+        title:`📵 ${L.length === 1 ? 'أوردر' : L.length + ' أوردرات'} سجلتيها في Squad والموبايل غلط — عدّليه`,
+        body:`الأوردرات دي مش هتترفع على QP لحد ما الرقم يتصلّح:\n${L.map(r => `• ${r.name || '—'} — الرقم المكتوب: ${String(r.phone || '').trim() || 'فاضي'}${r.page ? ' · ' + r.page : ''}`).join('\n')}\n\nكلّمي العميلة وخدي الرقم الصح، وافتحي 🚨 أوردرات عاجلة وعدّلي الرقم ودوسي ✔ تم — هيوصلني إشعار على طول.` });
+      sent += L.length; names.push(nmA + ' (' + L.length + ')');
+    }
+    await loadUrgent(); draw();
+    flash(`📨 اتبعت ${sent} أوردر لأصحابهم: ${names.join('، ')}${noOwner.length ? ` — و ${noOwner.length} مش معروف مين خدهم (ابعتهم بـ 🚨)` : ''}. هيجيلك إشعار أول ما يتصلّحوا.`);
+    if(window.Inbox && window.Inbox.reload) window.Inbox.reload();
+  }
   async function confirmUrgent(){
     const P = S.urgPick; if(!P) return;
     const to = (U.people || []).find(p => p.id === P.to); if(!to) return flash('اختار هتبعتهم لمين.', true);
@@ -15514,7 +15538,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   const problemsOf = r => [...r.errs, ...(finalNote(r) ? [] : ['notes فاضية']), ...(r.upErr ? ['❌ QP: ' + r.upErr] : []), ...(isDupPending(r) ? ['⚠️ مرفوع في QP قبل كده'] : [])];
   // 🏆 أوردرات Squad دايماً في الجاهزين (من غير خانات المشاكل) — خدمة العملاء مسؤولة عنها
   // ✔ forceOk = إنت وافقت يترفع برغم المشاكل (من زرار "✔ ارفعه" جنب الأوردر)
-  const isReady = r => !r.serial && !isPPArea(r) && (r.srcKey === 'squad' || r.forceOk || !problemsOf(r).length);
+  // 🏆📵 غلطات سكواد: أوردر Squad رقمه غلط مش بيبقى جاهز للرفع لحد ما اللي خدته تصلّحه (أو توافق عليه بإيدك)
+  const sqBad = r => r.srcKey === 'squad' && (r.errs || []).some(e => /^الموبايل (غلط|فاضي)/.test(e));
+  const isReady = r => !r.serial && !isPPArea(r) && (r.forceOk || (r.srcKey === 'squad' ? !sqBad(r) : !problemsOf(r).length));
   const readyRows = () => (S.rows || []).filter(isReady);
   const srcLabel = k => k === 'squad' ? '🏆 Squad' : k === 'restore' ? '♻️ اتمسحت قبل كده' : ((srcOf(k) || {}).label || k);
 
@@ -15750,7 +15776,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           <td>${qpCities ? `<select data-upcity="${i}" style="border:none;padding:6px;font-family:Arial;font-size:13px;background:transparent;min-width:100px"><option value="">— اختار —</option>${qpCities.map(c => `<option ${c.name === r.city ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : `<input data-upf="${i}.city" value="${esc(r.city)}" style="min-width:80px">`}</td>
           <td class="qpd">${r.serial ? '' : (r.qpDup && r.qpDup.length ? r.qpDup.slice(0, 2).map(q => `<div>⚠️ مرفوع: <b>${esc(q.serial)}</b> · ${new Date(q.date).toLocaleDateString('ar-EG', { day:'numeric', month:'short' })} · ${esc(String(q.price || '').replace(/\.00$/, ''))} ج · ${esc(q.st)}</div>`).join('') + (r.qpDup.length > 2 ? `<div>+ ${r.qpDup.length - 2} كمان</div>` : '') + (r.dupOk ? '<div class="ok">✔ هيترفع برضه</div>' : `<button class="up-btn" data-dupok="${i}" style="padding:2px 8px;font-size:11.5px;margin-top:3px">✔ ارفعه برضه</button>`) : (D.done ? '<span class="ok">✔ جديد</span>' : (D.loading ? '⏳' : '')))}</td>
           <td class="err">${r.serial ? `<span style="color:#2f7d55;font-weight:700">✅ اترفع ${esc(r.serial)}</span>` : (r.forceOk && problemsOf(r).length ? '<b style="color:#2f7d55">✔ وافقت يترفع:</b> ' : '') + esc(problemsOf(r).filter(x => !/مرفوع في QP قبل كده/.test(x)).join('، '))}</td>
-          <td class="x">${r.serial ? '' : `${PP_SPLIT ? `<button data-ppone="${i}" title="ابعته لمناديب الدفع المقدم بدل QP">🛵</button>` : ''}${!isReady(r) ? `<button data-upforce="${i}" class="up-force" title="موافق يترفع برغم المشكلة — هيطلع فوق مع الجاهزين">✔ ارفعه</button>` : ''}${r.forceOk ? `<button data-upunforce="${i}" title="رجّعه للمشاكل">↩</button>` : ''}${!isReady(r) && !(r.urgent && r.urgent.status === 'open') ? `<button data-urgone="${i}" title="ابعته لحد يصلّحه (أوردرات عاجلة)">🚨</button>` : ''}<button data-updel="${i}" title="امسح الأوردر ده">✕</button>`}</td></tr>`;
+          <td class="x">${r.serial ? '' : `${sqBad(r) && !r.forceOk && !(r.urgent && r.urgent.status === 'open') ? `<button data-sqown="${i}" title="ابعته لـ ${esc(r.agent || 'اللي خدت الأوردر')} تعدّل الرقم" style="color:#6b46c1">📨</button>` : ''}${PP_SPLIT ? `<button data-ppone="${i}" title="ابعته لمناديب الدفع المقدم بدل QP">🛵</button>` : ''}${!isReady(r) ? `<button data-upforce="${i}" class="up-force" title="موافق يترفع برغم المشكلة — هيطلع فوق مع الجاهزين">✔ ارفعه</button>` : ''}${r.forceOk ? `<button data-upunforce="${i}" title="رجّعه للمشاكل">↩</button>` : ''}${!isReady(r) && !(r.urgent && r.urgent.status === 'open') ? `<button data-urgone="${i}" title="ابعته لحد يصلّحه (أوردرات عاجلة)">🚨</button>` : ''}<button data-updel="${i}" title="امسح الأوردر ده">✕</button>`}</td></tr>`;
         const idx = S.rows.map((r, i) => ({ r, i })).filter(x => x.r.serial || !isPPArea(x.r));
         const ready = idx.filter(x => isReady(x.r)), probs = idx.filter(x => !x.r.serial && !isReady(x.r)), done = idx.filter(x => x.r.serial);
         let t = `<h4 class="up-sec ok">✅ جاهزة للرفع على QP <b>${ready.length}</b> <span>${ready.reduce((a, x) => a + (numOf(x.r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span></h4>`;
@@ -15761,6 +15787,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           // 🗂️ أهم 3 أنواع مشاكل فوق — الأوردر بيظهر مرة واحدة بس، في أول مجموعة تخصه (بالترتيب ده)
           const badPh = r => r.errs.some(e => /^الموبايل (غلط|فاضي)/.test(e));
           const G = [
+            { k:'sqphone', c:'#6b46c1', t:'🏆📵 غلطات سكواد — رقم الموبايل غلط', hint:'مش هتترفع لحد ما الرقم يتصلّح — دوس 📨 تتبعت للي خدت الأوردر تعدّل الرقم، وأول ما تخلّص بيجيلك إشعار وترجع هنا متصلّحة', list: probs.filter(x => sqBad(x.r)) },
             { k:'text', c:'#8e44ad', t:'✍️ الاسم أو العنوان مش كلام (text)', hint:'الاسم فيه أرقام، أو العنوان أرقام بس / قصير أوي / حروف مكررة — صلّحه من الخانة أو كلّم العميل', list: probs.filter(x => x.r.textErr) },
             { k:'badphone', c:'#c0392b', t:'📵 رقم الموبايل غلط', hint:'لازم يبدأ بـ 010/011/012/015 (11 رقم) أو 10/11/12/15 من غير الـ 0 (10 أرقام)', list: probs.filter(x => badPh(x.r)) },
             { k:'oneword', c:'#d35400', t:'🏠 العنوان كلمة واحدة بس', hint:'كمّل العنوان (المنطقة / الشارع) من الخانة أو كلّم العميل', list: probs.filter(x => x.r.oneWord) },
@@ -15778,6 +15805,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
             <div class="up-row" style="margin:0 0 8px"><button class="up-btn" id="urgAll" style="background:#c0392b;border-color:#c0392b;color:#fff">🚨 ابعت كل اللي فيهم مشاكل لحد يصلّحهم (${probs.filter(x => !x.r.urgent || x.r.urgent.status !== 'open').length})</button>${phoneN ? `<button class="up-btn" id="upDupResolve" style="background:#2b6cb0;border-color:#2b6cb0;color:#fff">🔀 الأرقام المتكررة: خلّي الأغلى يطلع فوق (${phoneN})</button>` : ''}
               ${probs.some(x => x.r.dupLoserOf) ? `<button class="up-btn" id="upDupLosersDel" style="padding:6px 12px;font-size:13px">🧹 امسح الأرخص المتكرر (${probs.filter(x => x.r.dupLoserOf).length})</button>` : ''}</div>
             <div class="up-chips">${G.filter(g => g.list.length).map(g => `<a href="#" data-upgo="upg-${g.k}" style="${g.c ? 'border-color:' + g.c + ';color:' + g.c : ''}">${g.t} <b>${g.list.length}</b></a>`).join('')}</div>`;
+          { const sg = G.find(g => g.k === 'sqphone'); if(sg && sg.list.length){ const nS = sg.list.filter(x => !(x.r.urgent && x.r.urgent.status === 'open')).length;
+            sg.tools = `<div class="up-row" style="margin:0 0 8px">${nS ? `<button class="up-btn" id="sqOwnAll" style="background:#6b46c1;border-color:#6b46c1;color:#fff">📨 ابعت كل غلطات سكواد للي خدت كل أوردر (${nS})</button>` : '<span style="font-size:13px;color:#6b46c1;font-weight:700">📨 كلهم اتبعتوا — مستنيين يتصلّحوا</span>'}</div>`; } }
           // 🟡 أزرار سريعة للمرفوعين قبل كده: حسب حالتهم في QP
           const qpG = G.find(g => g.k === 'qp');
           if(qpG && qpG.list.length){
@@ -16459,6 +16488,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('qpcmpDel')) $('qpcmpDel').onclick = () => { const b = $('upDupDel'); if(b) b.click(); };
     // 🚨 أوردرات عاجلة
     document.querySelectorAll('[data-urgone]').forEach(b => b.onclick = () => sendUrgent([S.rows[Number(b.dataset.urgone)]]));
+    if($('sqOwnAll')) $('sqOwnAll').onclick = () => sendToOwners(S.rows.filter(r => !r.serial && sqBad(r) && !r.forceOk));
+    document.querySelectorAll('[data-sqown]').forEach(b => b.onclick = () => sendToOwners([S.rows[Number(b.dataset.sqown)]]));
     if($('urgAll')) $('urgAll').onclick = () => sendUrgent(S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r)));
     if($('urgTo')) $('urgTo').onchange = e => { S.urgPick.to = e.target.value; };
     if($('urgNote')) $('urgNote').oninput = e => { S.urgPick.note = e.target.value; };
@@ -17810,6 +17841,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       }
       const { error } = await sb().from('urgent_orders').update({ status, fixed, fail_reason: reason || null, done_at:new Date().toISOString(), done_by_name: me().full_name || me().username || '' }).eq('id', u.id);
       if(error) return flash('ماتحفظش: ' + error.message, true);
+      // 🏆 أوردر Squad: الرقم الصح بيتكتب في الأوردر نفسه كمان
+      if(status === 'done' && u.data && u.data.srcKey === 'squad' && u.data.sqId){ try{ await sb().from('orders').update({ customer_phone:String(fixed.phone).trim(), customer_name:fixed.name, customer_address:fixed.address }).eq('id', u.data.sqId); }catch(e){} }
       u.status = status; u.fixed = fixed; delete S.edits[u.id];
     }
     // لو الدفعة كلها خلصت → إشعار للي بعتها
