@@ -17960,6 +17960,9 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 
 <style>
 /* 🚨 أوردرات عاجلة */
+.ug-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}.ug-stats>div{border-radius:12px;padding:8px 10px;text-align:center;background:#f4f4f6}.ug-stats small{display:block;font-size:12px;color:var(--muted)}.ug-stats b{font-size:22px}
+.ug-stats .m b{color:#2b6cb0}.ug-stats .d b{color:#23784a}.ug-stats .f b{color:#b3261e}.ug-stats .o b{color:#b7791f}.ug-stats .bar{grid-column:1/-1;position:relative;height:24px;padding:0;background:#eee;overflow:hidden}.ug-stats .bar i{position:absolute;inset:0 0 0 auto;background:#9fd3b0}.ug-stats .bar span{position:relative;font-size:13px;font-weight:700;line-height:24px}
+@media(max-width:700px){.ug-stats{grid-template-columns:repeat(2,1fr)}.ug-stats .t{grid-column:1/-1}}
 .ug-sec{margin:14px 0 8px;font-size:15.5px;color:#a3271a}.ug-sec.ok{color:#23784a}.ug-sec.ok b{background:#2f7d55}.ug-sec b{background:#c0392b;color:#fff;border-radius:12px;padding:0 9px;margin-inline-start:4px}
 .ug-sheet{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .ug-sheet table{border-collapse:collapse;width:100%;font-size:13px}
@@ -18022,7 +18025,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   async function load(){
     const m = me(); if(!m.id) return;
     // 📋 شيت واحد مشترك: كل Squad بيشوفوا ويعدّلوا (المفتوح + اللي اتعدّل ومستني يترفع)
-    const { data, error } = await sb().from('urgent_orders').select('*').in('status', ['open', 'done']).order('created_at', { ascending:true }).limit(800);
+    let { data, error } = await sb().from('urgent_orders').select('*').in('status', ['open', 'done']).order('created_at', { ascending:true }).limit(800);
+    // 📋 اللي خلص (اترفع / مانفعش) في آخر 3 أيام بيفضل ظاهر بحالته
+    if(!error){ const r2 = await sb().from('urgent_orders').select('*').in('status', ['merged', 'failed']).gte('created_at', recentIso()).order('created_at', { ascending:true }).limit(800);
+      if(!r2.error) data = [...(data || []), ...(r2.data || [])]; }
     if(error){ S.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); S.list = []; S.msg = S.missing ? '' : error.message; S.msgErr = !S.missing; draw(); return; }
     S.missing = false; S.list = data || []; draw(); badge();
   }
@@ -18062,7 +18068,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       }
     }
     flash(status === 'done' ? `✅ اتسجل — ${L.length} أوردر اتصلّح ورجع لصفحة الرفع.` : `اتسجل إن ${L.length} أوردر مانفعش.`);
-    if(status === 'failed') S.list = S.list.filter(u => !L.includes(u));
+    L.forEach(u => { if(status === 'failed'){ u.fail_reason = reason || 'مينفعش'; } u.done_at = new Date().toISOString(); u.done_by_name = me().full_name || me().username || ''; });
     draw(); badge();
   }
 
@@ -18114,6 +18120,13 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
     const open = S.list.filter(u => u.status === 'open' && isRecent(u)), old = S.list.filter(u => u.status === 'open' && !isRecent(u)), done = S.list.filter(u => u.status === 'done');
+    // 🔢 العدّاد: كل اللي اتبعت في آخر 3 أيام — خلص كام وفاضل كام
+    { const R = S.list.filter(isRecent), c = st => R.filter(u => u.status === st).length, nM = c('merged'), nD = c('done'), nF = c('failed'), nO = c('open');
+      const pct = R.length ? Math.round((nM + nD + nF) / R.length * 100) : 0;
+      h += `<div class="ug-stats"><div class="t"><small>اتبعت (آخر ${RECENT_DAYS} أيام)</small><b>${R.length}</b></div>
+        <div class="m"><small>🚀 اتصلحت واترفعت</small><b>${nM}</b></div><div class="d"><small>✅ اتصلحت — مستنية رفع</small><b>${nD}</b></div>
+        <div class="f"><small>❌ بايظة / مانفعتش</small><b>${nF}</b></div><div class="o"><small>⏳ فاضل</small><b>${nO}</b></div>
+        <div class="bar"><i style="width:${pct}%"></i><span>خلص ${nM + nD + nF} من ${R.length} (${pct}%)</span></div></div>`; }
     h += `<h4 class="ug-sec">⏳ محتاجة تتعدّل <b>${open.length}</b></h4>`;
     h += open.length ? `<div class="ug-sheet"><table><thead><tr><th>#</th><th></th><th>المصدر</th><th>المشكلة</th><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>العنوان</th><th>السعر</th><th>الطلب</th></tr></thead>
       <tbody>${open.map((u, i) => rowOpen(u, i + 1)).join('')}</tbody></table></div>` : '<div class="card"><p style="color:var(--muted);margin:0">مفيش أوردرات محتاجة تتعدّل دلوقتي 👌</p></div>';
@@ -18121,8 +18134,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       ${me().is_admin ? `<div style="margin:8px 0"><button class="ug-btn no" id="ugOldClose">🗑️ اقفلهم كلهم (${old.length}) — مش هيظهروا تاني</button></div>` : ''}
       <div class="ug-sheet"><table><thead><tr><th>#</th><th></th><th>المصدر</th><th>المشكلة</th><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>العنوان</th><th>السعر</th><th>الطلب</th></tr></thead>
       <tbody>${old.map((u, i) => rowOpen(u, i + 1)).join('')}</tbody></table></div></details>`;
-    if(done.length) h += `<h4 class="ug-sec ok">✅ اتعدّلت — مستنية تترفع <b>${done.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>المصدر</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>عدّلها</th></tr></thead><tbody>
-      ${done.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }; return `<tr><td class="n">${i + 1}</td><td class="src">${esc(srcOfU(u.data || {}))}</td><td>${esc(f.name)}</td><td style="direction:ltr;text-align:right">${esc(f.phone)}</td><td>${esc(f.address)}</td><td>${esc(u.done_by_name || '')}<small>${esc(tm(u.done_at))}</small></td></tr>`; }).join('')}</tbody></table></div>`;
+    const fin = S.list.filter(u => u.status === 'done' || ((u.status === 'merged' || u.status === 'failed') && isRecent(u))).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
+    const ST = { done:['✅ اتصلحت — مستنية رفع', '#23784a', '#eaf7ef'], merged:['🚀 اتصلحت واترفعت', '#2b6cb0', '#eaf2fb'], failed:['❌ بايظة / مانفعتش', '#b3261e', '#fdecea'] };
+    if(fin.length) h += `<h4 class="ug-sec ok">📋 اللي خلص <b>${fin.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>الحالة</th><th>المصدر</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>مين</th></tr></thead><tbody>
+      ${fin.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }, t = ST[u.status]; return `<tr style="background:${t[2]}"><td class="n">${i + 1}</td><td><b style="color:${t[1]};white-space:nowrap">${t[0]}</b>${u.status === 'failed' && u.fail_reason ? `<small>${esc(u.fail_reason)}</small>` : ''}</td><td class="src">${esc(srcOfU(u.data || {}))}</td><td>${esc(f.name)}</td><td style="direction:ltr;text-align:right">${esc(f.phone)}</td><td>${esc(f.address)}</td><td>${esc(u.done_by_name || '')}<small>${esc(tm(u.done_at))}</small></td></tr>`; }).join('')}</tbody></table></div>`;
     return h;
   }
   function draw(){
