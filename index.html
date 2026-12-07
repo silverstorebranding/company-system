@@ -846,7 +846,7 @@ const PR_COLS=[
 // راتب مساعد مدير المكتب: 16000 شهريًا
 // 🏢 المصاريف الثابتة الشهرية — بتتوزع على الإيطالي و Kidzzly و RS حسب عدد الأوردرات المتسلّمة (Bloom مالوش دعوة)
 //   الإيجار 5000 — المرتبات 4 × 8000 = 32000 — البرامج / النثريات وتشغيل المكتب (بتتكتب في صفحة الأرباح)
-const PR_FIXED_DEF={rent:15000,salaries:65000,software:1500,ops:10000,power:2000,net:0,mobile:0};   // 💡 power = كهربا ونت وباقات مع بعض
+const PR_FIXED_DEF={rent:15000,salaries:60000,software:1500,ops:10000,power:2000,net:0,mobile:0};   // 💡 power = كهربا ونت وباقات مع بعض
 const PR_FIXED_LS='pr_fixed_costs';
 let PR_FIXED={...PR_FIXED_DEF};   // 🧾 مابقاش بيتاخد من الجهاز — من مراجعة المصاريف بس
 const PR_FIXED_EXCLUDE=['bloom'];
@@ -895,7 +895,7 @@ async function expLoad(){ const c=expSb(); if(!c) return;
   let rv=(a&&a.value&&a.value.items)||{};
   // ✅ الأرقام اللي اتأكدت (22 نوفمبر 2026): بتتكتب مرة واحدة في مراجعة المصاريف وتتعلّم "متأكد"
   if(!(a&&a.value&&a.value.seed1122)){ try{ const val=(a&&a.value)||{}; val.items=val.items||{}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
-      Object.entries({rent:15000,salaries:65000,ops:10000,software:1500,power:2000,piece_kidzzly:105,piece_bunny:105}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
+      Object.entries({rent:15000,salaries:60000,ops:10000,software:1500,power:2000,piece_kidzzly:105,piece_bunny:105}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
       ['net','mobile'].forEach(k=>delete val.items[k]); val.seed1122=true;
       const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; }catch(e){} }
   // 🧩 سعر القطعة لـ Kidzzly و Bunny بقى 105 (4 ديسمبر 2026) — بيتكتب مرة واحدة
@@ -906,6 +906,11 @@ async function expLoad(){ const c=expSb(); if(!c) return;
   { try{ const {data:a2}=await c.from('app_kv').select('value').eq('key','expense_review').maybeSingle(); const val=(a2&&a2.value)||{};
       if(!val.seed1204b){ val.items={...(val.items||rv||{})}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
         Object.entries({salaries:65000,ops:10000}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; }); val.seed1122=true; val.seed1204=true; val.seed1204b=true;
+        const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; } }catch(e){} }
+  // 👥 الرواتب بقت 60,000 (7 ديسمبر 2026) — بيتكتب مرة واحدة
+  { try{ const {data:a3}=await c.from('app_kv').select('value').eq('key','expense_review').maybeSingle(); const val=(a3&&a3.value)||{};
+      if(!val.seed1207){ val.items={...(val.items||rv||{})}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
+        val.items.salaries={...(val.items.salaries||{}),v:60000,ok:true,by,at}; val.seed1122=true; val.seed1204=true; val.seed1204b=true; val.seed1207=true;
         const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; } }catch(e){} }
   // الأرقام اللي اتكتبت قبل كده في احنا فين (الإيجار / الرواتب / التشغيل) لو لسه مااتراجعتش
   const f=(w&&w.value&&w.value.fixed)||{}; ['rent','salaries','ops'].forEach(k=>{ if(!(rv[k]&&rv[k].v!=null&&rv[k].v!=='')&&f[k]!=null&&f[k]!=='') expSetVal(k,f[k]); });
