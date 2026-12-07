@@ -5894,6 +5894,8 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     buyer(k){ adsBuyer = k; adsSaveMsg = ''; try{ localStorage.setItem('adsBuyer', k); }catch(e){} adsRerender(); },
     brandName: adsBrandName, brandAdd: adsBrandAdd, brandDel: adsBrandDel,
     rerender(){ adsRerender(); },
+    // ⚖️ لخريطة الأوردرات: أوردرات الإعلانات لكل يوم ولكل براند (جوجل شيت + شيت السيستم)
+    async daily(force){ await adsLoad(!!force); return { rows: adsData || [], groups: ADS_GROUPS.map(G => ({ key:G.key, name:G.name, color:G.color })), err: adsError }; },
     // 🏠 للصفحة الرئيسية: صرف امبارح لكل ميديا باير (من شيتات الإعلانات جوه السيستم)
     async yesterday(){
       await adsManualLoad();
@@ -19053,6 +19055,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 
 <style>
 /* 🗺️ خريطة الأوردرات */
+.om-cmp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}.om-cmp .om-k{border-top:5px solid var(--c)}.om-cmp .c1{--c:#2f7d55}.om-cmp .c2{--c:#2b6cb0}.om-cmp .c3{--c:#6b46c1}
+.om-cmp .om-k .l{font-weight:700;color:var(--ink);margin:0 0 4px}.om-cmp .om-k .s{line-height:1.9;margin-top:4px}.om-cmp .om-k .s2{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:13px}
+@media(max-width:800px){.om-cmp{grid-template-columns:1fr}}
+.om-tbl .mut{color:var(--muted);font-size:12px}
 .om-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
 .om-modes{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .om-modes button{padding:8px 13px;border:none;background:var(--panel);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;border-inline-start:1px solid var(--line)}
@@ -19118,7 +19124,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   const DEF_SRC = [{ key:'dream', label:'Dream Easy', color:'#2b6cb0' }, { key:'care', label:'Care Easy', color:'#b0457a' }, { key:'kidzzly', label:'Kidzzly Easy', color:'#4f8fd8' }];
   const SQUAD = { key:'squad', label:'🏆 Squad', color:'#8a6d3b' };
 
-  const S = { open:null, filt:'all', page:'', mode:'mtd', day:today(), month:today().slice(0, 7), from:today().slice(0, 8) + '01', to:today(), loading:false, msg:'', err:'', data:null, srcs:null, cache:{} };
+  const S = { cmp:false, ads:null, adsErr:'', adsLoading:false, open:null, filt:'all', page:'', mode:'mtd', day:today(), month:today().slice(0, 7), from:today().slice(0, 8) + '01', to:today(), loading:false, msg:'', err:'', data:null, srcs:null, cache:{} };
 
   function range(){
     if(S.mode === 'day') return [S.day, S.day];
@@ -19162,7 +19168,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       ez.forEach(x => { const p = x.payload || {}, st = x.status || p.status;
         inc.push({ src: x.source || 'dream', at: x.received_at || p.created_at, cancel: isCancel(st), name:p.full_name || p.name || '', phone:p.phone || '', estatus: st || '', phones:[p.phone, p.phone2, p.second_phone, p.alt_phone].map(ph).filter(Boolean) }); });
       const known = new Set(srcs.map(s => s.key));
-      inc.forEach(x => { if(!known.has(x.src)){ known.add(x.src); srcs.push({ key:x.src, label:x.src, color:'#666' }); } });
+      inc.forEach(x => { if(!known.has(x.src)){ known.add(x.src); srcs.push(x.src === 'bunny' ? { key:'bunny', label:'🐰 Bunny', color:'#c0628f' } : { key:x.src, label:x.src, color:'#666' }); } });
       const byPhone = {};
       inc.forEach(x => x.phones.forEach(p => (byPhone[p] = byPhone[p] || []).push(x)));
 
@@ -19254,12 +19260,14 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
         : S.mode === 'month' ? `<input type="month" id="omMonth" value="${S.month}" max="${today().slice(0, 7)}">`
         : S.mode === 'range' ? `<input type="date" id="omFrom" value="${S.from}" max="${today()}"> لـ <input type="date" id="omTo" value="${S.to}" max="${today()}">` : ''}
       <button class="om-btn pri" id="omGo" ${S.loading ? 'disabled' : ''}>${S.loading ? '⏳' : '🔄 اعرض'}</button>
+      <button class="om-btn" id="omCmp" style="${S.cmp ? 'background:#6b46c1;border-color:#6b46c1;color:#fff' : 'border-color:#6b46c1;color:#6b46c1'}">⚖️ ${S.cmp ? 'رجوع للخريطة' : 'مقارنة: خرج QP / متاخد / الإعلانات'}</button>
       <span style="font-size:12.5px;color:var(--muted)">${from === to ? from : from + ' ← ' + to}</span></div>`;
     if(S.msg) h += `<div class="om-msg">${esc(S.msg)}</div>`;
     if(S.err) h += `<div class="om-msg err">${esc(S.err)}</div>`;
     const X = S.data;
     if(!X || X.from !== from || X.to !== to) return h + (S.loading ? '' : '<div class="card"><p style="margin:0;color:var(--muted)">دوس 🔄 اعرض.</p></div>');
     if(X.qpErr) h += `<div class="om-msg err">${esc(X.qpErr)}</div>`;
+    if(S.cmp) return h + cmpHtml(X);
     const srcs = (S.srcs || []).filter(s => X.T[s.key]);
     const sum = k => Object.values(X.T).reduce((a, t) => a + t[k], 0);
     const I = sum('inc'), Q = sum('qp'), Dl = sum('del'), PP = sum('pp');
@@ -19304,6 +19312,62 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if($('omPage')) $('omPage').onchange = e => { S.page = e.target.value; draw(); };
     if($('omClose')) $('omClose').onclick = () => { S.open = null; draw(); };
     if($('omXls')) $('omXls').onclick = drillXls;
+    if($('omCmp')) $('omCmp').onclick = () => { S.cmp = !S.cmp; draw(); if(S.cmp) loadAds(); };
+    if($('omAdsR')) $('omAdsR').onclick = () => loadAds(true);
+  }
+  async function loadAds(force){
+    if(S.adsLoading || (S.ads && !force)) return;
+    if(!window.Ads || !window.Ads.daily){ S.adsErr = 'شيت الإعلانات مش متاح.'; draw(); return; }
+    S.adsLoading = true; S.adsErr = ''; draw();
+    try{ const d = await window.Ads.daily(force); S.ads = d; S.adsErr = d.err || ''; }catch(e){ S.adsErr = 'مقدرتش أقرا شيت الإعلانات: ' + e.message; }
+    S.adsLoading = false; draw();
+  }
+  /* ⚖️ المقارنة: (1) اللي خرج فعلاً على QP  (2) اللي اتاخد في EasyOrders / Bunny / Squad  (3) المكتوب في شيت الإعلانات + Squad */
+  const grpOf = k => k === 'squad' ? 'squad' : k === 'bunny' ? 'bunny' : k === 'unknown' ? 'unknown' : 'easy';
+  const GRP = [['easy', '🌐 EasyOrders', '#2b6cb0'], ['bunny', '🐰 Bunny', '#c0628f'], ['squad', '🏆 Squad', '#8a6d3b']];
+  function cmpHtml(X){
+    const srcs = (S.srcs || []).filter(s => X.T[s.key]);
+    const G = { easy:{ inc:0, cancel:0, qp:0 }, bunny:{ inc:0, cancel:0, qp:0 }, squad:{ inc:0, cancel:0, qp:0 }, unknown:{ inc:0, cancel:0, qp:0 } };
+    Object.entries(X.T).forEach(([k, t]) => { const g = G[grpOf(k)]; g.inc += t.inc; g.cancel += t.cancel; g.qp += t.qp; });
+    // 📢 الإعلانات في الفترة
+    const A = S.ads, adsBy = {}, adsDay = {};
+    if(A) A.rows.filter(r => r.key >= X.from && r.key <= X.to).forEach(r => Object.entries(r.g || {}).forEach(([gk, v]) => { const n = Number(v && v.orders) || 0; if(!n) return; adsBy[gk] = (adsBy[gk] || 0) + n; adsDay[r.key] = (adsDay[r.key] || 0) + n; }));
+    const adsTot = Object.values(adsBy).reduce((a, n) => a + n, 0);
+    const Qall = G.easy.qp + G.bunny.qp + G.squad.qp + G.unknown.qp, Iall = G.easy.inc + G.bunny.inc + G.squad.inc;
+    const diff = (a, b) => { const d = a - b; return `<b style="color:${d > 0 ? '#b3261e' : d < 0 ? '#2b6cb0' : '#2f7d55'}">${d > 0 ? '−' + fmt(d) : d < 0 ? '+' + fmt(-d) : '0'}</b>`; };
+    const br = (o, k) => GRP.map(([g, l]) => `<span>${l} <b>${fmt(o[g][k])}</b></span>`).join(' · ');
+    let h = `<div class="om-cmp">
+      <div class="om-k c1"><div class="l">🚚 (1) اللي خرج فعلاً على QP</div><div class="n">${fmt(Qall)}</div><div class="s">${br(G, 'qp')}${G.unknown.qp ? ` · <span>❔ مانوال <b>${fmt(G.unknown.qp)}</b></span>` : ''}</div></div>
+      <div class="om-k c2"><div class="l">📥 (2) اللي اتاخد (Easy + Bunny + Squad)</div><div class="n">${fmt(Iall)}</div><div class="s">${br(G, 'inc')}</div>
+        <div class="s2">مخرجش لـ QP (بايظ / ملغي / لسه): ${diff(Iall, Qall - G.unknown.qp)} ${Iall ? `(${pct(Math.max(0, Iall - (Qall - G.unknown.qp)), Iall)}%)` : ''}${G.easy.cancel + G.bunny.cancel ? ` · منهم ${fmt(G.easy.cancel + G.bunny.cancel)} ملغي في Easy` : ''}</div></div>
+      <div class="om-k c3"><div class="l">📢 (3) شيت الإعلانات + Squad</div><div class="n">${S.adsLoading ? '⏳' : A ? fmt(adsTot + G.squad.inc) : '—'}</div>
+        <div class="s">${A ? `📢 الإعلانات <b>${fmt(adsTot)}</b> · 🏆 Squad <b>${fmt(G.squad.inc)}</b>` : S.adsLoading ? 'بيقرا شيت الإعلانات...' : ''}</div>
+        ${A ? `<div class="s2">مخرجش لـ QP: ${diff(adsTot + G.squad.inc, Qall)} ${adsTot + G.squad.inc ? `(${pct(Math.max(0, adsTot + G.squad.inc - Qall), adsTot + G.squad.inc)}%)` : ''}</div>` : ''}</div></div>`;
+    if(S.adsErr) h += `<div class="om-msg">${esc(S.adsErr)} <button class="om-btn" id="omAdsR" style="padding:3px 10px;font-size:12px">🔄 اقرا تاني</button></div>`;
+    // 📊 لكل براند
+    const adsKeyOf = s => { if(!A) return null; const k = String(s.key).toLowerCase(), l = String(s.label || '').toLowerCase(); const g = A.groups.find(g => g.key === k || l.includes(g.key) || l.includes(g.name.toLowerCase())); return g ? g.key : null; };
+    const used = new Set();
+    const rowsB = srcs.map(s => { const t = X.T[s.key], ak = s.key === 'squad' ? null : adsKeyOf(s); if(ak) used.add(ak); return { label:s.label, color:s.color, ads: ak ? (adsBy[ak] || 0) : null, inc:t.inc, cancel:t.cancel, qp:t.qp, sq:s.key === 'squad', unk:s.key === 'unknown' }; });
+    if(A) Object.entries(adsBy).filter(([k]) => !used.has(k)).forEach(([k, n]) => { const g = A.groups.find(x => x.key === k) || { name:k, color:'#666' }; rowsB.push({ label:'📢 ' + g.name, color:g.color, ads:n, inc:0, cancel:0, qp:0, onlyAds:true }); });
+    const tdD = (a, b) => `<td>${a === null ? '—' : diff(a, b)}</td>`;
+    h += `<div class="card"><h3>📊 لكل براند</h3><div class="om-wrap"><table class="om-tbl"><thead><tr><th>البراند</th><th>📢 في الإعلانات</th><th>📥 اتاخد</th><th>🚚 خرج QP</th><th>اتاخد − خرج</th><th>الإعلانات − خرج</th><th>نسبة الخروج</th></tr></thead><tbody>
+      ${rowsB.map(r => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(r.color)};margin-inline-end:6px"></span>${esc(r.label)}${r.onlyAds ? ' <span class="om-tag red">مش لاقي مصدره</span>' : ''}</td>
+        <td>${r.sq ? '<span class="mut" title="Squad مش في شيت الإعلانات">—</span>' : r.ads === null ? '—' : fmt(r.ads)}</td><td>${r.unk ? '—' : fmt(r.inc)}${r.cancel ? ` <small class="mut">(${fmt(r.cancel)} ملغي)</small>` : ''}</td><td><b>${fmt(r.qp)}</b></td>
+        ${r.unk || r.onlyAds ? '<td>—</td>' : tdD(r.inc, r.qp)}${r.sq || r.unk ? '<td>—</td>' : tdD(r.ads, r.qp)}<td>${r.unk ? '—' : (r.inc ? pct(r.qp, r.inc) + '%' : '—')}</td></tr>`).join('')}
+      <tr class="sum"><td>الإجمالي</td><td>${A ? fmt(adsTot) : '—'}</td><td>${fmt(Iall)}</td><td>${fmt(Qall)}</td>${tdD(Iall, Qall - G.unknown.qp)}<td>${A ? diff(adsTot + G.squad.inc, Qall) + ' <small class="mut">(+Squad)</small>' : '—'}</td><td>${Iall ? pct(Qall - G.unknown.qp, Iall) + '%' : '—'}</td></tr></tbody></table></div></div>`;
+    // 📅 بالأيام
+    const days = [...new Set([...Object.keys(X.D), ...Object.keys(adsDay)])].filter(d => d >= X.from && d <= X.to).sort().reverse();
+    if(days.length){
+      h += `<div class="card"><h3>📅 بالأيام</h3><div class="om-wrap"><table class="om-tbl"><thead><tr><th>اليوم</th><th>📢 إعلانات + Squad</th><th>📥 اتاخد (Easy · Bunny · Squad)</th><th>🚚 خرج QP</th><th>اتاخد − خرج</th></tr></thead><tbody>
+        ${days.map(d => { const r = X.D[d] || {}, o = { easy:{ inc:0, qp:0 }, bunny:{ inc:0, qp:0 }, squad:{ inc:0, qp:0 }, unknown:{ inc:0, qp:0 } };
+          Object.entries(r).forEach(([k, t]) => { const g = o[grpOf(k)]; g.inc += t.inc; g.qp += t.qp; });
+          const inc = o.easy.inc + o.bunny.inc + o.squad.inc, qp = o.easy.qp + o.bunny.qp + o.squad.qp + o.unknown.qp;
+          return `<tr><td>${esc(new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${A ? fmt((adsDay[d] || 0) + o.squad.inc) : '—'}</td>
+            <td><b>${fmt(inc)}</b> <small class="mut">(${fmt(o.easy.inc)} · ${fmt(o.bunny.inc)} · ${fmt(o.squad.inc)})</small></td><td><b>${fmt(qp)}</b> <small class="mut">(${fmt(o.easy.qp)} · ${fmt(o.bunny.qp)} · ${fmt(o.squad.qp)}${o.unknown.qp ? ' · ❔' + fmt(o.unknown.qp) : ''})</small></td><td>${diff(inc, qp - o.unknown.qp)}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+    }
+    h += `<p style="font-size:12px;color:var(--muted)">🚚 خرج QP = أوردرات QP اللي اتعملت في الفترة، ومصدر كل واحد بيتعرف من رقم الموبايل (❔ مانوال = اترفع على QP ومش لاقيين رقمه في Easy / Bunny / Squad). 📥 اتاخد = اللي وصل في EasyOrders و Bunny واتسجل في Squad في الفترة. 📢 الإعلانات = عمود الأوردرات في شيت الإعلانات. الرقم الأحمر (−) = اتاخد أكتر من اللي خرج (بايظ / ملغي / لسه مارفعش)، والأزرق (+) = خرج أكتر (أوردرات من قبل الفترة اترفعت فيها). أوردر جه آخر يوم في الفترة واترفع اللي بعده بيبان فرق بسيط.</p>`;
+    return h;
   }
   function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/orders-map')); draw(); if(!S.data && !S.loading) run(); }
   const _render = render;
