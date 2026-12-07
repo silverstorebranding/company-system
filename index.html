@@ -7680,6 +7680,7 @@ async function exportToSheet(btn) {
           <button type="button" data-act="all">تحديد الكل</button>
           <button type="button" data-act="none">شيل الكل</button>
           <button type="button" class="save" data-act="save">💾 حفظ</button>
+          <button type="button" data-act="pass" title="لو صاحب الحساب نسي الباسورد">🔑 باسورد جديد</button>
           <span class="adm-st"></span>
         </div>
       </div>
@@ -7694,6 +7695,18 @@ async function exportToSheet(btn) {
         const boxes = card.querySelectorAll('input[data-sec]');
         if(b.dataset.act === 'all'){ boxes.forEach(x => x.checked = true); return; }
         if(b.dataset.act === 'none'){ boxes.forEach(x => x.checked = false); return; }
+        if(b.dataset.act === 'pass'){
+          const u = admUsers.find(x => x.id === id) || {};
+          const np = prompt(`🔑 باسورد جديد لـ ${u.full_name || u.username || ''} (@${u.username || ''})\n6 حروف/أرقام على الأقل:`);
+          if(np === null) return;
+          if(np.trim().length < 6){ st.textContent = '❌ الباسورد لازم 6 حروف/أرقام على الأقل'; return; }
+          b.disabled = true; st.textContent = '⏳ بيغيّر الباسورد...';
+          const { error } = await sb.rpc('admin_set_password', { target:id, new_pass:np.trim() });
+          b.disabled = false;
+          st.textContent = error ? '❌ ' + (/admin_set_password|function|schema cache/i.test(error.message) ? 'لازم تشغّل ملف admin_set_password.sql في Supabase الأول.' : error.message)
+            : `✅ الباسورد اتغيّر — ابعته لصاحب الحساب يدخل بـ @${u.username || ''} والباسورد الجديد`;
+          return;
+        }
         const allowed = [...boxes].filter(x => x.checked).map(x => x.dataset.sec);
         const adminBox = card.querySelector('input[data-admin]');
         const patch = { allowed_sections: allowed };
