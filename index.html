@@ -15377,6 +15377,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return L.find(q => !t || isNaN(t) || new Date(q.order_date).getTime() >= t - 24 * 3600000) || null;   // اترفع بعد ما الأوردر اتعمل (أو قبله بيوم بالكتير) — الأوردرات الأقدم لنفس العميلة مش بتتحسب
   }
   async function autoDropQP(){
+    S.qpChk = true; draw();
+    try{ await autoDropQP0(); } finally { S.qpChk = false; draw(); }
+  }
+  async function autoDropQP0(){
     let idx = null;
     try{ idx = await qpIndex(); }catch(e){}
     if(idx && S.rows && S.rows.length){
@@ -15395,7 +15399,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         draw();
       }
     }
-    dupQP();
+    await dupQP();
   }
   window.__qpIndex = qpIndex; window.__onQP = onQP;
   // 📅 اللي لسه ماترفعش لكل يوم (من "ابدأ من" لحد النهارده)
@@ -15826,6 +15830,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         orders: upRows.map(r => ({ serial:String(r.serial), name:r.name, phone:phoneOf(r.phone), address:r.address, amount:numOf(r.amount), notes:finalNote(r), contents:contentsOf(r), city:r.city || '', src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey) })) };
       await addHist(entry);
     }
+    // 🧾 اللي فضل ومارفعش + السبب (عشان العدد يبقى واضح)
+    const left = (S.rows || []).filter(r => !r.serial && !isPPArea(r)), why = {};
+    left.forEach(r => { const p = r.upErr ? 'QP رفضه' : urgWait(r) ? 'اتعدّل في Squad ومستني تضمه' : (problemsOf(r)[0] || (r.srcKey === 'squad' && sqBad(r) ? 'موبايل غلط' : 'مشكلة')); const k = String(p).replace(/^[^\u0600-\u06FFA-Za-z]+/, '').split(' — ')[0].slice(0, 40); why[k] = (why[k] || 0) + 1; });
+    const leftTxt = left.length ? `\n📌 فضل ${left.length} مارفعوش: ` + Object.entries(why).map(([k, n]) => `${k} (${n})`).join(' · ') : '';
+    if(left.length) setTimeout(() => alert(`اترفع ${ok} أوردر.${leftTxt}\n\nتلاقيهم تحت في "فيها مشاكل".`), 300);
     flash(fail ? `⚠️ اترفع ${ok} أوردر، و ${fail} فشلوا — السبب مكتوب جنب كل واحد، صلّحه ودوس ارفع تاني (اللي اترفع مش هيترفع تاني).` : `✅ اترفع ${ok} أوردر على QP — هتلاقيهم في Orders List.`, !!fail);
   }
 
@@ -15951,7 +15960,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           <td class="x">${r.serial ? '' : `${sqBad(r) && !r.forceOk && !(r.urgent && r.urgent.status === 'open') ? `<button data-sqown="${i}" title="ابعته لـ ${esc(r.agent || 'اللي خدت الأوردر')} تعدّل الرقم" style="color:#6b46c1">📨</button>` : ''}${PP_SPLIT ? `<button data-ppone="${i}" title="ابعته لمناديب الدفع المقدم بدل QP">🛵</button>` : ''}${!isReady(r) ? `<button data-upforce="${i}" class="up-force" title="موافق يترفع برغم المشكلة — هيطلع فوق مع الجاهزين">✔ ارفعه</button>` : ''}${r.forceOk ? `<button data-upunforce="${i}" title="رجّعه للمشاكل">↩</button>` : ''}${!isReady(r) && !(r.urgent && r.urgent.status === 'open') ? `<button data-urgone="${i}" title="ابعته لحد يصلّحه (أوردرات عاجلة)">🚨</button>` : ''}<button data-updel="${i}" title="امسح الأوردر ده">✕</button>`}</td></tr>`;
         const idx = S.rows.map((r, i) => ({ r, i })).filter(x => x.r.serial || !isPPArea(x.r));
         const ready = idx.filter(x => isReady(x.r)), probs = idx.filter(x => !x.r.serial && !isReady(x.r)), done = idx.filter(x => x.r.serial);
-        let t = `<h4 class="up-sec ok">✅ جاهزة للرفع على QP <b>${ready.length}</b> <span>${ready.reduce((a, x) => a + (numOf(x.r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span></h4>`;
+        let t = `<h4 class="up-sec ok">✅ جاهزة للرفع على QP <b>${ready.length}</b> <span>${ready.reduce((a, x) => a + (numOf(x.r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span>${S.qpChk ? ' <span style="color:#b7791f">⏳ لسه بيقارن بـ QP — العدد ده ممكن يقل لو لقى أوردرات مرفوعة قبل كده</span>' : ''}</h4>`;
         t += ready.length ? `<div class="up-sheet"><table>${head}<tbody>${ready.map(x => rowHtml(x.r, x.i)).join('')}</tbody></table></div>` : '<p class="up-empty">مفيش أوردرات جاهزة لسه — صلّح اللي تحت وهتطلع هنا لوحدها.</p>';
         if(probs.length){
           // تقسيم المشاكل لمجموعات عشان تتحل بسرعة
@@ -16007,12 +16016,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 
     // 4) الموافقة
     const R = readyRows(), probN = S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r)).length;
-    const canSend = R.length && qpCities && !S.sending;
+    const canSend = R.length && qpCities && !S.sending && !S.qpChk;
     h += `<div class="card"><h3>4️⃣ الموافقة والرفع على QP</h3>
       ${probN ? `<p style="color:#b7791f;margin:0 0 10px;font-size:14px">⚠️ فيه ${probN} أوردر فيهم مشاكل — مش هيترفعوا دلوقتي. هيترفع الجاهزين بس (${R.length}).</p>` : ''}
       ${S.sending ? `<div class="up-msg ok">⏳ ${esc(S.prog)}</div>` : ''}
       <div class="up-row">
-        <button class="up-btn ok" id="upSend" ${canSend ? '' : 'disabled'}>🚀 موافق — ارفع الجاهزين على QP (${R.length} أوردر)</button>
+        <button class="up-btn ok" id="upSend" ${canSend ? '' : 'disabled'}>${S.qpChk ? '⏳ استنى ثواني — بيقارن بـ QP (العدد ممكن يقل)' : `🚀 موافق — ارفع الجاهزين على QP (${R.length} أوردر)`}</button>
         <button class="up-btn" id="upExport" ${R.length ? '' : 'disabled'}>⬇️ نزّل شيت الجاهزين بس</button>
       </div>
       <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">${R.length ? 'الأوردرات بتتعمل في QP على طول وهتلاقيها في Orders List. ' : (probN ? 'صلّح الأوردرات اللي فيها مشاكل وهتطلع في الجاهزين. ' : '✅ كل الأوردرات اترفعت. ')}${!qpCities ? 'لازم الاتصال بـ QP يشتغل الأول (فوق). ' : ''}اللي يترفع بيتعلّم بالأخضر ومش بيترفع تاني.</p></div>`;
@@ -16814,7 +16823,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     const bad = (S.rows || []).some(r => r.errs.length);
     const n = readyRows().length;
     b.disabled = !n;
-    const s2 = document.getElementById('upSend'); if(s2) s2.disabled = !(n && qpCities && !S.sending);
+    const s2 = document.getElementById('upSend'); if(s2) s2.disabled = !(n && qpCities && !S.sending && !S.qpChk);
     document.querySelectorAll('[data-upf$=".note"]').forEach(i => i.placeholder = S.note || '— لسه —');
   }
 
