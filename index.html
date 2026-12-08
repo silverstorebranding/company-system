@@ -7490,12 +7490,19 @@ async function exportToSheet(btn) {
   const parse = h => { const [r, p] = String(h || '').replace(/^#?\/?/, '').split('/'); return { r: r || 'home', p: p || '' }; };
   const allowedSet = () => new Set((me && me.allowed_sections) || []);
 
+  // الصفحات اللي بتفتح لكل الحسابات من غير صلاحية
+  const ALWAYS_OPEN = new Set(['inv-pickup','inbox','urgent','team','my-salary','attendance','order-issues','order-edit','delivery-rates']);
+  // 📢 حساب صلاحياته إعلانات بس (📢 الإعلانات و/أو 📊 Ads Meta)
+  const ADS_KEYS = new Set(['ads','meta_ads']);
+  const adsOnly = () => { if(!me || me.is_admin) return false; const al = [...allowedSet()]; return al.length > 0 && al.every(k => ADS_KEYS.has(k)); };
   function canSee(hash){
     if(!me) return false;
     const { r, p } = parse(hash);
     if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 الأدمن بس
     if(me.is_admin) return true;
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
+    // 📢 حساب الإعلانات بس (ميديا باير): مايشوفش الصفحات المفتوحة للكل — الإعلانات وبس
+    if(adsOnly() && ALWAYS_OPEN.has(r)) return false;
     if(r === 'inv-pickup') return true;   // 📤 بيكب المخزن: كل البنات
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
@@ -7614,6 +7621,7 @@ async function exportToSheet(btn) {
       const href = a.getAttribute('href') || '';
       if(href.startsWith('#/')) a.style.display = canSee(href) ? '' : 'none';
     });
+    const ibt = document.getElementById('ibTop'); if(ibt) ibt.style.display = canSee('#/inbox') ? '' : 'none';
     bar.querySelectorAll('.grp').forEach(g => {
       const any = [...g.querySelectorAll('a.navlink')].some(a => a.style.display !== 'none');
       g.style.display = any ? '' : 'none';
@@ -7755,11 +7763,13 @@ async function exportToSheet(btn) {
     const mine = [];
     if(window.MySalary && window.MySalary.has()) mine.push({ label:'💵 راتبي', href:'#/my-salary' });
     if(window.MyTeam && window.MyTeam.has()) mine.push({ label:'👥 فريقي ورواتبهم', href:'#/team' });
+    for(let i = mine.length - 1; i >= 0; i--) if(!canSee(mine[i].href)) mine.splice(i, 1);
     if(mine.length && !(me && me.is_admin)) groups.unshift({ title:'راتبي', items:mine });
     const open = [{ label:'🧩 مشاكل الأوردرات', href:'#/order-issues' }, { label:'✏️ تعديل أوردر موجود', href:'#/order-edit' }, { label:'📊 نسب التسليمات', href:'#/delivery-rates' }]
-      .filter(x => !seenHref.has(x.href));
+      .filter(x => !seenHref.has(x.href) && canSee(x.href));
     if(open.length) groups.push({ title:'متاح للكل', items:open });
-    groups.unshift({ title:'التواصل', items:[{ label:'📨 الرسايل والمهام' + (ibN ? ' (' + ibN + ' جديد)' : ''), href:'#/inbox' }, { label:'🚨 مشاكل بيانات الأوردر', href:'#/urgent' }] });
+    const comm = [{ label:'📨 الرسايل والمهام' + (ibN ? ' (' + ibN + ' جديد)' : ''), href:'#/inbox' }, { label:'🚨 مشاكل بيانات الأوردر', href:'#/urgent' }].filter(x => canSee(x.href));
+    if(comm.length) groups.unshift({ title:'التواصل', items:comm });
     if(me && me.is_admin) groups.push({ title:'الإدارة', items:[{ label:'⚙️ الحسابات والصلاحيات', href:'#/admin' }] });
     return groups;
   }
