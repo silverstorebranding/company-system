@@ -13459,6 +13459,9 @@ grant select, insert, update on public.meta_ads_settings to authenticated;`;
 .pp-li input{margin-top:4px;width:17px;height:17px;flex:none}
 .pp-li small{color:var(--muted)}
 .up-btn:disabled{opacity:.45;cursor:not-allowed}
+.up-quick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.up-quick .up-btn{font-size:16px;padding:12px 22px}
+.up-quick #upQuickSend:disabled{background:#9a9a9a;border-color:#9a9a9a;color:#fff;opacity:1}
 .up-float{position:fixed;left:18px;top:50%;transform:translateY(-50%);z-index:900;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 20px;border:none;border-radius:14px;background:#2f7d55;color:#fff;font-family:inherit;font-size:15.5px;font-weight:700;cursor:default;pointer-events:none;user-select:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 .up-float b{font-size:19px}
 .up-float small{font-size:12px;font-weight:400;opacity:.9}
@@ -15916,6 +15919,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${canScan() ? `<button class="${S.src === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-upsrc="delete">📷 بوالص</button>` : ''}
       ${me().is_admin ? `<button class="${S.src === 'settings' ? 'on' : ''}" style="--bc:#555" data-upsrc="settings" title="إدارة المصادر">⚙️</button>` : ''}</div>`;
     if(E.newLabels && E.newLabels.length && S.src !== 'delete') h += `<div class="up-msg" style="background:#fbf3e4;border:1px solid #e2c99b;color:#5c4320">🏷️ وصل أوردرات بليبل لاندينج جديد واتضاف كمصدر لوحده: ${E.newLabels.map(k => '<b dir="ltr">' + esc(k) + '</b>').join('، ')} — الـ notes بتاعته = الليبل نفسه (اللي بيبدأ بـ bunny بيتحسب Bunny في الأرباح).${me().is_admin ? ' عايز تغيّر البراند؟ ادخل ⚙️ وغيّر الـ notes.' : ''}</div>`;
+    // ⚡ تحت "الكل": هات كل الأوردرات + زرار الرفع (بيتلوّن أخضر لما يبقى فيه جاهز وتقدر ترفع)
+    if(S.src === 'all') h += quickBar();
     if(S.src !== 'delete' && S.src !== 'settings') h += ppBanner();
     if(S.src === 'settings') return h + settingsHtml() + '</div>';
     if(S.src === 'delete') return h + delHtml() + '</div>';
@@ -16099,6 +16104,18 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       </div>
       ${E.err ? `<div class="up-msg err">${esc(E.err)}</div>` : ''}
       <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">الأوردرات الملغية بتتشال لوحدها. السيستم بيفتكر كل أوردر اترفع أو شلته — فلما تجيب تاني بيجيلك بس اللي لسه ماترفعش (زي اللي كان فيه مشاكل) والجديد.</p></div>`;
+  }
+  function quickSendState(){
+    const n = S.rows ? readyRows().length : 0;
+    const can = !!(n && qpCities && !S.sending && !S.qpChk);
+    const label = S.sending ? '⏳ ' + (S.prog || 'بيرفع...') : S.qpChk ? '⏳ بيقارن بـ QP...' : n ? `🚀 ارفع ${n} أوردر على QP` : '🚀 مفيش أوردرات جاهزة للرفع';
+    return { n, can, label };
+  }
+  function quickBar(){
+    const q = quickSendState();
+    return `<div class="up-quick">
+      <button class="up-btn pri" id="upQuickFetch" ${E.loading ? 'disabled' : ''}>${E.loading ? '⏳ بيجيب...' : '📦 هات كل الأوردرات'}</button>
+      <button class="up-btn ok" id="upQuickSend" ${q.can ? '' : 'disabled'}>${esc(q.label)}</button></div>`;
   }
   function allStep1(){
     return `<div class="card"><h3>1️⃣ 📦 هات أوردرات كل المصادر مرة واحدة</h3>
@@ -16807,6 +16824,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       S.rows = (S.rows || []).filter(r => !add.some(a => a.seq === r.seq && a.srcKey === r.srcKey)).concat(add); dupCheck(); XD.open = false;
       flash(`↩️ اتضاف ${add.length} أوردر كانوا ضايعين — راجعهم وارفعهم.`); dupQP(); };
     if($('upAllFetch')) $('upAllFetch').onclick = fetchAllSources;
+    if($('upQuickFetch')) $('upQuickFetch').onclick = fetchAllSources;
+    if($('upQuickSend')) $('upQuickSend').onclick = sendToQP;
     document.querySelectorAll('[data-allnote]').forEach(el => {
       el.oninput = () => { const k = el.dataset.allnote; if(k.startsWith('page:')) SQ.pageNotes[k.slice(5)] = el.value.trim(); else S.allNotes[k] = el.value; refreshReady(); };
       el.onchange = () => draw(); });
@@ -16860,6 +16879,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     const n = readyRows().length;
     b.disabled = !n;
     const s2 = document.getElementById('upSend'); if(s2) s2.disabled = !(n && qpCities && !S.sending && !S.qpChk);
+    const s3 = document.getElementById('upQuickSend'); if(s3){ const q = quickSendState(); s3.disabled = !q.can; s3.textContent = q.label; }
     document.querySelectorAll('[data-upf$=".note"]').forEach(i => i.placeholder = S.note || '— لسه —');
   }
 
