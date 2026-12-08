@@ -15121,17 +15121,21 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 
   function delHtml(){
     if(!canScan()) return `<div class="up-msg err">الصفحة دي محتاجة صلاحية "🗑️ مسح بوالص من QP" أو "📤 رفع الأوردرات" — كلّم الأدمن.</div>`;
-    if(!canDelete() && X.mode === 'delete') X.mode = 'sheet';
+    if(!canDelete() && X.mode === 'delete') X.mode = 'exclude';
     syncModeList();
     const HELD = X.mode === 'held', ok = X.list.filter(x => x.q && !x.res && isPendingQ(x.q)).length, SH = X.mode === 'sheet' || HELD;
+    // 👀 ظاهر زرارين بس (الملغية والمؤجلة) — الباقي جوه "🧰 أدوات تانية"
+    const inMoreX = !['delete', 'exclude'].includes(X.mode), moreX = X.moreOpen || inMoreX;
     let h = `<div class="up-tabs" style="margin-bottom:10px">
-        ${canDelete() ? `<button class="${X.mode === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-xmode="delete">🗑️ امسحها من QP</button>` : ''}
+        ${canDelete() ? `<button class="${X.mode === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-xmode="delete">🗑️ امسح البوالص الملغية ← وامسحها من QP</button>` : ''}
+        <button class="${X.mode === 'exclude' ? 'on' : ''}" style="--bc:#6b46c1" data-xmode="exclude">⏭️ امسح البوالص المؤجلة ← شيت Pending من غيرهم</button>
+        <button class="${inMoreX ? 'on' : ''}" style="--bc:#555" data-xmore="1">🧰 أدوات تانية ${moreX ? '▲' : '▼'}</button></div>`;
+    if(moreX) h += `<div class="up-tabs" style="margin-bottom:10px">
         <button class="${X.mode === 'sheet' ? 'on' : ''}" style="--bc:#2b6cb0" data-xmode="sheet">📄 اعمل منها شيت</button>
         <button class="${HELD ? 'on' : ''}" style="--bc:#b7791f" data-xmode="held">📦 معايا بوالصها ومتجهزتش</button>
         <button class="${X.mode === 'again' ? 'on' : ''}" style="--bc:#2b6cb0" data-xmode="again">🔁 ارفعها تاني بسريال جديد</button>
         <button class="${X.mode === 'ready' ? 'on' : ''}" style="--bc:#2f7d55" data-xmode="ready">✅ الجاهزين ← شيت + امسح الباقي</button>
-        <button class="${X.mode === 'restore' ? 'on' : ''}" style="--bc:#2f7d55" data-xmode="restore">♻️ رجّع اللي اتمسح</button>
-        <button class="${X.mode === 'exclude' ? 'on' : ''}" style="--bc:#6b46c1" data-xmode="exclude">⏭️ شيت Pending من غيرهم</button></div>`;
+        <button class="${X.mode === 'restore' ? 'on' : ''}" style="--bc:#2f7d55" data-xmode="restore">♻️ رجّع اللي اتمسح</button></div>`;
     if(X.mode === 'restore') return h + restoreHtml();
     const EX = X.mode === 'exclude', RDY = X.mode === 'ready', AG = X.mode === 'again';
     h += `
@@ -15151,6 +15155,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${X.scanning ? '<p style="font-size:12.5px;color:var(--muted);margin:6px 0 0">وجّه الكاميرا على الباركود اللي على البوليصة — أول ما يتقري هتسمع بيب وتنزل في الليستة. عدّي البوالص واحدة ورا التانية.</p>' : ''}
       ${X.msg ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
     </div>`;
+    if(EX) h += `<div class="up-msg ok" style="font-size:14.5px">📄 الشيت هينزل <b>من غير المؤجلين دول</b>. ومتقلقش — المؤجلين (وكمان مؤجلين امبارح) لسه مرفوعين على QP زي ما هما.</div>`;
     if(EX) h += exDelCard() + ppCard();
     if(RDY){ if(!SC.loaded && !SC.loading && sbc()) scLoad(); h += readyCard(); }
     if(AG){ if(X.list.length) h += againCard(); }
@@ -16662,7 +16667,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upDelGo')) $('upDelGo').onclick = deleteFromQP;
     if($('upDelClear')) $('upDelClear').onclick = () => { if(X.list.length && !confirm('تفضّي الليستة؟')) return; X.msg = ''; if(X.mode === 'ready'){ RD.rest = null; scClear(); return; } X.list = []; draw(); };
     if($('upDelLogX')) $('upDelLogX').onclick = () => delSheet(X.log || []);
-    document.querySelectorAll('[data-xmode]').forEach(b => b.onclick = () => { if(X.scanning) stopScan(); X.mode = b.dataset.xmode; X.msg = ''; draw(); });
+    document.querySelectorAll('[data-xmode]').forEach(b => b.onclick = () => { if(X.scanning) stopScan(); X.mode = b.dataset.xmode; X.msg = ''; if(['delete', 'exclude'].includes(X.mode)) X.moreOpen = false; draw(); });
+    document.querySelectorAll('[data-xmore]').forEach(b => b.onclick = () => { X.moreOpen = !X.moreOpen; draw(); });
     document.querySelectorAll('[data-rpick]').forEach(cb => cb.onchange = () => { const k = cb.dataset.rpick; if(cb.checked) X.pick.add(k); else X.pick.delete(k); draw(); });
     if($('upDelLogXl')) $('upDelLogXl').onclick = () => delSheet(X.log || []);
     if($('upRestAll')) $('upRestAll').onclick = () => { (X.log || []).filter(x => !x.restored).forEach(x => X.pick.add(String(x.serial))); draw(); };
