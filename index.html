@@ -22472,7 +22472,7 @@ table.cs tr.cs-open td{background:#fff7dd}
 
 /* =====================================================================
    ✏️ عمولة تعديل بيانات أوردر — جدول لوحده جوه Squad
-   - من 🚨 مشاكل بيانات الأوردر: كل أوردر اتعدّل (done / merged) واتسلم فعلاً في QP = 10 ج للي عدّلته
+   - من 🚨 مشاكل بيانات الأوردر: كل أوردر اتعدّل (done / merged) واتسلم فعلاً في QP = عمولة للي عدّلته (الرقم في RATE تحت — مايتكتبش في الصفحة)
    - الأدمن بيحسب (محتاج دخول QP) والنتيجة بتتحفظ في app_kv: fixcom_<YYYY-MM> — كل موظفة بتشوف نفسها بس
    ===================================================================== */
 (function(){
@@ -22544,10 +22544,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(!X.snap) h += `<p style="color:var(--muted);margin:0 0 8px">لسه ماتحسبتش${admin ? ' — دوس 🔄 احسب.' : '.'}</p>`;
     if(!rows.length) return h + '</div>';
     const T = rows.reduce((a, r) => ({ fixed:a.fixed + r.fixed, delivered:a.delivered + r.delivered }), { fixed:0, delivered:0 });
-    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>✏️ عدّلت</th><th>✅ اتسلم منهم</th><th>⏳ لسه ماتسلمش</th><th>💰 العمولة<br><small style="font-weight:400">اتسلم × ${RATE} ج</small></th></tr>
-      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${fmt(r.fixed)}</td><td style="color:#2f7d55">${fmt(r.delivered)}</td><td style="color:var(--muted)">${fmt(r.fixed - r.delivered)}</td>
-        <td><span style="color:var(--muted);font-size:13px">${fmt(r.delivered)} × ${RATE} =</span> <b style="color:#2f7d55">${fmt(r.delivered * RATE)} ج</b></td></tr>`).join('')}
-      ${rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${fmt(T.fixed)}</td><td>${fmt(T.delivered)}</td><td>${fmt(T.fixed - T.delivered)}</td><td>${fmt(T.delivered * RATE)} ج</td></tr>` : ''}</table></div>
+    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>✏️ عدّلت</th><th>✅ اتسلم منهم</th><th>⏳ لسه ماتسلمش</th>${admin ? '<th>💰 العمولة</th>' : ''}</tr>
+      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${fmt(r.fixed)}</td><td style="color:#2f7d55">${fmt(r.delivered)}</td><td style="color:var(--muted)">${fmt(r.fixed - r.delivered)}</td>${admin ? `<td><b style="color:#2f7d55">${fmt(r.delivered * RATE)} ج</b></td>` : ''}</tr>`).join('')}
+      ${rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${fmt(T.fixed)}</td><td>${fmt(T.delivered)}</td><td>${fmt(T.fixed - T.delivered)}</td>${admin ? `<td>${fmt(T.delivered * RATE)} ج</td>` : ''}</tr>` : ''}</table></div>
       ${X.snap && X.snap.at ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">آخر تحديث: ${new Date(X.snap.at).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</div>` : ''}`;
     return h + '</div>';
   }
