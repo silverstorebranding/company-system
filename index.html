@@ -23428,6 +23428,15 @@ table.cs tr.cs-open td{background:#fff7dd}
 #sq-root .sq-tab{color:var(--side-ink)}
 #sq-root .sq-tab:hover{background:var(--side-soft)}
 #sq-root .sq-tab.active{background:var(--side-act);color:var(--side-act-ink)}
+/* 🧱 زراير Squad: جدول مربعات منظم (5 في الصف) */
+#sq-root .sq-bar{padding:12px}
+#sq-root .sq-bar>.sq-tabs{flex:1 1 100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#sq-root .sq-tabs .sq-tab{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:56px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--side-soft);opacity:1;font-size:13.5px;font-weight:700;line-height:1.35;white-space:normal}
+#sq-root .sq-tabs .sq-tab:hover{border-color:var(--side-act);background:var(--side-soft)}
+#sq-root .sq-tabs .sq-tab.active{background:var(--side-act);color:var(--side-act-ink);border:2px solid var(--side-act-ink);box-shadow:0 4px 12px rgba(0,0,0,.1)}
+#sq-root .sq-tabs .sq-tab .ib-badge:empty{display:none}
+@media (max-width:1000px){#sq-root .sq-bar>.sq-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){#sq-root .sq-bar>.sq-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}#sq-root .sq-tabs .sq-tab{font-size:12.5px;min-height:50px}}
 #sq-root .sq-logout{border-color:var(--side-line);color:var(--side-ink)}
 #sq-root .sq-logout:hover{border-color:var(--side-act-ink)}
 </style>
