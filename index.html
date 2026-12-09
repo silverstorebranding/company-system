@@ -14449,7 +14449,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       try{
         if(X.log === null) await loadDelLog();
         const add = done.map(x => ({ serial:String(x.q.serial), name:x.q.full_name || '', phone:x.q.phone || '', address:x.q.address || '', city:x.q.city || '', amount:x.q.total_amount ?? x.q.price ?? '', notes:x.q.notes || '', contents:x.q.shipment_contents || '', reason:'ماتجهزش', agent:'', by, at:new Date().toISOString() }));
-        X.log = add.concat(X.log || []).slice(0, 500);
+        X.log = trimDelLog(add.concat(X.log || []));
         await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:new Date().toISOString(), updated_by_name:by });
       }catch(e){}
     }
@@ -14582,7 +14582,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   const exTargets = () => X.list.filter(x => x.res !== 'ok' && (EXD.pend ? EXD.pend.has(String(x.serial)) : (x.q && isPendingQ(x.q))));
   async function exDelete(){
     const rows = exTargets(); if(!rows.length) return;
-    if(!confirm(`هيتمسح من QP نهائيًا ${rows.length} أوردر Pending (المؤجلين).` + (EXD.pend ? `\nإجمالي الـ Pending: ${EXD.total} ← هيتبقى ${EXD.total - rows.length}.` : '') + `\n\nتكمل؟`)) return;
+    if(!confirm(`هيتمسح من QP ${rows.length} أوردر Pending (المؤجلين)، ويروحوا لـ ⏸️ الأوردرات المؤجلة في صفحة الرفع.` + (EXD.pend ? `\nإجمالي الـ Pending: ${EXD.total} ← هيتبقى ${EXD.total - rows.length}.` : '') + `\n\nتكمل؟`)) return;
     EXD.busy = true; const done = [];
     for(const x of rows){
       try{ await qpCall('order/' + encodeURIComponent(x.serial), { method:'DELETE' }); x.res = 'ok'; done.push(x); if(EXD.pend){ EXD.pend.delete(String(x.serial)); EXD.total--; } }
@@ -14592,11 +14592,27 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(done.length){ const by = me().full_name || me().username || '';
       try{ if(X.log === null) await loadDelLog();
         const add = done.map(x => { const q = x.q || {}; return { serial:String(x.serial), name:q.full_name || '', phone:q.phone || '', address:q.address || '', city:q.city || '', amount:q.total_amount ?? q.price ?? '', notes:q.notes || '', contents:q.shipment_contents || '', reason:'اتأجل (ماتجهزش)', agent:'', by, at:new Date().toISOString() }; });
-        X.log = add.concat(X.log || []).slice(0, 500);
+        X.log = trimDelLog(add.concat(X.log || []));
         await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:new Date().toISOString(), updated_by_name:by }); }catch(e){} }
     const fail = rows.length - done.length; EXD.busy = false; EXD.msgErr = !!fail;
-    EXD.msg = `🗑️ اتمسح ${done.length} أوردر من QP` + (EXD.pend ? ` — الـ Pending بقى ${EXD.total}` : '') + `.${fail ? ` و ${fail} QP رفض مسحهم: ` + rows.filter(x => x.res === 'err').slice(0, 5).map(x => x.serial + ' (' + x.err + ')').join('، ') : ''}`;
+    EXD.msg = `🗑️ اتمسح ${done.length} أوردر من QP وراحوا لـ ⏸️ الأوردرات المؤجلة` + (EXD.pend ? ` — الـ Pending بقى ${EXD.total}` : '') + `.${fail ? ` و ${fail} QP رفض مسحهم: ` + rows.filter(x => x.res === 'err').slice(0, 5).map(x => x.serial + ' (' + x.err + ')').join('، ') : ''}`;
     draw();
+  }
+  // ⏸️ صفحة مسح البوالص المؤجلة: صوّر ← امسح من QP وابعت لقسم المؤجلة ← شيت Pending من غيرهم (وبس)
+  function exFlowCard(){
+    const T = exTargets(), sent = X.list.filter(x => x.res === 'ok').length;
+    const step2 = !canDelete()
+      ? `<p style="margin:0;font-size:13.5px;color:#b3261e">🔐 المسح من QP محتاج صلاحية "🗑️ مسح بوالص من QP" — الأدمن يديهالك من صلاحيات الموظفين.</p>`
+      : `<button class="up-btn" id="upExDel" style="background:#b3261e;border-color:#b3261e;color:#fff;font-size:15px;padding:11px 20px" ${T.length && !EXD.busy ? '' : 'disabled'}>${EXD.busy ? '⏳ بيمسح...' : `🗑️ امسح من QP وابعت لقسم الأوردرات المؤجلة (${T.length})`}</button>
+        ${sent ? `<span style="font-size:14px;color:#2f7d55;font-weight:700">✅ ${sent} اتمسحوا وراحوا لـ ⏸️ الأوردرات المؤجلة</span>` : ''}`;
+    return `<div class="card" style="border:2px solid #b3261e"><h3>2️⃣ امسحهم من QP وابعتهم لقسم الأوردرات المؤجلة</h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">بيتمسحوا من QP، ويروحوا لـ <b>⏸️ أوردرات مؤجلة</b> في صفحة الرفع — ولما بضاعتهم تجهز تدوس "ضم الأوردرات المؤجلة" ويترفعوا بسريال جديد.</p>
+      ${EXD.msg ? `<div class="up-msg ${EXD.msgErr ? 'err' : 'ok'}">${esc(EXD.msg)}</div>` : ''}
+      <div class="up-row">${step2}</div></div>
+    <div class="card" style="border:2px solid #2f7d55"><h3>3️⃣ شيت Pending بعد مسح الأوردرات المؤجلة</h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">بينزّل كل الـ Pending اللي على QP دلوقتي — من غير المؤجلين اللي اتمسحوا.${T.length && canDelete() ? ' <b style="color:#b3261e">لسه فيه ' + T.length + ' ماتمسحوش — امسحهم الأول.</b>' : ''}</p>
+      <div class="up-row"><button class="up-btn ok" id="upExPend" style="font-size:15px;padding:11px 20px" ${QD.loading ? 'disabled' : ''}>${QD.loading ? '⏳ بيجيب...' : '⬇️ نزّل شيت الـ Pending'}</button>
+        ${X.list.length ? '<button class="up-btn" id="upDelClear">🧹 فضّي الليستة</button>' : ''}</div></div>`;
   }
   function exDelCard(){
     if(!X.list.length) return `<div class="card" style="border:2px solid #b3261e"><h3>🗑️ امسح المؤجلين من الـ Pending على QP</h3><p style="margin:0;font-size:13.5px;color:var(--muted)">صوّر بوالص الأوردرات المؤجلة (اللي ماتجهزتش) فوق، وهيظهرلك هنا عددهم وزرار تمسحهم من QP.</p></div>`;
@@ -14903,6 +14919,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   async function stopScan(){ stopNative(); try{ if(X.scanner){ await X.scanner.stop(); X.scanner.clear(); } }catch(e){} X.scanner = null; X.scanning = false; draw(); }
 
+  // ⏸️ الأوردرات المؤجلة = اللي اتمسحت من QP بسبب "اتأجل" ولسه ماترفعتش تاني
+  // (من صفحة "مسح بوالص مؤجلة" أو من "الجاهزين ← امسح الباقي")
+  const DEFER_REASONS = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش']);
+  const isDeferred = x => x && DEFER_REASONS.has(x.reason) && !x.restored;
+  // السجل بيتقص لـ 500 — بس المؤجلين اللي لسه ماترفعوش مابيتشالوش أبدًا
+  function trimDelLog(L){ let n = 0; return L.filter(x => isDeferred(x) || ++n <= 500); }
   async function loadDelLog(){
     const { data } = await sbc().from('app_kv').select('*').eq('key', DEL_LOG_KV).maybeSingle();
     X.log = (data && data.value && data.value.list) || [];
@@ -14941,7 +14963,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(done.length){
       if(X.log === null) await loadDelLog();
       const add = done.map(x => ({ serial:x.serial, name:x.q.full_name || '', phone:x.q.phone || '', address:x.q.address || '', city:x.q.city || '', amount:x.q.total_amount ?? x.q.price ?? '', notes:x.q.notes || '', contents:x.q.shipment_contents || '', reason:x.reason, agent:x.agent || '', by, at:new Date().toISOString() }));
-      X.log = add.concat(X.log || []).slice(0, 500);
+      X.log = trimDelLog(add.concat(X.log || []));
       await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:new Date().toISOString(), updated_by_name:by });
       delSheet(add);
     }
@@ -14966,6 +14988,18 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const L = (X.log || []).filter(x => X.pick.has(String(x.serial)));
     if(!L.length) return;
     X.busy = true; X.msg = 'بيجهّز الأوردرات...'; X.msgErr = false; draw();
+    const { rows, need } = await logToRows(L);
+    X.busy = false; X.msg = ''; X.pick = new Set();
+    try{ await connect(); }catch(e){}
+    S.store[S.src] = { raw:S.raw, rows:S.rows, note:S.note, skipped:S.skipped };
+    S.src = 'restore'; S.rows = rows; S.skipped = new Set(); S.note = ''; dupCheck();
+    S.msg = `♻️ اتضاف ${rows.length} أوردر من اللي اتمسحوا — راجعهم وارفعهم.${need ? ` (دوّرت على عناوين ${need} أوردر في Squad و EasyOrders${rows.some(r => !r.address) ? ' — اللي مالقيتلوش عنوان هتلاقيه في المشاكل تحت' : ''})` : ''}`;
+    S.msgErr = false;
+    if(location.hash !== '#/qp-upload') location.hash = '#/qp-upload'; else draw();
+    dupQP();
+  }
+  // 📒 سجل المسح → صفوف شيت الرفع (بتترفع بسريال جديد، وبعد الرفع بتتعلّم في السجل إنها رجعت)
+  async function logToRows(L){
     // عناوين ناقصة → Squad / EasyOrders
     const need = L.filter(x => !String(x.address || '').trim());
     if(need.length){
@@ -14982,14 +15016,40 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const rows = L.map(x => { const r = { name:x.name || '', phone:x.phone || '', address:x.address || '', amount:String(x.amount ?? '').replace(/\.00$/, ''),
       agent:'', contents:x.contents || '', source:'', size:'', note:x.notes || '', city:x.city || '', srcKey:'restore', ref:'كان ' + x.serial, estatus:x.reason || '', restoreOf:String(x.serial) };
       if(!r.city) r.city = guessCity(r.address); return check(r); });
-    X.busy = false; X.msg = ''; X.pick = new Set();
+    return { rows, need:need.length };
+  }
+  // ⏸️ المؤجلين اللي لسه مستنيين (من غير اللي اتضموا لشيت الرفع ولسه ماترفعوش)
+  function deferWaiting(){
+    if(X.log === null) return null;
+    const inRows = new Set([...(S.rows || []), ...((S.store.all && S.store.all.rows) || [])].filter(r => r.restoreOf && !r.serial).map(r => r.restoreOf));
+    return X.log.filter(x => isDeferred(x) && !inRows.has(String(x.serial)));
+  }
+  // ⏸️ ضم الأوردرات المؤجلة لشيت الرفع (📦 الكل) — بتترفع بسريال جديد لإنها اتمسحت من QP
+  async function mergeDeferred(){
+    if(X.log === null) await loadDelLog();
+    const L = deferWaiting() || []; if(!L.length) return;
+    S.deferBusy = true; draw();
+    const { rows } = await logToRows(L);
+    rows.forEach(r => { r.estatus = '⏸️ مؤجل'; });
+    S.deferBusy = false;
+    if(S.src !== 'all') switchSrc('all');
     try{ await connect(); }catch(e){}
-    S.store[S.src] = { raw:S.raw, rows:S.rows, note:S.note, skipped:S.skipped };
-    S.src = 'restore'; S.rows = rows; S.skipped = new Set(); S.note = ''; dupCheck();
-    S.msg = `♻️ اتضاف ${rows.length} أوردر من اللي اتمسحوا — راجعهم وارفعهم.${need.length ? ` (دوّرت على عناوين ${need.length} أوردر في Squad و EasyOrders${rows.some(r => !r.address) ? ' — اللي مالقيتلوش عنوان هتلاقيه في المشاكل تحت' : ''})` : ''}`;
-    S.msgErr = false;
-    if(location.hash !== '#/qp-upload') location.hash = '#/qp-upload'; else draw();
-    dupQP();
+    S.rows = (S.rows || []).concat(rows); dupCheck();
+    S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل لشيت الرفع — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من الأوردرات المؤجلة.`; S.msgErr = false;
+    draw(); dupQP();
+  }
+  function deferHtml(){
+    const L = deferWaiting();
+    if(L === null){ loadDelLog().then(draw); return '<div class="card"><p class="up-empty">⏳ بيحمّل الأوردرات المؤجلة...</p></div>'; }
+    return `<div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">⏸️ أوردرات مؤجلة (${L.length})
+        <button class="up-btn ok" id="upDeferMerge" ${L.length && !S.deferBusy ? '' : 'disabled'}>${S.deferBusy ? '⏳ بيجهّز...' : `➕ ضم الأوردرات المؤجلة (${L.length})`}</button></h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">دي أوردرات اتمسحت من QP لإنها ماتجهزتش. لما تدوس "ضم" بتروح لشيت الرفع (📦 الكل) وتترفع <b>بسريال جديد</b>، وبعد ما تترفع بتتشال من هنا.</p>
+      ${L.length ? `<div class="up-sheet"><table><thead><tr><th>رقم الشحنة القديم</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>اتأجل</th></tr></thead><tbody>
+        ${L.map(x => `<tr><td style="padding:6px 8px;direction:ltr;font-weight:700">${esc(x.serial)}</td><td style="padding:6px 8px">${esc(x.name)}</td><td style="padding:6px 8px;direction:ltr">${esc(x.phone)}</td>
+          <td style="padding:6px 8px;max-width:220px;white-space:normal">${esc(x.address || '')}</td><td style="padding:6px 8px;max-width:220px;white-space:normal">${esc(x.contents)}</td>
+          <td style="padding:6px 8px">${esc(String(x.amount).replace(/\.00$/, ''))}</td><td style="padding:6px 8px">${esc(x.notes)}</td>
+          <td style="padding:6px 8px;white-space:nowrap;font-size:12px">${new Date(x.at).toLocaleDateString('ar-EG', { day:'numeric', month:'short' })}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="up-empty">مفيش أوردرات مؤجلة.</p>'}</div>`;
   }
   async function markRestored(rows){
     const ok = rows.filter(r => r.restoreOf && r.serial); if(!ok.length) return;
@@ -15128,7 +15188,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const inMoreX = !['delete', 'exclude'].includes(X.mode), moreX = X.moreOpen || inMoreX;
     let h = `<div class="up-tabs" style="margin-bottom:10px">
         ${canDelete() ? `<button class="${X.mode === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-xmode="delete">🗑️ امسح البوالص الملغية ← وامسحها من QP</button>` : ''}
-        <button class="${X.mode === 'exclude' ? 'on' : ''}" style="--bc:#6b46c1" data-xmode="exclude">⏭️ امسح البوالص المؤجلة ← شيت Pending من غيرهم</button>
+        <button class="${X.mode === 'exclude' ? 'on' : ''}" style="--bc:#6b46c1" data-xmode="exclude">⏸️ مسح بوالص مؤجلة</button>
         <button class="${inMoreX ? 'on' : ''}" style="--bc:#555" data-xmore="1">🧰 أدوات تانية ${moreX ? '▲' : '▼'}</button></div>`;
     if(moreX) h += `<div class="up-tabs" style="margin-bottom:10px">
         <button class="${X.mode === 'sheet' ? 'on' : ''}" style="--bc:#2b6cb0" data-xmode="sheet">📄 اعمل منها شيت</button>
@@ -15139,8 +15199,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(X.mode === 'restore') return h + restoreHtml();
     const EX = X.mode === 'exclude', RDY = X.mode === 'ready', AG = X.mode === 'again';
     h += `
-<div class="card"><h3>${AG ? '🔁 ارفع أوردرات تاني على QP بسريال جديد' : HELD ? '📦 أوردرات بوالصها معايا ومتجهزتش' : RDY ? '✅ الأوردرات اللي اتجهزت ← شيت لـ QP + امسح الباقي' : EX ? '⏭️ بوالص مش جاهزة — شيت الـ Pending من غيرها' : SH ? '📄 بوالص ← شيت' : '🗑️ مسح بوالص من QP'}</h3>
-      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">${AG ? 'صوّر بوالص الأوردرات (أو اكتب أرقامها) — السيستم بيجيب بياناتها من QP، وتدوس "ارفعهم تاني" فيتعمل لكل واحد أوردر <b>جديد بسريال جديد</b> بنفس البيانات. <b>الأوردر القديم بيفضل على QP زي ما هو</b> ومش بيتلمس.' : HELD ? 'ليستة لوحدها (مش بتختلط بالجاهزين) — صوّر بوالص الأوردرات اللي معاك ومتجهزتش، وهتلاقيها تحت بكل بياناتها من QP، ونزّلها شيت.' : RDY ? '1) امسح باركود بوالص الأوردرات <b>اللي اتجهزت</b> (أو اكتب أرقامها). 2) نزّل شيت الجاهزين وابعته لـ QP. 3) هات الباقي (Pending ومااتمسحش) وامسحه من QP.' : EX ? 'صوّري بوالص الأوردرات اللي <b>لسه ماتجهزتش</b> (أو اكتبي أرقامها)، وبعدين نزّلي شيت الـ Pending من QP <b>من غيرها</b>. البوالص دي <b>مش بتتمسح من QP</b> — هتفضل Pending وتطلع بكرة عادي.' : SH ? 'صوّر باركود البوالص (أو اكتب أرقامها) — السيستم بيجيب بيانات كل بوليصة من QP: العميل، الموبايل، العنوان، المحتوى، السعر، الـ notes والحالة — وتنزّلهم في شيت.' : (me().is_admin ? '' : '🔐 معاك صلاحية مسح البوالص. ') + 'امسح باركود البوالص اللي أوردراتها ماتجهزتش، راجع الليستة، وبعدين امسحهم من QP مرة واحدة. QP بيمسح الأوردرات اللي لسه <b>Pending</b> بس.'}</p>
+<div class="card"><h3>${AG ? '🔁 ارفع أوردرات تاني على QP بسريال جديد' : HELD ? '📦 أوردرات بوالصها معايا ومتجهزتش' : RDY ? '✅ الأوردرات اللي اتجهزت ← شيت لـ QP + امسح الباقي' : EX ? '1️⃣ ⏸️ صوّر البوالص المؤجلة' : SH ? '📄 بوالص ← شيت' : '🗑️ مسح بوالص من QP'}</h3>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">${AG ? 'صوّر بوالص الأوردرات (أو اكتب أرقامها) — السيستم بيجيب بياناتها من QP، وتدوس "ارفعهم تاني" فيتعمل لكل واحد أوردر <b>جديد بسريال جديد</b> بنفس البيانات. <b>الأوردر القديم بيفضل على QP زي ما هو</b> ومش بيتلمس.' : HELD ? 'ليستة لوحدها (مش بتختلط بالجاهزين) — صوّر بوالص الأوردرات اللي معاك ومتجهزتش، وهتلاقيها تحت بكل بياناتها من QP، ونزّلها شيت.' : RDY ? '1) امسح باركود بوالص الأوردرات <b>اللي اتجهزت</b> (أو اكتب أرقامها). 2) نزّل شيت الجاهزين وابعته لـ QP. 3) هات الباقي (Pending ومااتمسحش) وامسحه من QP.' : EX ? 'صوّري بوالص الأوردرات اللي <b>لسه ماتجهزتش</b> (أو اكتبي أرقامها) — هتظهر تحت، وبعدين امسحيها من QP وابعتيها لقسم الأوردرات المؤجلة، ونزّلي شيت الـ Pending.' : SH ? 'صوّر باركود البوالص (أو اكتب أرقامها) — السيستم بيجيب بيانات كل بوليصة من QP: العميل، الموبايل، العنوان، المحتوى، السعر، الـ notes والحالة — وتنزّلهم في شيت.' : (me().is_admin ? '' : '🔐 معاك صلاحية مسح البوالص. ') + 'امسح باركود البوالص اللي أوردراتها ماتجهزتش، راجع الليستة، وبعدين امسحهم من QP مرة واحدة. QP بيمسح الأوردرات اللي لسه <b>Pending</b> بس.'}</p>
       <div class="up-row">
         ${X.scanning ? '<button class="up-btn" id="upScanStop">⏹️ وقّف الكاميرا</button>' : '<button class="up-btn pri" id="upScanStart">📷 امسح البوالص بالكاميرا</button>'}
         <label class="up-file">📸 صوّر البوليصة<input type="file" id="upPhoto" accept="image/*" capture="environment"></label>
@@ -15155,12 +15215,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${X.scanning ? '<p style="font-size:12.5px;color:var(--muted);margin:6px 0 0">وجّه الكاميرا على الباركود اللي على البوليصة — أول ما يتقري هتسمع بيب وتنزل في الليستة. عدّي البوالص واحدة ورا التانية.</p>' : ''}
       ${X.msg ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
     </div>`;
-    if(EX) h += `<div class="up-msg ok" style="font-size:14.5px">📄 الشيت هينزل <b>من غير المؤجلين دول</b>. ومتقلقش — المؤجلين (وكمان مؤجلين امبارح) لسه مرفوعين على QP زي ما هما.</div>`;
-    if(EX) h += exDelCard() + ppCard();
     if(RDY){ if(!SC.loaded && !SC.loading && sbc()) scLoad(); h += readyCard(); }
     if(AG){ if(X.list.length) h += againCard(); }
     else if(X.list.length){
-      h += `<div class="card"><h3>📋 ${EX ? 'البوالص المؤجلة لبكرة' : RDY ? 'البوالص الجاهزة' : 'البوالص'} (${X.list.length})</h3>
+      h += `<div class="card"><h3>📋 ${EX ? 'البوالص المؤجلة' : RDY ? 'البوالص الجاهزة' : 'البوالص'} (${X.list.length})</h3>
         <div class="up-sheet"><table><thead><tr><th>رقم الشحنة</th><th>العميل</th><th>الموبايل</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>الحالة في QP</th>${SH || EX || RDY ? '' : '<th>السبب</th><th>النتيجة</th>'}<th></th></tr></thead><tbody>
         ${X.list.map((x, i) => { const q = x.q || {}, pend = x.q && isPendingQ(q);
           const stTxt = x.loading ? '⏳' : x.err && !x.q ? '❌ ' + x.err : (window.QP && window.QP.api && x.q ? String(window.QP.api.label(q) || '').replace(/\s*#\d+$/, '') : (q.status || ''));
@@ -15185,6 +15243,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           <button class="up-btn" id="upDelClear">🧹 فضّي الليستة</button>
         </div>`}</div>`;
     }
+    if(EX) h += exFlowCard();
     if(SH || EX || RDY){}
     else if(X.log === null){ loadDelLog().then(draw); }
     else if(X.log.length){
@@ -15865,7 +15924,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       try{ await clearRequeue((S.rows || []).filter(r => r.requeued && r.serial).map(r => r.reqId || r.sqId)); }catch(e){}
     }
     if(ok){ try{ await closeUrgent(rows.filter(r => r.serial)); }catch(e){} }
-    if(ok && S.src === 'restore'){ try{ await markRestored(S.rows || []); }catch(e){} }
+    if(ok && (S.rows || []).some(r => r.restoreOf)){ try{ await markRestored(S.rows || []); }catch(e){} }
     // أوردرات Squad اللي اترفعت من 📦 الكل تتعلّم في تاب Squad كمان
     if(ok && S.src === 'all' && S.store.squad && S.store.squad.rows){ const up = new Set((S.rows || []).filter(r => r.srcKey === 'squad' && r.serial)); S.store.squad.rows = S.store.squad.rows.filter(r => !up.has(r) || r.serial); }
     if(ok){
@@ -15921,13 +15980,15 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${moreOpen ? `<button class="${S.src === 'squad' ? 'on' : ''}" style="--bc:#8a6a3a" data-upsrc="squad">🏆 Squad</button>
       ${SOURCES.map(x => `<button class="${S.src === x.key ? 'on' : ''}" style="--bc:${esc(x.color || '#2b6cb0')}" data-upsrc="${esc(x.key)}">🌐 ${esc(x.label)}</button>`).join('')}` : ''}
       ${S.src === 'restore' || (S.store.restore && S.store.restore.rows && S.store.restore.rows.length) ? `<button class="${S.src === 'restore' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="restore">♻️ اتمسحت</button>` : ''}
+      ${canUpload() ? `<button class="${S.src === 'defer' ? 'on' : ''}" style="--bc:#6b46c1" data-upsrc="defer">⏸️ أوردرات مؤجلة${(deferWaiting() || []).length ? ' (' + deferWaiting().length + ')' : ''}</button>` : ''}
       ${canScan() ? `<button class="${S.src === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-upsrc="delete">📷 بوالص</button>` : ''}
       ${me().is_admin ? `<button class="${S.src === 'settings' ? 'on' : ''}" style="--bc:#555" data-upsrc="settings" title="إدارة المصادر">⚙️</button>` : ''}</div>`;
     if(E.newLabels && E.newLabels.length && S.src !== 'delete') h += `<div class="up-msg" style="background:#fbf3e4;border:1px solid #e2c99b;color:#5c4320">🏷️ وصل أوردرات بليبل لاندينج جديد واتضاف كمصدر لوحده: ${E.newLabels.map(k => '<b dir="ltr">' + esc(k) + '</b>').join('، ')} — الـ notes بتاعته = الليبل نفسه (اللي بيبدأ بـ bunny بيتحسب Bunny في الأرباح).${me().is_admin ? ' عايز تغيّر البراند؟ ادخل ⚙️ وغيّر الـ notes.' : ''}</div>`;
     // ⚡ تحت "الكل": هات كل الأوردرات + زرار الرفع (بيتلوّن أخضر لما يبقى فيه جاهز وتقدر ترفع)
     if(S.src === 'all') h += quickBar();
-    if(S.src !== 'delete' && S.src !== 'settings') h += ppBanner();
+    // (تنبيه المؤجلين القديم اتشال — المؤجلين دلوقتي بيتمسحوا من QP ويروحوا لـ ⏸️ أوردرات مؤجلة)
     if(S.src === 'settings') return h + settingsHtml() + '</div>';
+    if(S.src === 'defer') return h + deferHtml() + '</div>';
     if(S.src === 'delete') return h + delHtml() + '</div>';
     if(S.msg) h += `<div class="up-msg ${S.msgErr ? 'err' : 'ok'}">${esc(S.msg)}</div>`;
     if(S.sum && S.src === 'all' && S.rows && !S.rows.some(r => r.serial)) h += sumCard();
@@ -16120,7 +16181,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const q = quickSendState();
     return `<div class="up-quick">
       <button class="up-btn pri" id="upQuickFetch" ${E.loading ? 'disabled' : ''}>${E.loading ? '⏳ بيجيب...' : '📦 هات كل الأوردرات'}</button>
-      <button class="up-btn ok" id="upQuickSend" ${q.can ? '' : 'disabled'}>${esc(q.label)}</button></div>`;
+      <button class="up-btn ok" id="upQuickSend" ${q.can ? '' : 'disabled'}>${esc(q.label)}</button>
+      ${canUpload() ? (() => { const D = deferWaiting(); if(D === null){ loadDelLog().then(draw); return ''; }
+        return `<button class="up-btn" id="upDeferMerge" style="border-color:#6b46c1;color:#6b46c1" ${D.length && !S.deferBusy ? '' : 'disabled'}>${S.deferBusy ? '⏳ بيجهّز...' : `⏸️ ضم الأوردرات المؤجلة (${D.length})`}</button>`; })() : ''}</div>`;
   }
   function allStep1(){
     return `<div class="card"><h3>1️⃣ 📦 هات أوردرات كل المصادر مرة واحدة</h3>
@@ -16443,7 +16506,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
         await loadDelLog();
         const add = done.map(x => { const q = x.q, o = x.o || {};
           return { serial:x.serial, name:q.full_name || o.name || '', phone:q.phone || o.phone || '', address:q.address || o.address || '', city:q.city || o.city || '', amount:q.total_amount ?? q.price ?? o.amount ?? '', notes:q.notes || o.notes || '', contents:q.shipment_contents || o.contents || '', reason:DEFER_REASON, deferred:true, agent:'', by, at:new Date().toISOString() }; });
-        X.log = add.concat(X.log || []).slice(0, 500);
+        X.log = trimDelLog(add.concat(X.log || []));
         await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:new Date().toISOString(), updated_by_name:by });
       }catch(e){ alert('⚠️ اتمسحوا من QP بس مااتحفظوش في سجل اللي اتمسح: ' + e.message + '\nالأرقام: ' + done.map(x => x.serial).join(', ')); }
     }
@@ -16699,6 +16762,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upPPGo')) $('upPPGo').onclick = exportPendingNext;
     if($('upExCalc')) $('upExCalc').onclick = exCalc;
     if($('upExDel')) $('upExDel').onclick = exDelete;
+    if($('upExPend')) $('upExPend').onclick = () => { PP.allPend = true; exportPendingNext(); };
     document.querySelectorAll('input[name="upPPMode"]').forEach(r => r.onchange = () => { PP.allPend = r.value === 'all'; draw(); });
     if($('upPPYest')) $('upPPYest').onclick = ppAddYesterday;
     if($('upPPInc')) $('upPPInc').onchange = e => { PP.include = e.target.checked; draw(); };
@@ -16832,6 +16896,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upAllFetch')) $('upAllFetch').onclick = fetchAllSources;
     if($('upQuickFetch')) $('upQuickFetch').onclick = fetchAllSources;
     if($('upQuickSend')) $('upQuickSend').onclick = sendToQP;
+    if($('upDeferMerge')) $('upDeferMerge').onclick = mergeDeferred;
     document.querySelectorAll('[data-allnote]').forEach(el => {
       el.oninput = () => { const k = el.dataset.allnote; if(k.startsWith('page:')) SQ.pageNotes[k.slice(5)] = el.value.trim(); else S.allNotes[k] = el.value; refreshReady(); };
       el.onchange = () => draw(); });
