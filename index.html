@@ -22377,7 +22377,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' });
   const tm = v => new Date(v).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' });
   const myName = () => { const m = me(); return m.full_name || m.username || ''; };
-  const X = { leads:null, names:{}, fu:{}, claim:{}, rej:{}, ord:[], busy:false, err:'', f:'open', at:0 };
+  const X = { leads:null, names:{}, fu:{}, claim:{}, rej:{}, ord:[], busy:false, err:'', f:'open', at:0, keep:{}, q:'' };
   async function tok(){ const { data } = await sb().auth.getSession(); return data && data.session && data.session.access_token; }
   async function load(){
     X.busy = true; X.err = ''; draw();
@@ -22403,7 +22403,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   // 🚫 رفض الأوردر: بيتشال من الحسبة اللي علينا (مش بيتعد في لسه ولا في نسبة التجديد) — وممكن يرجع
   async function reject(phone, on){
     const p = ph10(phone); if(!p) return;
-    if(on){ X.rej[p] = { at:Date.now(), by:myName() }; X.fu[p] = 1; } else delete X.rej[p];
+    if(on){ X.rej[p] = { at:Date.now(), by:myName() }; X.fu[p] = 1; } else delete X.rej[p]; X.keep[p] = 1;
     draw(); badge();
     try{ const t = await tok(); const r = await fetch(BASE + '/api/leads-fu', { method:'POST', headers:{ authorization:'Bearer ' + t, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p, kind: on ? 'reject' : 'unreject', by: myName() }) }); if(!r.ok) throw new Error(r.status); }
     catch(e){ alert('⚠️ ماتحفظش — جرّب تاني'); if(on) delete X.rej[p]; else X.rej[p] = { at:Date.now(), by:'' }; draw(); badge(); }
@@ -22412,7 +22412,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const p = ph10(phone); if(!p) return;
     if(kind === 'renew'){ if(X.claim[p]) return; X.claim[p] = { at:Date.now(), by:myName() }; }
     else if(X.fu[p]) return;
-    X.fu[p] = 1; draw(); badge();
+    X.fu[p] = 1; X.keep[p] = 1; draw(); badge();
     try{ const t = await tok(); await fetch(BASE + '/api/leads-fu', { method:'POST', headers:{ authorization:'Bearer ' + t, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p, kind: kind || 'called', by: myName() }) }); }catch(e){}
   }
   function card(l){
@@ -22433,7 +22433,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     const el = document.getElementById('sq-bl'); if(!el) return;
     if(!X.leads){ el.innerHTML = X.err ? `<div class="card" style="color:#b3261e">⚠️ ${esc(X.err)} <button class="sq-btn sm" data-blre>🔄 جرّب تاني</button></div>` : '<div class="sq-loading">بنجيب Bunny Lost...</div>'; return; }
     const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0, rej:0 }; L.forEach(l => n[stOf(l)]++); const base = n.all - n.rej;
-    const V = L.filter(l => X.f === 'all' || stOf(l) === X.f);
+    const qq = String(X.q || '').trim(), qd = qq.replace(/\D/g, '');
+    // 📌 اللي كلّمتها دلوقتي بتفضل قدامك في نفس التاب لحد ما تغيّر التاب أو تحدّث — عشان ماتختفيش وإنت لسه بتسجّل أوردرها
+    const V = L.filter(l => qq ? ((qd.length >= 3 && String(l.phone || '').replace(/\D/g, '').includes(qd)) || String(l.name || '').includes(qq)) : (X.f === 'all' || stOf(l) === X.f || X.keep[ph10(l.phone)]));
     const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
     const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
     el.innerHTML = `<style>
@@ -22456,6 +22458,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
       <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + n.fu + ')')}${fb('ren', '♻️ اتجددوا (' + n.ren + (base ? ' · ' + Math.round(n.ren / base * 100) + '%' : '') + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
+      <input id="blQ" value="${esc(X.q || '')}" placeholder="🔎 دوّر برقم أو اسم (في كل الأيام والتابات)" autocomplete="off" style="margin-top:10px;width:100%;max-width:420px;padding:9px 12px;border:1.5px solid #d9d4c7;border-radius:9px;font-family:inherit;font-size:14px;background:#fff;color:#1f2328">
     </div>
     ${Object.keys(G).sort().reverse().map(k => `<div class="bl-d">📅 ${esc(dl(k))} · ${G[k].length}</div><div class="bl-g">${G[k].map(card).join('')}</div>`).join('') || '<div class="card">مفيش حد هنا 👌</div>'}`;
   }
@@ -22466,8 +22469,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   document.addEventListener('click', e => {
     if(!e.target.closest('#sq-bl')) return;
-    const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; return draw(); }
-    if(e.target.closest('[data-blre]')) return load();
+    const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; X.keep = {}; X.q = ''; return draw(); }
+    if(e.target.closest('[data-blre]')){ X.keep = {}; return load(); }
     const u = e.target.closest('[data-blfu]'); if(u){ mark(u.dataset.blfu, 'called'); return; }
     const rj = e.target.closest('[data-blrej]'); if(rj){ if(confirm('العميلة رفضت الأوردر؟ هتتشال من الحسبة اللي علينا.')) reject(rj.dataset.blrej, true); return; }
     const ur = e.target.closest('[data-blunrej]'); if(ur){ reject(ur.dataset.blunrej, false); return; }
@@ -22479,6 +22482,7 @@ table.cs tr.cs-open td{background:#fff7dd}
       Squad.openNewOrder({ brand:'bunny', page_name:'bunny lost', customer_name:l.name || '', customer_phone:String(l.phone || ''), customer_address:l.gov || '', amount:Number(l.total) || '', order_details:l.cart || '' });
     }
   });
+  document.addEventListener('input', e => { if(e.target && e.target.id === 'blQ'){ X.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = document.getElementById('blQ'); if(i){ i.focus(); try{ i.setSelectionRange(pos, pos); }catch(x){} } } });
   window.BunnyLost = {
     mount(){ if(!X.leads || Date.now() - X.at > 2 * 60 * 1000) load(); else draw(); },
     badge(){ if(!X.leads && !X.busy && Date.now() - X.at > 5 * 60 * 1000){ X.at = Date.now(); load(); } else badge(); }
