@@ -14599,6 +14599,35 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     draw();
   }
   // ⏸️ صفحة مسح البوالص المؤجلة: صوّر ← امسح من QP وابعت لقسم المؤجلة ← شيت Pending من غيرهم (وبس)
+  function exSimpleHtml(){
+    const T = exTargets(), sent = X.list.filter(x => x.res === 'ok').length;
+    if(EXD.pend === null && !EXD.loading && !EXD.tried && window.QP && window.QP.api && window.QP.api.hasCreds()){ EXD.tried = true; setTimeout(exCalc, 0); }
+    const after = EXD.pend ? EXD.total - T.length : null;
+    const td = 'padding:7px 10px';
+    return `<div class="card"><h3>⏸️ مسح البوالص المؤجلة</h3>
+      <div class="up-row">
+        ${X.scanning ? '<button class="up-btn" id="upScanStop">⏹️ وقّف الكاميرا</button>' : '<button class="up-btn pri" id="upScanStart" style="font-size:16px;padding:12px 22px">📷 امسح البوالص بالكاميرا</button>'}
+        <input id="upSerial" placeholder="أو اكتب رقم الشحنة" style="max-width:220px;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;direction:ltr">
+        <button class="up-btn" id="upSerialAdd">➕ ضيف</button>
+      </div>
+      <div id="upScanBox" style="${X.scanning ? 'display:block;margin-top:12px;width:100%;max-width:460px;min-height:240px;border-radius:12px;overflow:hidden;background:#000' : 'display:none'}"></div>
+      ${X.msg ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
+      ${X.list.length ? `<div class="up-sheet" style="margin-top:12px"><table><thead><tr><th>رقم البوليصة</th><th>العميل</th><th>الحالة</th><th></th></tr></thead><tbody>
+        ${X.list.map((x, i) => { const q = x.q || {};
+          const st = x.res === 'ok' ? '<b style="color:#2f7d55">✅ اتمسحت وراحت للمؤجلة</b>' : x.res === 'err' ? '❌ ' + esc(x.err) : x.loading ? '⏳' : x.err && !x.q ? '❌ ' + esc(x.err) : x.q && !isPendingQ(q) ? '<span style="color:#b3261e">مش Pending</span>' : 'Pending';
+          return `<tr><td style="${td};direction:ltr;font-weight:800;font-size:16px">${esc(x.serial)}</td><td style="${td}">${esc(q.full_name || '')}</td><td style="${td}">${st}</td>
+            <td class="x">${x.res === 'ok' ? '' : `<button data-delx="${i}" title="شيلها من الليستة">✕</button>`}</td></tr>`; }).join('')}
+      </tbody></table></div>` : ''}
+      ${EXD.msg ? `<div class="up-msg ${EXD.msgErr ? 'err' : 'ok'}">${esc(EXD.msg)}</div>` : ''}
+      <div class="up-row" style="margin-top:14px">
+        ${canDelete() ? `<button class="up-btn" id="upExDel" style="background:#b3261e;border-color:#b3261e;color:#fff;font-size:16px;padding:12px 22px" ${T.length && !EXD.busy ? '' : 'disabled'}>${EXD.busy ? '⏳ بيمسح...' : `🗑️ شيلها من QP ووديها للأوردرات المؤجلة (${T.length})`}</button>` : '<span style="color:#b3261e;font-size:13.5px">🔐 المسح من QP محتاج صلاحية "🗑️ مسح بوالص من QP"</span>'}
+        <button class="up-btn ok" id="upExPend" style="font-size:16px;padding:12px 22px" ${QD.loading || EXD.loading ? 'disabled' : ''}>${QD.loading ? '⏳ بيجيب...' : EXD.loading ? '⏳ بيعدّ الـ Pending...' : `⬇️ شيت Pending بعد المسح${after !== null ? ` (${after} أوردر)` : ''}`}</button>
+        ${X.list.length && !EXD.busy ? '<button class="up-btn" id="upDelClear">🧹 فضّي</button>' : ''}
+      </div>
+      ${sent ? `<p style="margin:10px 0 0;font-size:14px;color:#2f7d55">✅ ${sent} اتمسحوا من QP وراحوا لـ ⏸️ الأوردرات المؤجلة في صفحة الرفع.</p>` : ''}
+    </div>
+    <div style="text-align:center;margin-top:8px"><button class="linkbtn" data-xadv="1" style="font-size:12.5px;color:var(--muted)">🧰 أدوات تانية</button></div>`;
+  }
   function exFlowCard(){
     const T = exTargets(), sent = X.list.filter(x => x.res === 'ok').length;
     const step2 = !canDelete()
@@ -15200,11 +15229,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   function delHtml(){
     if(!canScan()) return `<div class="up-msg err">الصفحة دي محتاجة صلاحية "🗑️ مسح بوالص من QP" أو "📤 رفع الأوردرات" — كلّم الأدمن.</div>`;
     if(!canDelete() && X.mode === 'delete') X.mode = 'exclude';
+    // ⏸️ الصفحة البسيطة: مسح البوالص المؤجلة وبس (الباقي تحت "🧰 أدوات تانية" صغيرة في الآخر)
+    if(!X.advanced && X.mode !== 'pickup'){ X.mode = 'exclude'; syncModeList(); return exSimpleHtml(); }
     syncModeList();
     const HELD = X.mode === 'held', ok = X.list.filter(x => x.q && !x.res && isPendingQ(x.q)).length, SH = X.mode === 'sheet' || HELD;
     // 👀 ظاهر زرارين بس (الملغية والمؤجلة) — الباقي جوه "🧰 أدوات تانية"
     const inMoreX = !['delete', 'exclude'].includes(X.mode), moreX = X.moreOpen || inMoreX;
-    let h = `<div class="up-tabs" style="margin-bottom:10px">
+    let h = `<div class="up-row" style="margin-bottom:10px"><button class="up-btn" data-xadv="0">⬅️ ارجع لمسح البوالص المؤجلة</button></div><div class="up-tabs" style="margin-bottom:10px">
         ${canDelete() ? `<button class="${X.mode === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-xmode="delete">🗑️ امسح البوالص الملغية ← وامسحها من QP</button>` : ''}
         <button class="${X.mode === 'exclude' ? 'on' : ''}" style="--bc:#6b46c1" data-xmode="exclude">⏸️ مسح بوالص مؤجلة</button>
         <button class="${inMoreX ? 'on' : ''}" style="--bc:#555" data-xmore="1">🧰 أدوات تانية ${moreX ? '▲' : '▼'}</button></div>`;
@@ -15659,7 +15690,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   // 📦 الكل: كل مصادر EasyOrders + أوردرات Squad اللي اتلصقت ولسه ماترفعتش
   // 🔒 في "الكل": زراير الرفع مقفولة لحد ما تدوس "هات كل الأوردرات" في الزيارة دي للصفحة
-  const upLocked = () => S.src === 'all' && !S.userFetched;
+  // (وكمان وهو لسه بيجيب — عشان مايظهرش عدد قديم)
+  const upLocked = () => (S.src === 'all' && !S.userFetched) || E.loading;
+  const lockTxt = () => E.loading ? '⏳ بيجيب الأوردرات...' : '🚀 دوس "هات كل الأوردرات" الأول';
   window.addEventListener('hashchange', () => { if(!isUP()) S.userFetched = false; });
   async function fetchAllSources(){
     S.userFetched = true;
@@ -16156,7 +16189,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       </div>
       <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">${R.length ? 'الأوردرات بتتعمل في QP على طول وهتلاقيها في Orders List. ' : (probN ? 'صلّح الأوردرات اللي فيها مشاكل وهتطلع في الجاهزين. ' : '✅ كل الأوردرات اترفعت. ')}${!qpCities ? 'لازم الاتصال بـ QP يشتغل الأول (فوق). ' : ''}اللي يترفع بيتعلّم بالأخضر ومش بيترفع تاني.</p></div>`;
     // 📊 عداد عايم (للعرض بس — مش زرار): عدد اللي هيترفعوا، وبيزيد لما توافق على أوردر من المشاكل
-    if(upLocked()) h += `<div class="up-float off">🚀 دوس "هات كل الأوردرات" الأول</div>`;
+    if(upLocked()) h += `<div class="up-float off">${esc(lockTxt())}</div>`;
     else h += `<div class="up-float${R.length ? '' : ' off'}">${S.sending ? '⏳ ' + esc(S.prog) : `🚀 هيترفع على QP <b>${R.length}</b> أوردر`}${R.length ? `<small>${R.reduce((a, r) => a + (numOf(r.amount) || 0), 0).toLocaleString('ar-EG')} ج</small>` : ''}</div>`;
     return h + splitCard() + histHtml() + ptrBottom() + '</div>';
   }
@@ -16198,7 +16231,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   function quickSendState(){
     const n = S.rows ? readyRows().length : 0;
     const can = !!(n && qpCities && !S.sending && !S.qpChk && !upLocked());
-    const label = upLocked() ? '🚀 دوس "هات كل الأوردرات" الأول' : S.sending ? '⏳ ' + (S.prog || 'بيرفع...') : S.qpChk ? '⏳ بيقارن بـ QP...' : n ? `🚀 ارفع ${n} أوردر على QP` : '🚀 مفيش أوردرات جاهزة للرفع';
+    const label = upLocked() ? lockTxt() : S.sending ? '⏳ ' + (S.prog || 'بيرفع...') : S.qpChk ? '⏳ بيقارن بـ QP...' : n ? `🚀 ارفع ${n} أوردر على QP` : '🚀 مفيش أوردرات جاهزة للرفع';
     return { n, can, label };
   }
   function quickBar(){
@@ -16756,6 +16789,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upDelLogX')) $('upDelLogX').onclick = () => delSheet(X.log || []);
     document.querySelectorAll('[data-xmode]').forEach(b => b.onclick = () => { if(X.scanning) stopScan(); X.mode = b.dataset.xmode; X.msg = ''; if(['delete', 'exclude'].includes(X.mode)) X.moreOpen = false; draw(); });
     document.querySelectorAll('[data-xmore]').forEach(b => b.onclick = () => { X.moreOpen = !X.moreOpen; draw(); });
+    document.querySelectorAll('[data-xadv]').forEach(b => b.onclick = () => { if(X.scanning) stopScan(); X.advanced = b.dataset.xadv === '1'; X.msg = ''; if(X.advanced && X.mode === 'exclude') X.mode = canDelete() ? 'delete' : 'sheet'; draw(); });
     document.querySelectorAll('[data-rpick]').forEach(cb => cb.onchange = () => { const k = cb.dataset.rpick; if(cb.checked) X.pick.add(k); else X.pick.delete(k); draw(); });
     if($('upDelLogXl')) $('upDelLogXl').onclick = () => delSheet(X.log || []);
     if($('upRestAll')) $('upRestAll').onclick = () => { (X.log || []).filter(x => !x.restored).forEach(x => X.pick.add(String(x.serial))); draw(); };
