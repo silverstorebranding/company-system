@@ -3676,7 +3676,8 @@ const Squad = (function(){
       { key:'ersal', label:'📨 إرسال فوكس' },
       { key:'followbonus', label:'💰 مكافأة المتابعة' },
       { key:'fixcom', label:'✏️ عمولة تعديل بيانات أوردر' },
-    ].filter(t => t.key !== 'go:kidzzly-days' || !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/kidzzly-days'));
+      { key:'blost', label:'🐰 Bunny Lost <span class="ib-badge" id="sqBlBadge"></span>' },
+    ].filter(t => t.key !== 'blost' || blostOK()).filter(t => t.key !== 'go:kidzzly-days' || !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/kidzzly-days'));
     if(isAdminUser()) tabs.push({ key:'qp-sync', label:'🔄 مطابقة مع QP' }, { key:'verify', label:'🛡️ تحقق من التسليمات' });
     return `
       <div class="sq-bar">
@@ -4018,6 +4019,9 @@ const Squad = (function(){
      - مفيش أي تغيير بيحصل غير لما الأدمن يدوس "تأكيد"
      ===================================================================== */
   const isAdminUser = () => !!(window.AuthGate && window.AuthGate.me && (window.AuthGate.me() || {}).is_admin);
+  // 🐰 Bunny Lost: أسماء ونوران ورنا (+ الأدمن)
+  const BLOST_RE = /أسماء|اسماء|asmaa|asma\b|نوران|nouran|nuran|(^|\s)رنا(\s|$)|^rana\b/i;
+  const blostOK = () => { if(isAdminUser()) return true; const p = sqProf() || {}; return BLOST_RE.test(p.full_name || '') || BLOST_RE.test(p.username || ''); };
   // 👁️ "اتفرج كأنك": لو الأدمن بيتفرج كأنه موظفة، Squad بيعرض بياناتها هي
   function sqUid(){ return (window.__viewAs && window.__viewAs.id) || (state.session && state.session.user && state.session.user.id); }
   function sqProf(){ return window.__viewAs || state.profile; }
@@ -4933,12 +4937,13 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'office') body = OfficeView();
     else if(state.view === 'ersal') body = '<div id="ef-cs"><div class="sq-loading">بنجيب الصفحات...</div></div>';
     else if(state.view === 'followbonus') body = '<div id="sq-fb"><div class="sq-loading">بنجيب مكافأة المتابعة...</div></div>';
-    else if(state.view === 'fixcom') body = '<div id="sq-fx"><div class="sq-loading">بنجيب العمولة...</div></div>';   // ✏️ عمولة تعديل بيانات أوردر
+    else if(state.view === 'fixcom') body = '<div id="sq-fx"><div class="sq-loading">بنجيب العمولة...</div></div>';
+    else if(state.view === 'blost') body = blostOK() ? '<div id="sq-bl"><div class="sq-loading">بنجيب Bunny Lost...</div></div>' : DashboardView();   // 🐰 اللي مكملوش الطلب على لاندينج Bunny   // ✏️ عمولة تعديل بيانات أوردر
     else if(state.view === 'search') body = '<div id="sq-search"></div>';   // 🔎 بحث برقم العميل
     else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';   // 🚨 مشاكل بيانات الأوردر (عاجل)
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'fixcom', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'fixcom', 'blost', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
     root.innerHTML = Bar() + daySum + teamBox + daily + body;
@@ -4951,6 +4956,8 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
     if(state.view === 'fixcom' && window.FixCom) window.FixCom.mount();
+    if(state.view === 'blost' && blostOK() && window.BunnyLost) window.BunnyLost.mount();
+    if(window.BunnyLost && blostOK()) window.BunnyLost.badge();
     sqArrange(root, state.view);
   }
 
@@ -10367,7 +10374,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     try{ const r = await sendLeads({ auto:true }); if(r.ok){ try{ localStorage.setItem(lk, day); }catch(e){} } }catch(e){}
     leadsBusy = false;
   }
-  setTimeout(leadsTick, 25000); setInterval(leadsTick, 5 * 60 * 1000);
+  // 🐰 bunny lost بقى قسم لوحده في Squad (بيجيب من البانل على طول) — مابقاش بيتبعت في الرسايل
   const LEADS_MARK_S = '#LEADS#';
   const leadJ = nm => l => ({ n:l.name || '', p:l.phone || '', g:l.gov || '', c:l.cart || '', t:Number(l.total) || 0, lp:nm[l.lp] || l.lp || '', ts:l.ts, d:l.done ? 1 : 0 });
   /* 📤 أوردرات اتعلّمت في بانل Bunny واتبعتت لمديرة خدمة العملاء ← بتوصلها في 📥 الرسايل (من جهازها، كل 3 دقايق) */
@@ -10396,7 +10403,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
       await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: L.map(l => l.vid) }) });
     }catch(e){} finally{ csBusy = false; }
   }
-  setTimeout(csLeadsTick, 20000); setInterval(csLeadsTick, 3 * 60 * 1000);
+
   window.LeadsDaily = { send: sendLeads };
 
   function autoText(per){
@@ -12311,7 +12318,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
   function counts(){
     const m = me() || {}, A = S.items || [], L = A.filter(x => !isLost(x));
     return {
-      lost: A.filter(x => isLost(x) && x.to_id === m.id && !x.read_at).length,
+      lost: 0,   // 🐰 bunny lost اتنقل لـ Squad
       unread: L.filter(x => x.to_id === m.id && x.kind === 'message' && !x.read_at).length,
       openTasks: L.filter(x => x.to_id === m.id && x.kind === 'task' && x.status !== 'done').length,
       doneUnseen: L.filter(x => x.from_id === m.id && x.kind === 'task' && x.status === 'done' && !x.sender_seen).length,
@@ -12627,10 +12634,10 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     h += `<div class="ib-tabs" style="margin-top:0"><button class="${S.view === 'chats' ? 'on' : ''}" data-cm-view="chats">💬 المحادثات${c.unread ? `<b>${c.unread}</b>` : ''}</button>
       <button class="${S.view === 'tasks' ? 'on' : ''}" data-cm-view="tasks">✅ مهامي اللي لسه${c.openTasks ? `<b>${c.openTasks}</b>` : ''}</button>
       <button class="${S.view === 'sent' ? 'on' : ''}" data-cm-view="sent">📤 مهام بعتها${c.doneUnseen ? `<b>${c.doneUnseen}</b>` : ''}</button>
-      <button class="${S.view === 'lost' ? 'on' : ''}" data-cm-view="lost">🐰 bunny lost${c.lost ? `<b>${c.lost}</b>` : ''}</button>
       <button data-cm-new style="margin-inline-start:auto">✉️ رسالة / مهمة جديدة (لحد أو للكل)</button></div>`;
     if(S.showNew) h += newBox();
     if(!S.items) return h + `<div class="ib-empty">بيحمّل...</div></div>`;
+    if(S.view === 'lost') S.view = 'chats';   // 🐰 bunny lost اتنقل لقسم لوحده في Squad
     if(S.view === 'lost'){
       const L = S.items.filter(x => isLost(x) && (x.to_id === m.id || x.from_id === m.id) && !x.parent_id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       if(!S.lostOrd && !S.lostBusy) loadLostOrders();
@@ -22329,6 +22336,116 @@ table.cs tr.cs-open td{background:#fff7dd}
       try{ const cur = await kvGet('sq_daily_cfg') || {}; await kvSet('sq_daily_cfg', Object.assign(cur, { rt:D.cfg.rt })); }catch(e){} draw(); }; });
   }
   window.SquadDaily = { mount(){ draw(); load(false); } };
+})();
+
+/* =====================================================================
+   🐰 Bunny Lost — قسم لوحده جوه Squad (كان في الرسايل والمهام)
+   - الناس اللي كتبوا رقمهم على لاندينجات Bunny ومكملوش الطلب (آخر 14 يوم) — جايين على طول من بانل Bunny
+   - بيشوفه ويشتغل عليه: أسماء ونوران ورنا (+ الأدمن) — المتابعة (اتصال / جددت) بتتسجل في البانل فالكل شايفها
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const BASE = 'https://dry-grass-6a70.bunnyandco11.workers.dev';
+  const DAYS = 14;
+  const ph10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+  const dKey = v => new Date(v).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' });
+  const tm = v => new Date(v).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' });
+  const myName = () => { const m = me(); return m.full_name || m.username || ''; };
+  const X = { leads:null, names:{}, fu:{}, claim:{}, ord:[], busy:false, err:'', f:'open', at:0 };
+  async function tok(){ const { data } = await sb().auth.getSession(); return data && data.session && data.session.access_token; }
+  async function load(){
+    X.busy = true; X.err = ''; draw();
+    const since = Date.now() - DAYS * 864e5;
+    try{
+      const t = await tok(); if(!t) throw new Error('مفيش تسجيل دخول');
+      const [a, b, c] = await Promise.all([
+        fetch(BASE + '/api/leads-since?since=' + since, { headers:{ authorization:'Bearer ' + t }, cache:'no-store' }).then(r => { if(!r.ok) throw new Error('البانل رفض (' + r.status + ')'); return r.json(); }),
+        fetch(BASE + '/api/leads-fu?since=' + since, { headers:{ authorization:'Bearer ' + t }, cache:'no-store' }).then(r => r.ok ? r.json() : { list:[] }).catch(() => ({ list:[] })),
+        sb().from('orders').select('customer_phone, created_at, amount, agent_id').eq('page_name', 'bunny lost').gte('created_at', new Date(since).toISOString()).limit(3000)
+      ]);
+      // آخر محاولة لكل رقم بس (لو كتبت رقمها أكتر من مرة)
+      const by = {}; (a.leads || []).forEach(l => { const p = ph10(l.phone); if(p) by[p] = l; });
+      X.leads = Object.values(by).sort((x, y) => y.ts - x.ts); X.names = a.names || {};
+      X.fu = {}; X.claim = {};
+      (b.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) X.fu[p] = 1; if(x.renew_claim) X.claim[p] = { at:x.renew_at, by:x.renew_by || '' }; });
+      X.ord = (c && c.data) || []; X.at = Date.now();
+    }catch(e){ X.err = e.message || String(e); }
+    X.busy = false; draw(); badge();
+  }
+  const renewed = l => X.ord.some(o => ph10(o.customer_phone) === ph10(l.phone) && new Date(o.created_at).getTime() >= l.ts - 6e4);
+  const stOf = l => renewed(l) ? 'ren' : X.fu[ph10(l.phone)] ? 'fu' : 'open';
+  async function mark(phone, kind){
+    const p = ph10(phone); if(!p) return;
+    if(kind === 'renew'){ if(X.claim[p]) return; X.claim[p] = { at:Date.now(), by:myName() }; }
+    else if(X.fu[p]) return;
+    X.fu[p] = 1; draw(); badge();
+    try{ const t = await tok(); await fetch(BASE + '/api/leads-fu', { method:'POST', headers:{ authorization:'Bearer ' + t, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p, kind: kind || 'called', by: myName() }) }); }catch(e){}
+  }
+  function card(l){
+    const p = String(l.phone || '').replace(/\D/g, ''), wa = p.replace(/^0/, '20'), st = stOf(l), cl = X.claim[ph10(l.phone)];
+    const tag = st === 'ren' ? '<span class="bl-t" style="background:#2f7d55;color:#fff">♻️ اتجدد</span>' : st === 'fu' ? '<span class="bl-t" style="background:#e3f3e8;color:#2f7d55">☎️ اتتابع</span>' : '<span class="bl-t" style="background:#fdecea;color:#b3261e">⏳ لسه</span>';
+    return `<div class="bl-c bl-${st}">
+      <div class="bl-h"><b>${esc(l.name || 'بدون اسم')}</b>${tag}</div>
+      <div class="bl-r" dir="ltr" style="text-align:right;font-weight:700">${esc(p)}</div>
+      ${l.gov ? `<div class="bl-r">📍 ${esc(l.gov)}</div>` : ''}
+      ${l.cart ? `<div class="bl-r">🛒 ${esc(l.cart)}</div>` : ''}
+      <div class="bl-r bl-m">${Number(l.total) ? '💰 ' + Number(l.total).toLocaleString('ar-EG') + ' ج · ' : ''}🧭 ${esc(X.names[l.lp] || l.lp || '')} · 🕒 ${esc(tm(l.ts))}</div>
+      <div class="bl-a"><a class="sq-btn sm ghost" href="tel:${esc(p)}" data-blfu="${esc(p)}">📞 اتصال</a><a class="sq-btn sm ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-blfu="${esc(p)}">💬 واتساب</a><button class="sq-btn sm" data-blnew="${esc(p)}">➕ أوردر جديد Bunny</button>
+      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}">♻️ جددت الطلب</button>`}</div></div>`;
+  }
+  function draw(){
+    const el = document.getElementById('sq-bl'); if(!el) return;
+    if(!X.leads){ el.innerHTML = X.err ? `<div class="card" style="color:#b3261e">⚠️ ${esc(X.err)} <button class="sq-btn sm" data-blre>🔄 جرّب تاني</button></div>` : '<div class="sq-loading">بنجيب Bunny Lost...</div>'; return; }
+    const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0 }; L.forEach(l => n[stOf(l)]++);
+    const V = L.filter(l => X.f === 'all' || stOf(l) === X.f || (X.f === 'fu' && stOf(l) === 'ren'));
+    const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
+    const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
+    el.innerHTML = `<style>
+      .bl-c{background:#fff;border:1.5px solid #e6e1d6;border-radius:14px;padding:12px 14px}
+      .bl-c.bl-ren{border-color:#a9d8b8;background:#f1faf4}.bl-c.bl-open{border-color:#f1c9c4}
+      .bl-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15.5px;margin-bottom:4px}
+      .bl-r{font-size:13.5px;line-height:1.7}.bl-m{color:var(--muted,#777);font-size:12.5px}
+      .bl-t{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:12px}
+      .bl-a{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+      .bl-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin-bottom:16px}
+      .bl-d{font-weight:800;font-size:15px;margin:6px 0 8px}
+      #sq-bl .sq-btn.sm{padding:6px 12px;font-size:13px;text-decoration:none;display:inline-flex;align-items:center}
+    </style>
+    <div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div><b style="font-size:17px">🐰 Bunny Lost</b> <small style="color:var(--muted,#777)">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب (آخر ${DAYS} يوم)</small></div>
+        <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
+      <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + (n.fu + n.ren) + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
+      <div style="margin-top:8px;font-size:13px">♻️ اتجددوا: <b style="color:#2f7d55">${n.ren}</b> من ${n.all}${n.all ? ' (' + Math.round(n.ren / n.all * 100) + '%)' : ''}</div>
+    </div>
+    ${Object.keys(G).sort().reverse().map(k => `<div class="bl-d">📅 ${esc(dl(k))} · ${G[k].length}</div><div class="bl-g">${G[k].map(card).join('')}</div>`).join('') || '<div class="card">مفيش حد هنا 👌</div>'}`;
+  }
+  function badge(){
+    const b = document.getElementById('sqBlBadge'); if(!b) return;
+    const n = X.leads ? X.leads.filter(l => stOf(l) === 'open').length : 0;
+    b.textContent = n ? n : ''; b.style.display = n ? '' : 'none';
+  }
+  document.addEventListener('click', e => {
+    if(!e.target.closest('#sq-bl')) return;
+    const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; return draw(); }
+    if(e.target.closest('[data-blre]')) return load();
+    const u = e.target.closest('[data-blfu]'); if(u){ mark(u.dataset.blfu, 'called'); return; }
+    const r = e.target.closest('[data-blren]'); if(r){ mark(r.dataset.blren, 'renew'); return; }
+    const o = e.target.closest('[data-blnew]'); if(o){
+      const l = (X.leads || []).find(x => ph10(x.phone) === ph10(o.dataset.blnew)); if(!l) return;
+      mark(l.phone, 'called');
+      if(typeof Squad === 'undefined' || !Squad.openNewOrder) return alert('Squad مش متاح.');
+      Squad.openNewOrder({ brand:'bunny', page_name:'bunny lost', customer_name:l.name || '', customer_phone:String(l.phone || ''), customer_address:l.gov || '', amount:Number(l.total) || '', order_details:l.cart || '' });
+    }
+  });
+  window.BunnyLost = {
+    mount(){ if(!X.leads || Date.now() - X.at > 2 * 60 * 1000) load(); else draw(); },
+    badge(){ if(!X.leads && !X.busy && Date.now() - X.at > 5 * 60 * 1000){ X.at = Date.now(); load(); } else badge(); }
+  };
 })();
 
 /* =====================================================================
