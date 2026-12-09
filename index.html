@@ -14609,8 +14609,27 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     draw();
   }
   // ⏸️ صفحة مسح البوالص المؤجلة: صوّر ← امسح من QP وابعت لقسم المؤجلة ← شيت Pending من غيرهم (وبس)
+  // 🔁 ضيف البوالص اللي اتصورت للمؤجلة من غير ما تتمسح من QP (اترفعت قبل كده وباظت/رجعت — بياناتها لسه سليمة) → تتضم وتترفع بسريال جديد
+  const exAddTargets = () => X.list.filter(x => x.q && !x.res && !x.loading);
+  async function exAddDefer(){
+    const rows = exAddTargets(); if(!rows.length) return;
+    if(!confirm(`هيتضاف ${rows.length} أوردر للأوردرات المؤجلة (من غير ما يتمسحوا من QP)، وتقدر تضمهم من صفحة الرفع ويترفعوا بسريال جديد. تكمل؟`)) return;
+    EXD.busy = true; draw();
+    try{
+      await loadDelLog();
+      const have = new Set((X.log || []).filter(isDeferred).map(x => String(x.serial))), by = me().full_name || me().username || '';
+      const add = rows.filter(x => !have.has(String(x.serial))).map(x => { const q = x.q || {};
+        return { serial:String(x.serial), name:q.full_name || '', phone:q.phone || '', address:q.address || '', city:q.city || '', amount:q.total_amount ?? q.price ?? '', notes:q.notes || '', contents:q.shipment_contents || '', reason:'🔁 يترفع تاني بسريال جديد', agent:'', by, at:new Date().toISOString(), kept_on_qp:true }; });
+      X.log = trimDelLog(add.concat(X.log || []));
+      const { error } = await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:new Date().toISOString(), updated_by_name:by });
+      if(error) throw error;
+      rows.forEach(x => { x.res = 'ok'; x.kept = true; });
+      EXD.msg = `🔁 اتضاف ${add.length} أوردر للأوردرات المؤجلة${rows.length - add.length ? ` (${rows.length - add.length} كانوا موجودين قبل كده)` : ''} — روح ⏸️ أوردرات مؤجلة في صفحة الرفع وضمهم.`; EXD.msgErr = false;
+    }catch(e){ EXD.msg = 'ماتضافوش: ' + (e.message || e); EXD.msgErr = true; }
+    EXD.busy = false; draw();
+  }
   function exSimpleHtml(){
-    const T = exTargets(), sent = X.list.filter(x => x.res === 'ok').length;
+    const T = exTargets(), sent = X.list.filter(x => x.res === 'ok' && !x.kept).length, kept = X.list.filter(x => x.kept).length, AT = exAddTargets();
     if(EXD.pend === null && !EXD.loading && !EXD.tried && window.QP && window.QP.api && window.QP.api.hasCreds()){ EXD.tried = true; setTimeout(exCalc, 0); }
     const after = EXD.pend ? EXD.total - T.length : null;
     const td = 'padding:7px 10px';
@@ -14624,17 +14643,19 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${X.msg ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
       ${X.list.length ? `<div class="up-sheet" style="margin-top:12px"><table><thead><tr><th>رقم البوليصة</th><th>العميل</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${X.list.map((x, i) => { const q = x.q || {};
-          const st = x.res === 'ok' ? '<b style="color:#2f7d55">✅ اتمسحت وراحت للمؤجلة</b>' : x.res === 'err' ? '❌ ' + esc(x.err) : x.loading ? '⏳' : x.err && !x.q ? '❌ ' + esc(x.err) : x.q && !isPendingQ(q) ? '<span style="color:#b3261e">مش Pending</span>' : 'Pending';
+          const st = x.res === 'ok' && x.kept ? '<b style="color:#2b6cb0">🔁 اتضافت للمؤجلة (لسه على QP)</b>' : x.res === 'ok' ? '<b style="color:#2f7d55">✅ اتمسحت وراحت للمؤجلة</b>' : x.res === 'err' ? '❌ ' + esc(x.err) : x.loading ? '⏳' : x.err && !x.q ? '❌ ' + esc(x.err) : x.q && !isPendingQ(q) ? '<span style="color:#b3261e">مش Pending</span>' : 'Pending';
           return `<tr><td style="${td};direction:ltr;font-weight:800;font-size:16px">${esc(x.serial)}</td><td style="${td}">${esc(q.full_name || '')}</td><td style="${td}">${st}</td>
             <td class="x">${x.res === 'ok' ? '' : `<button data-delx="${i}" title="شيلها من الليستة">✕</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : ''}
       ${EXD.msg ? `<div class="up-msg ${EXD.msgErr ? 'err' : 'ok'}">${esc(EXD.msg)}</div>` : ''}
       <div class="up-row" style="margin-top:14px">
         ${canDelete() ? `<button class="up-btn" id="upExDel" style="background:#b3261e;border-color:#b3261e;color:#fff;font-size:16px;padding:12px 22px" ${T.length && !EXD.busy ? '' : 'disabled'}>${EXD.busy ? '⏳ بيمسح...' : `🗑️ شيلها من QP ووديها للأوردرات المؤجلة (${T.length})`}</button>` : '<span style="color:#b3261e;font-size:13.5px">🔐 المسح من QP محتاج صلاحية "🗑️ مسح بوالص من QP"</span>'}
+        ${canUpload() ? `<button class="up-btn" id="upExAdd" style="background:#2b6cb0;border-color:#2b6cb0;color:#fff;font-size:16px;padding:12px 22px" ${AT.length && !EXD.busy ? '' : 'disabled'}>🔁 ضيفهم للمؤجلة من غير مسح — يترفعوا بسريال جديد (${AT.length})</button>` : ''}
         <button class="up-btn ok" id="upExPend" style="font-size:16px;padding:12px 22px" ${QD.loading || EXD.loading ? 'disabled' : ''}>${QD.loading ? '⏳ بيجيب...' : EXD.loading ? '⏳ بيعدّ الـ Pending...' : `⬇️ شيت Pending بعد المسح${after !== null ? ` (${after} أوردر)` : ''}`}</button>
         ${X.list.length && !EXD.busy ? '<button class="up-btn" id="upDelClear">🧹 فضّي</button>' : ''}
       </div>
       ${sent ? `<p style="margin:10px 0 0;font-size:14px;color:#2f7d55">✅ ${sent} اتمسحوا من QP وراحوا لـ ⏸️ الأوردرات المؤجلة في صفحة الرفع.</p>` : ''}
+      ${kept ? `<p style="margin:6px 0 0;font-size:14px;color:#2b6cb0">🔁 ${kept} اتضافوا للمؤجلة من غير مسح — ضمهم من ⏸️ أوردرات مؤجلة في صفحة الرفع.</p>` : ''}
     </div>
     <div style="text-align:center;margin-top:8px"><button class="linkbtn" data-xadv="1" style="font-size:12.5px;color:var(--muted)">🧰 أدوات تانية</button></div>`;
   }
@@ -14960,7 +14981,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 
   // ⏸️ الأوردرات المؤجلة = اللي اتمسحت من QP بسبب "اتأجل" ولسه ماترفعتش تاني
   // (من صفحة "مسح بوالص مؤجلة" أو من "الجاهزين ← امسح الباقي")
-  const DEFER_REASONS = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش']);
+  const DEFER_REASONS = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش', '🔁 يترفع تاني بسريال جديد']);
   // بيبدأ من يوم ما قسم المؤجلة اتعمل (9 ديسمبر) — اللي اتمسح قبل كده موجود في ♻️ رجّع اللي اتمسح
   const DEFER_SINCE = '2026-12-08T22:00:00Z';
   const isDeferred = x => x && DEFER_REASONS.has(x.reason) && !x.restored && !x.defer_removed && String(x.at || '') >= DEFER_SINCE;
@@ -15056,6 +15077,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     }
     const rows = L.map(x => { const r = { name:x.name || '', phone:x.phone || '', address:x.address || '', amount:String(x.amount ?? '').replace(/\.00$/, ''),
       agent:'', contents:x.contents || '', source:'', size:'', note:x.notes || '', city:x.city || '', srcKey:'restore', ref:'كان ' + x.serial, estatus:x.reason || '', restoreOf:String(x.serial) };
+      if(x.kept_on_qp) r.dupOk = true;   // 🔁 الأوردر القديم لسه على QP — ده أوردر جديد بسريال جديد، فمش تكرار
       if(!r.city) r.city = guessCity(r.address); return check(r); });
     return { rows, need:need.length };
   }
@@ -16883,6 +16905,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upPPGo')) $('upPPGo').onclick = exportPendingNext;
     if($('upExCalc')) $('upExCalc').onclick = exCalc;
     if($('upExDel')) $('upExDel').onclick = exDelete;
+    if($('upExAdd')) $('upExAdd').onclick = exAddDefer;
     if($('upExPend')) $('upExPend').onclick = () => { PP.allPend = true; exportPendingNext(); };
     document.querySelectorAll('input[name="upPPMode"]').forEach(r => r.onchange = () => { PP.allPend = r.value === 'all'; draw(); });
     if($('upPPYest')) $('upPPYest').onclick = ppAddYesterday;
