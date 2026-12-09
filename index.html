@@ -22395,7 +22395,7 @@ table.cs tr.cs-open td{background:#fff7dd}
       X.fu = {}; X.claim = {}; X.rej = {};
       (b.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) X.fu[p] = 1; if(x.renew_claim) X.claim[p] = { at:x.renew_at, by:x.renew_by || '' }; if(x.rej) X.rej[p] = { at:x.rej_at, by:x.rej_by || '' }; });
       X.ord = (c && c.data) || []; X.at = Date.now();
-    }catch(e){ X.err = e.message || String(e); }
+    }catch(e){ X.err = /failed to fetch|load failed|networkerror/i.test(e.message || '') ? 'سيرفر Bunny مش بيرد دلوقتي (يا النت، يا السيرفر واقف مؤقتًا) — جرّب كمان شوية.' : (e.message || String(e)); }
     X.busy = false; draw(); badge();
   }
   const renewed = l => X.ord.some(o => ph10(o.customer_phone) === ph10(l.phone) && new Date(o.created_at).getTime() >= l.ts - 6e4);
@@ -22484,7 +22484,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   });
   document.addEventListener('input', e => { if(e.target && e.target.id === 'blQ'){ X.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = document.getElementById('blQ'); if(i){ i.focus(); try{ i.setSelectionRange(pos, pos); }catch(x){} } } });
   window.BunnyLost = {
-    mount(){ if(!X.leads || Date.now() - X.at > 2 * 60 * 1000) load(); else draw(); },
+    mount(){ if(!X.leads || Date.now() - X.at > 5 * 60 * 1000) load(); else draw(); },
     badge(){ if(!X.leads && !X.busy && Date.now() - X.at > 5 * 60 * 1000){ X.at = Date.now(); load(); } else badge(); }
   };
 })();
