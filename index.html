@@ -22423,7 +22423,10 @@ table.cs tr.cs-open td{background:#fff7dd}
     const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
     const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
     el.innerHTML = `<style>
-      .bl-c{background:#fff;border:1.5px solid #e6e1d6;border-radius:14px;padding:12px 14px}
+      .bl-c{background:#fff;color:#1f2328;border:1.5px solid #e6e1d6;border-radius:14px;padding:12px 14px;color-scheme:light}
+      .bl-c b,.bl-c .bl-r{color:#1f2328}.bl-c .bl-m{color:#6b6b6b}
+      #sq-bl .bl-c .sq-btn.ghost{background:#fff;color:#1f2328;border-color:#d9d4c7}
+      #sq-bl .bl-d{color:inherit}
       .bl-c.bl-ren{border-color:#a9d8b8;background:#f1faf4}.bl-c.bl-open{border-color:#f1c9c4}
       .bl-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15.5px;margin-bottom:4px}
       .bl-r{font-size:13.5px;line-height:1.7}.bl-m{color:var(--muted,#777);font-size:12.5px}
