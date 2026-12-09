@@ -15714,9 +15714,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // 📋 ملخص سهل: كام جاهز للرفع ومن أنهي مصدر — والتفاصيل مخفية تحت
     const per = {}; (S.rows || []).forEach(r => { const k = r.srcKey === 'squad' ? '🏆 Squad' : srcLabel(r.srcKey); per[k] = (per[k] || 0) + 1; });
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const oldN = (S.rows || []).map(r => new Date(r.orderAt || r.sqAt)).filter(d => !isNaN(d) && d < today).length;
+    const oldD = (S.rows || []).map(r => new Date(r.orderAt || r.sqAt)).filter(d => !isNaN(d) && d < today);
+    const yest = new Date(today); yest.setDate(yest.getDate() - 1);
+    const oldN = oldD.length, oldY = oldD.filter(d => d >= yest).length, oldOlder = oldN - oldY;
     const cx = (S.skipped && S.skipped.size) || 0;
-    S.sum = { total:(S.rows || []).length, per:Object.entries(per).sort((x, y) => y[1] - x[1]), oldN, cx, req:reqDiag().replace(/^\s*‖\s*🔁 إعادة الرفع:\s*/, ''),
+    S.sum = { total:(S.rows || []).length, per:Object.entries(per).sort((x, y) => y[1] - x[1]), oldN, oldY, oldOlder, cx, req:reqDiag().replace(/^\s*‖\s*🔁 إعادة الرفع:\s*/, ''),
       raw:Object.entries(RAW).map(([k, x]) => ({ k, n:x.n, shown:per[k] || 0, last:x.last })) };
     if(!errs.length) S.msg = '';
     draw();
@@ -15911,7 +15913,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return `<div class="up-msg ok" style="line-height:1.7">
       <div style="font-size:19px;font-weight:800">📥 ${X.total} أوردر جاهزين للرفع</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${X.per.map(([k, n]) => `<span style="background:#fff;border:1px solid #a9d8b8;border-radius:14px;padding:2px 11px;font-size:14px;color:#1f3d36">${esc(k)} <b>${n}</b></span>`).join('')}</div>
-      ${X.oldN ? `<div style="font-size:14px">⏳ منهم <b>${X.oldN}</b> من قبل النهارده ولسه ماترفعوش</div>` : ''}
+      ${X.oldN ? `<div style="font-size:14px">⏳ منهم <b>${X.oldN}</b> من قبل النهارده ولسه ماترفعوش
+        <div style="font-size:13.5px;padding-inline-start:22px">• من امبارح بس: <b>${X.oldY ?? '—'}</b> &nbsp; • أقدم من امبارح: <b>${X.oldOlder ?? '—'}</b></div></div>` : ''}
       ${X.req ? `<div style="font-size:14px">🔁 رجعوا للرفع تاني: ${esc(X.req)}</div>` : ''}
       ${X.cx ? `<div style="font-size:14px">🚫 اتشال <b>${X.cx}</b> ملغي</div>` : ''}
       <details style="margin-top:4px;font-size:13px"><summary style="cursor:pointer;color:#2f7d55">التفاصيل لكل مصدر</summary>
