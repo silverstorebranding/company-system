@@ -5406,6 +5406,11 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   let adsRaw = [], adsManLoaded = false, adsTab = 'report', adsSheetM = (d => d.getFullYear() + '-' + pad2(d.getMonth() + 1))(new Date()), adsSaveT = null, adsSaveMsg = '', adsCfgT = null;
   const curBuyer = () => adsBuyers.find(b => b.key === adsBuyer) || adsBuyers[0];
   const buyKvKey = (b, m) => b === 'fady' ? 'ads_manual_' + m : 'ads_buyer_' + b + '__' + m;
+  // 💾 أي رقم اتكتب ومااتحفظش على السيرفر بيفضل محفوظ على الجهاز لحد ما يتحفظ (عشان مايتمسحش مع الريفرش)
+  const ADS_PEND = 'ads_pending_v1';
+  const adsPend = v => { try{ if(v === undefined) return JSON.parse(localStorage.getItem(ADS_PEND) || '{}') || {}; localStorage.setItem(ADS_PEND, JSON.stringify(v)); }catch(e){ return {}; } };
+  const adsRls = e => /row-level security|permission denied|policy|42501/i.test((e && (e.message || e.code)) || String(e || ''));
+  const ADS_RLS_MSG = '⚠️ الأرقام متسجلة على الجهاز ده بس ومااتحفظتش في السيستم — الأدمن محتاج يشغّل ملف app_kv_ads.sql في Supabase → SQL Editor مرة واحدة (صلاحية حفظ شيت الإعلانات). أول ما يتشغّل هتتحفظ لوحدها.';
   async function adsManualLoad(){
     try{ const c = sbA(); if(!c) return;
       const [man, oth, cfg] = await Promise.all([
@@ -5420,6 +5425,14 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       if(Array.isArray(L) && L.length) adsBuyers = L;
       if(!adsBuyers.some(b => b.key === adsBuyer)) adsBuyer = adsBuyers[0].key;
       adsManLoaded = true; }catch(e){}
+    // 💾 رجّع اللي اتكتب على الجهاز ومااتحفظش، وحاول تحفظه تاني
+    try{ const P = adsPend();
+      if(P.cfg && Array.isArray(P.cfg)) { adsBuyers = P.cfg; adsCfgSave(); }
+      Object.entries(P.days || {}).forEach(([k, days]) => { const [bk, m] = k.split('|'); if(!bk || !m) return;
+        const B = adsBuy[bk] = adsBuy[bk] || {}, M = B[m] = B[m] || {};
+        Object.entries(days || {}).forEach(([d, v]) => { M[d] = Object.assign({}, M[d] || {}, v); });
+        adsSheetSave(bk, m); });
+    }catch(e){}
   }
   // البراند ده يدخل في أنهي براند في الأرباح؟ (بالاسم)
   function brandGroup(B){
@@ -5553,16 +5566,19 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     adsSheetTotals();
     adsData = adsMerge();
     const st = document.getElementById('adsSaveSt'); if(st) st.textContent = '✏️ بيتحفظ...';
+    try{ const Pd = adsPend(); Pd.days = Pd.days || {}; Pd.days[bk + '|' + m] = M; adsPend(Pd); }catch(e){}
     clearTimeout(adsSaveT); adsSaveT = setTimeout(() => adsSheetSave(bk, m), 700);
   }
   const adsWho = () => { const who = (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {}; return who.full_name || who.username || ''; };
   async function adsSheetSave(bk, m){
     const st = () => document.getElementById('adsSaveSt');
     try{ const c = sbA(); if(!c) throw new Error('لازم تكون داخل على السيستم');
-      const { error } = await c.from('app_kv').upsert({ key:buyKvKey(bk, m), value:{ days:(adsBuy[bk] || {})[m] || {} }, updated_at:new Date().toISOString(), updated_by_name: adsWho() });
+      const { data:saved, error } = await c.from('app_kv').upsert({ key:buyKvKey(bk, m), value:{ days:(adsBuy[bk] || {})[m] || {} }, updated_at:new Date().toISOString(), updated_by_name: adsWho() }).select('key');
       if(error) throw error;
+      if(!saved || !saved.length) throw new Error('row-level security');
+      try{ const Pd = adsPend(); if(Pd.days) delete Pd.days[bk + '|' + m]; adsPend(Pd); }catch(e){}
       adsSaveMsg = '✅ اتحفظ ' + new Date().toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' });
-    }catch(e){ adsSaveMsg = '⚠️ مااتحفظش: ' + (e.message || e); }
+    }catch(e){ adsSaveMsg = adsRls(e) ? ADS_RLS_MSG : '⚠️ مااتحفظش (متسجل على الجهاز وهيتحفظ تاني): ' + (e.message || e); }
     if(st()) st().textContent = adsSaveMsg;
   }
   // 🏷️ أسماء البراندات لكل ميديا باير — بتتحفظ في ads_buyers
@@ -5570,9 +5586,12 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     const st = document.getElementById('adsSaveSt'); if(st) st.textContent = '✏️ بيتحفظ...';
     clearTimeout(adsCfgT); adsCfgT = setTimeout(async () => {
       try{ const c = sbA(); if(!c) throw new Error('لازم تكون داخل على السيستم');
-        const { error } = await c.from('app_kv').upsert({ key:'ads_buyers', value:{ list:adsBuyers }, updated_at:new Date().toISOString(), updated_by_name: adsWho() });
-        if(error) throw error; adsSaveMsg = '✅ اتحفظ ' + new Date().toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' });
-      }catch(e){ adsSaveMsg = '⚠️ مااتحفظش: ' + (e.message || e); }
+        try{ const Pd = adsPend(); Pd.cfg = adsBuyers; adsPend(Pd); }catch(e){}
+        const { data:saved, error } = await c.from('app_kv').upsert({ key:'ads_buyers', value:{ list:adsBuyers }, updated_at:new Date().toISOString(), updated_by_name: adsWho() }).select('key');
+        if(error) throw error; if(!saved || !saved.length) throw new Error('row-level security');
+        try{ const Pd = adsPend(); delete Pd.cfg; adsPend(Pd); }catch(e){}
+        adsSaveMsg = '✅ اتحفظ ' + new Date().toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' });
+      }catch(e){ adsSaveMsg = adsRls(e) ? ADS_RLS_MSG : '⚠️ مااتحفظش (متسجل على الجهاز وهيتحفظ تاني): ' + (e.message || e); }
       const s2 = document.getElementById('adsSaveSt'); if(s2) s2.textContent = adsSaveMsg;
     }, 600);
   }
