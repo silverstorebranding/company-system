@@ -22322,10 +22322,14 @@ table.cs tr.cs-open td{background:#fff7dd}
   const ph = v => { let p = String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
     if(p.startsWith('0020')) p = p.slice(4); else if(p.startsWith('20') && p.length === 12) p = p.slice(2);
     if(p.length === 10 && p[0] === '1') p = '0' + p; return p; };
-  const X = { month:curM(), snap:null, busy:false, err:'', msg:'' };
+  const X = { month:curM(), snap:null, busy:false, err:'', msg:'', cs:null };
   const key = () => 'fixcom_' + X.month;
+  // 👥 خدمة العملاء (اللي معاهم صلاحية 🏆 Squad ومش أدمن) — بيظهروا في الجدول حتى لو أصفار
+  async function loadCS(){ try{ const { data } = await sb().from('profiles').select('id, full_name, username, is_admin, allowed_sections');
+    X.cs = (data || []).filter(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad')).map(p => ({ id:p.id, name:p.full_name || p.username || '' })); }catch(e){ X.cs = []; } }
   async function load(){
     X.busy = true; X.err = ''; draw();
+    if(X.cs === null) await loadCS();
     try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', key()).maybeSingle(); if(error) throw error; X.snap = (data && data.value) || null; }
     catch(e){ X.err = e.message; }
     X.busy = false; draw();
@@ -22371,12 +22375,16 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(X.err) h += `<div class="sq-err">⚠️ ${esc(X.err)}</div>`;
     if(X.msg) h += `<div style="color:var(--muted);font-size:13px;margin-bottom:8px">⏳ ${esc(X.msg)}</div>`;
     if(X.busy && !X.snap) return h + '<div class="sq-loading">بنجيب الأرقام...</div></div>';
-    const rows = Object.entries((X.snap && X.snap.map) || {}).map(([id, r]) => ({ id, ...r })).filter(r => admin || r.id === me().id || r.name === myName).sort((a, b) => b.delivered - a.delivered);
-    if(!rows.length) return h + `<p style="color:var(--muted)">${X.snap ? 'مفيش أرقام للشهر ده.' : 'لسه ماتحسبتش' + (admin ? ' — دوس 🔄 احسب.' : '.')}</p></div>`;
+    const M = { ...((X.snap && X.snap.map) || {}) };
+    (X.cs || []).forEach(p => { if(!M[p.id] && !Object.values(M).some(r => r.name === p.name)) M[p.id] = { name:p.name, fixed:0, delivered:0 }; });
+    const rows = Object.entries(M).map(([id, r]) => ({ id, ...r })).filter(r => admin || r.id === me().id || r.name === myName).sort((a, b) => b.delivered - a.delivered || b.fixed - a.fixed || String(a.name).localeCompare(String(b.name), 'ar'));
+    if(!X.snap) h += `<p style="color:var(--muted);margin:0 0 8px">لسه ماتحسبتش${admin ? ' — دوس 🔄 احسب.' : '.'}</p>`;
+    if(!rows.length) return h + '</div>';
     const T = rows.reduce((a, r) => ({ fixed:a.fixed + r.fixed, delivered:a.delivered + r.delivered }), { fixed:0, delivered:0 });
-    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>اتعدّل</th><th>✅ اتسلم</th><th>💰 العمولة</th></tr>
-      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${fmt(r.fixed)}</td><td style="color:#2f7d55">${fmt(r.delivered)}</td><td><b style="color:#2f7d55">${fmt(r.delivered * RATE)} ج</b></td></tr>`).join('')}
-      ${rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${fmt(T.fixed)}</td><td>${fmt(T.delivered)}</td><td>${fmt(T.delivered * RATE)} ج</td></tr>` : ''}</table></div>
+    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>✏️ عدّلت</th><th>✅ اتسلم منهم</th><th>⏳ لسه ماتسلمش</th><th>💰 العمولة<br><small style="font-weight:400">اتسلم × ${RATE} ج</small></th></tr>
+      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${fmt(r.fixed)}</td><td style="color:#2f7d55">${fmt(r.delivered)}</td><td style="color:var(--muted)">${fmt(r.fixed - r.delivered)}</td>
+        <td><span style="color:var(--muted);font-size:13px">${fmt(r.delivered)} × ${RATE} =</span> <b style="color:#2f7d55">${fmt(r.delivered * RATE)} ج</b></td></tr>`).join('')}
+      ${rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${fmt(T.fixed)}</td><td>${fmt(T.delivered)}</td><td>${fmt(T.fixed - T.delivered)}</td><td>${fmt(T.delivered * RATE)} ج</td></tr>` : ''}</table></div>
       ${X.snap && X.snap.at ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">آخر تحديث: ${new Date(X.snap.at).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</div>` : ''}`;
     return h + '</div>';
   }
