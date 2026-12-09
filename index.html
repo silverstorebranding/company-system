@@ -13460,6 +13460,13 @@ grant select, insert, update on public.meta_ads_settings to authenticated;`;
 .pp-li small{color:var(--muted)}
 .up-btn:disabled{opacity:.45;cursor:not-allowed}
 .up-quick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.up-stack{display:flex;flex-direction:column;gap:8px;max-width:620px;margin:0 0 14px}
+.up-stk{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 16px;border:1.5px solid #cfe3d6;border-inline-start:5px solid #2f7d55;border-radius:10px;background:#f3faf5;color:#1f3d36;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;text-align:start}
+.up-stk b{min-width:34px;padding:2px 10px;border-radius:12px;background:#2f7d55;color:#fff;text-align:center;font-size:14px}
+.up-stk:hover:not(:disabled){background:#e4f3ea}
+.up-stk.bad{margin-top:6px;border-color:#efc9c4;border-inline-start-color:#c0392b;background:#fdf3f2;color:#7a2219}
+.up-stk.bad b{background:#c0392b}
+.up-stk:disabled{opacity:.5;cursor:not-allowed}
 .up-quick .up-btn{font-size:16px;padding:12px 22px}
 .up-quick #upQuickSend:disabled{background:#9a9a9a;border-color:#9a9a9a;color:#fff;opacity:1}
 .up-float{position:fixed;left:18px;top:50%;transform:translateY(-50%);z-index:900;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 20px;border:none;border-radius:14px;background:#2f7d55;color:#fff;font-family:inherit;font-size:15.5px;font-weight:700;cursor:default;pointer-events:none;user-select:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
@@ -16243,8 +16250,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return `<div class="up-quick">
       <button class="up-btn pri" id="upQuickFetch" ${E.loading ? 'disabled' : ''}>${E.loading ? '⏳ بيجيب...' : '📦 هات كل الأوردرات'}</button>
       <button class="up-btn ok" id="upQuickSend" ${q.can ? '' : 'disabled'}>${esc(q.label)}</button>
-      ${canUpload() ? (() => { const D = deferWaiting(); if(D === null){ loadDelLog().then(draw); return ''; }
-        return `<button class="up-btn" id="upDeferMerge" style="border-color:#6b46c1;color:#6b46c1" ${D.length && !S.deferBusy ? '' : 'disabled'}>${S.deferBusy ? '⏳ بيجهّز...' : `⏸️ ضم الأوردرات المؤجلة (${D.length})`}</button>`; })() : ''}</div>`;
+      </div>`;
   }
   function allStep1(){
     return `<div class="card"><h3>1️⃣ 📦 هات أوردرات كل المصادر مرة واحدة</h3>
@@ -16441,16 +16447,23 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   // 🔝 أزرار حل المشاكل فوق خالص (قبل ملخص النهارده): ابعت المشاكل · الأغلى فوق · ضم اللي اتعدّل في Squad
   function topFixBar(){
-    if(!S.rows || !S.rows.length || upLocked()) return '';
-    const probs = S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r));
+    if(S.src !== 'all' && !(S.rows && S.rows.length)) return '';
+    const lock = upLocked(), rows = S.rows || [];
+    const probs = rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r));
     const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length;
-    const phoneN = probs.filter(r => r.errs.includes('الموبايل متكرر')).length;
     const fixN = probs.filter(r => urgWait(r)).length;
-    if(!urgN && !phoneN && !fixN) return '';
-    return `<div class="up-quick">
-      ${urgN ? `<button class="up-btn" id="urgAll" style="background:#c0392b;border-color:#c0392b;color:#fff">🚨 ابعت كل اللي فيهم مشاكل لخدمة العملاء يصلّحوهم (${urgN})</button>` : ''}
-      ${phoneN ? `<button class="up-btn" id="upDupResolve" style="background:#2b6cb0;border-color:#2b6cb0;color:#fff">🔀 الأرقام المتكررة: خلّي الأغلى يطلع فوق (${phoneN})</button>` : ''}
-      ${fixN ? `<button class="up-btn ok" id="urgOkAll">🏆✅ ضم اللي اتعدّل في Squad للجاهزين (${fixN})</button>` : ''}</div>`;
+    // كام أرخص هيتمسح: كل رقم متكرر بيفضل منه الأغلى بس
+    const grp = {}; rows.filter(r => !r.serial && !r.dupLoserOf).forEach(r => { const p = phoneOf(r.phone); if(p) grp[p] = (grp[p] || 0) + 1; });
+    const dupN = Object.values(grp).reduce((a, n) => a + (n > 1 ? n - 1 : 0), 0) + rows.filter(r => r.dupLoserOf && !r.serial).length;
+    const D = canUpload() ? deferWaiting() : []; if(D === null) loadDelLog().then(draw);
+    const deferN = (D || []).length;
+    const b = (id, ic, txt, n, extra) => `<button class="up-stk" id="${id}" ${!n || lock || extra ? 'disabled' : ''}><span>${ic} ${txt}</span><b>${n}</b></button>`;
+    return `<div class="up-stack">
+      ${b('urgOkAll', '🏆', 'ضم أوردرات Squad (اللي اتعدّلت)', fixN)}
+      ${b('upDupKeepMax', '🔀', 'ضم الأغلى من الأرقام المتكررة — والأرخص يتمسح', dupN)}
+      ${canUpload() ? b('upDeferMerge', '⏸️', S.deferBusy ? 'بيجهّز المؤجلة...' : 'ضم الأوردرات المؤجلة', deferN, S.deferBusy) : ''}
+      <button class="up-stk bad" id="urgAll" ${!urgN || lock ? 'disabled' : ''}><span>🚨 ابعت الأوردرات البايظة لخدمة العملاء</span><b>${urgN}</b></button>
+    </div>`;
   }
   function todayUpBtn(){
     if(histShared === null){ loadHist().then(draw).catch(() => { histShared = []; }); return ''; }
@@ -16899,6 +16912,15 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       flash(`🧹 اتشال ${rows.length} أوردر — الباقي ${S.rows.filter(r => !r.serial).length}.`); persistTaken();
     });
     if($('upDupResolve')) $('upDupResolve').onclick = () => { const n = resolveDupPhones(); flash(`🔀 الأغلى من كل رقم متكرر طلع فوق في الجاهزين، و ${n} أوردر أرخص فضلوا تحت.`); };
+    // 🔀 الأغلى من كل رقم متكرر يتضم للجاهزين، والأرخص يتشال من الشيت
+    if($('upDupKeepMax')) $('upDupKeepMax').onclick = () => {
+      resolveDupPhones();
+      const L = S.rows.filter(r => r.dupLoserOf && !r.serial); if(!L.length){ draw(); return; }
+      if(!confirm(`من كل رقم متكرر هيفضل الأغلى بس، وهيتمسح ${L.length} أوردر أرخص من الشيت. تكمل؟`)){ draw(); return; }
+      L.forEach(r => { if(isEasy(r.srcKey) || r.srcKey === 'squad') S.skipped.add(skipKey(r)); });
+      S.rows = S.rows.filter(r => !L.includes(r)); dupCheck(); persistTaken();
+      flash(`🔀 الأغلى من كل رقم متكرر اتضم للجاهزين، واتمسح ${L.length} أوردر أرخص.`);
+    };
     if($('upDupLosersDel')) $('upDupLosersDel').onclick = () => {
       const L = S.rows.filter(r => r.dupLoserOf && !r.serial); if(!L.length) return;
       if(!confirm(`هيتشال ${L.length} أوردر (الأرخص من الأرقام المتكررة). تكمل؟`)) return;
