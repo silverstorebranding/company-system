@@ -18620,7 +18620,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       let rows = '', bt = 0;
       Object.keys(brands[b]).sort((a, c) => a.localeCompare(c, 'ar')).forEach(d => {
         const row = brands[b][d]; let t = 0;
-        const tds = zs.map(z => { const it = row[z]; if(!it) return '<td class="na">·</td>'; const c = cell(it); t += c.n || 0; return `<td>${c.h}</td>`; }).join('');
+        const tds = zs.map(z => { let it = row[z]; if(!it){ if(!opt.allZ) return '<td class="na">·</td>'; it = { id:'v:' + b + '|' + d + '|' + z, b, d, z, qty:0, virt:true }; } const c = cell(it); t += c.n || 0; return `<td>${c.h}</td>`; }).join('');
         if(opt.skipEmpty && !t) return;   // 🔀 الشيت المدموج: الأصناف اللي ليها أعداد بس
         bt += t; rows += `<tr><td class="nm">${esc(d)}</td>${tds}${opt.tot ? `<td><b>${t ? fmt(t) : ''}</b></td>` : ''}</tr>`;
       });
@@ -18631,7 +18631,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     return h + '</table></div>';
   }
   function view(){
-    const C = cur(), admin = !!me().is_admin, canMerge = admin || C.k !== 'pickup';
+    const C = cur(), admin = !!me().is_admin, canMerge = C.k !== 'pickup';   // 📤 البيكب: شيت واحد بتكتبي فيه بس (من غير تابات الدمج)
+    if(!canMerge) S.tab = 'mine';
     let h = `<a href="#/dept/warehouse" style="display:inline-block;margin-bottom:8px;font-weight:700;text-decoration:none">→ رجوع للمخزن</a><div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
     if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
     h += `<div class="ish-bar"><select id="ishBrand">${BRANDS.map(b => `<option value="${b.k}" ${S.brand === b.k ? 'selected' : ''}>${b.n}</option>`).join('')}</select>
@@ -18654,7 +18655,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     }
     if(!S.mine) return h + '<p style="color:var(--muted)">⏳ ...</p>';
     const myTot = Object.values(S.q).reduce((a, n) => a + num(n), 0);
-    h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${it.id}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true });
+    h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${esc(it.id)}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true, allZ: C.k === 'pickup' });
     const p = Object.values(S.mine.posted || {}).reduce((a, x) => a + num(x), 0);
     h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>
       <span>إجمالي اللي كتبتيه: <b id="ishMyTot">${fmt(myTot)}</b> قطعة</span>${S.dirty ? '<span style="color:#b3423a;font-weight:700">● فيه تغيير مش محفوظ</span>' : ''}${p ? `<span style="color:#2f7d55;font-size:13px">✔ اترحّل منه ${fmt(p)}</span>` : ''}</div>`;
@@ -18665,7 +18666,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     const main = document.getElementById('main'); if(!main) return;
     const a = document.activeElement, keep = a && a.dataset && a.dataset.ishq ? a.dataset.ishq : (a && a.id === 'ishF' ? 'F' : null), y = scrollY, gs = (main.querySelector('.ish-grid') || {}).scrollTop || 0;
     main.innerHTML = view(); scrollTo(0, y); const g = main.querySelector('.ish-grid'); if(g) g.scrollTop = gs;
-    if(keep){ const e = keep === 'F' ? main.querySelector('#ishF') : main.querySelector(`[data-ishq="${keep}"]`); if(e){ e.focus(); try{ const l = e.value.length; e.setSelectionRange(l, l); }catch(_){} } }
+    if(keep){ const e = keep === 'F' ? main.querySelector('#ishF') : main.querySelector(`[data-ishq="${CSS.escape(keep)}"]`); if(e){ e.focus(); try{ const l = e.value.length; e.setSelectionRange(l, l); }catch(_){} } }
     const go = async () => { await loadItems(); if(S.tab === 'all') await loadAll(); else await loadMine(); draw(); };
     const leave = () => !S.dirty || confirm('فيه أعداد مش محفوظة — تكمل من غير حفظ؟');
     const bs = main.querySelector('#ishBrand'); if(bs) bs.onchange = () => { if(!leave()){ bs.value = S.brand; return; } S.brand = bs.value; try{ localStorage.setItem('ish_brand', S.brand); }catch(e){} S.mine = null; S.all = null; go(); };
