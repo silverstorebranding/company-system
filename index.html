@@ -22440,7 +22440,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const el = document.getElementById('sq-bl'); if(!el) return;
     if(!X.leads){ el.innerHTML = X.err ? `<div class="card" style="color:#b3261e">⚠️ ${esc(X.err)} <button class="sq-btn sm" data-blre>🔄 جرّب تاني</button></div>` : '<div class="sq-loading">بنجيب Bunny Lost...</div>'; return; }
     const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0, rej:0 }; L.forEach(l => n[stOf(l)]++); const base = n.all - n.rej;
-    const V = L.filter(l => X.f === 'all' || stOf(l) === X.f || (X.f === 'fu' && stOf(l) === 'ren'));
+    const V = L.filter(l => X.f === 'all' || stOf(l) === X.f);
     const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
     const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
     el.innerHTML = `<style>
@@ -22462,8 +22462,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div><b style="font-size:17px">🐰 Bunny Lost</b> <small style="color:var(--muted,#777)">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب (آخر ${DAYS} يوم)</small></div>
         <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
       <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + (n.fu + n.ren) + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
-      <div style="margin-top:8px;font-size:13px">♻️ اتجددوا: <b style="color:#2f7d55">${n.ren}</b> من ${base}${base ? ' (' + Math.round(n.ren / base * 100) + '%)' : ''} · 🚫 رفضوا: <b style="color:#5f6368">${n.rej}</b> <small style="color:var(--muted,#777)">(متشالين من الحسبة)</small></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + n.fu + ')')}${fb('ren', '♻️ اتجددوا (' + n.ren + (base ? ' · ' + Math.round(n.ren / base * 100) + '%' : '') + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
     </div>
     ${Object.keys(G).sort().reverse().map(k => `<div class="bl-d">📅 ${esc(dl(k))} · ${G[k].length}</div><div class="bl-g">${G[k].map(card).join('')}</div>`).join('') || '<div class="card">مفيش حد هنا 👌</div>'}`;
   }
