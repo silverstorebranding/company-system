@@ -22384,7 +22384,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' });
   const tm = v => new Date(v).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' });
   const myName = () => { const m = me(); return m.full_name || m.username || ''; };
-  const X = { leads:null, names:{}, fu:{}, claim:{}, ord:[], busy:false, err:'', f:'open', at:0 };
+  const X = { leads:null, names:{}, fu:{}, claim:{}, rej:{}, ord:[], busy:false, err:'', f:'open', at:0 };
   async function tok(){ const { data } = await sb().auth.getSession(); return data && data.session && data.session.access_token; }
   async function load(){
     X.busy = true; X.err = ''; draw();
@@ -22399,14 +22399,22 @@ table.cs tr.cs-open td{background:#fff7dd}
       // آخر محاولة لكل رقم بس (لو كتبت رقمها أكتر من مرة)
       const by = {}; (a.leads || []).forEach(l => { const p = ph10(l.phone); if(p) by[p] = l; });
       X.leads = Object.values(by).sort((x, y) => y.ts - x.ts); X.names = a.names || {};
-      X.fu = {}; X.claim = {};
-      (b.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) X.fu[p] = 1; if(x.renew_claim) X.claim[p] = { at:x.renew_at, by:x.renew_by || '' }; });
+      X.fu = {}; X.claim = {}; X.rej = {};
+      (b.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) X.fu[p] = 1; if(x.renew_claim) X.claim[p] = { at:x.renew_at, by:x.renew_by || '' }; if(x.rej) X.rej[p] = { at:x.rej_at, by:x.rej_by || '' }; });
       X.ord = (c && c.data) || []; X.at = Date.now();
     }catch(e){ X.err = e.message || String(e); }
     X.busy = false; draw(); badge();
   }
   const renewed = l => X.ord.some(o => ph10(o.customer_phone) === ph10(l.phone) && new Date(o.created_at).getTime() >= l.ts - 6e4);
-  const stOf = l => renewed(l) ? 'ren' : X.fu[ph10(l.phone)] ? 'fu' : 'open';
+  const stOf = l => renewed(l) ? 'ren' : X.rej[ph10(l.phone)] ? 'rej' : X.fu[ph10(l.phone)] ? 'fu' : 'open';
+  // 🚫 رفض الأوردر: بيتشال من الحسبة اللي علينا (مش بيتعد في لسه ولا في نسبة التجديد) — وممكن يرجع
+  async function reject(phone, on){
+    const p = ph10(phone); if(!p) return;
+    if(on){ X.rej[p] = { at:Date.now(), by:myName() }; X.fu[p] = 1; } else delete X.rej[p];
+    draw(); badge();
+    try{ const t = await tok(); const r = await fetch(BASE + '/api/leads-fu', { method:'POST', headers:{ authorization:'Bearer ' + t, 'content-type':'application/json' }, body: JSON.stringify({ phone:'0' + p, kind: on ? 'reject' : 'unreject', by: myName() }) }); if(!r.ok) throw new Error(r.status); }
+    catch(e){ alert('⚠️ ماتحفظش — جرّب تاني'); if(on) delete X.rej[p]; else X.rej[p] = { at:Date.now(), by:'' }; draw(); badge(); }
+  }
   async function mark(phone, kind){
     const p = ph10(phone); if(!p) return;
     if(kind === 'renew'){ if(X.claim[p]) return; X.claim[p] = { at:Date.now(), by:myName() }; }
@@ -22416,7 +22424,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   function card(l){
     const p = String(l.phone || '').replace(/\D/g, ''), wa = p.replace(/^0/, '20'), st = stOf(l), cl = X.claim[ph10(l.phone)];
-    const tag = st === 'ren' ? '<span class="bl-t" style="background:#2f7d55;color:#fff">♻️ اتجدد</span>' : st === 'fu' ? '<span class="bl-t" style="background:#e3f3e8;color:#2f7d55">☎️ اتتابع</span>' : '<span class="bl-t" style="background:#fdecea;color:#b3261e">⏳ لسه</span>';
+    const rj = X.rej[ph10(l.phone)];
+    const tag = st === 'ren' ? '<span class="bl-t" style="background:#2f7d55;color:#fff">♻️ اتجدد</span>' : st === 'rej' ? '<span class="bl-t" style="background:#5f6368;color:#fff">🚫 رفض</span>' : st === 'fu' ? '<span class="bl-t" style="background:#e3f3e8;color:#2f7d55">☎️ اتتابع</span>' : '<span class="bl-t" style="background:#fdecea;color:#b3261e">⏳ لسه</span>';
     return `<div class="bl-c bl-${st}">
       <div class="bl-h"><b>${esc(l.name || 'بدون اسم')}</b>${tag}</div>
       <div class="bl-r" dir="ltr" style="text-align:right;font-weight:700">${esc(p)}</div>
@@ -22424,12 +22433,13 @@ table.cs tr.cs-open td{background:#fff7dd}
       ${l.cart ? `<div class="bl-r">🛒 ${esc(l.cart)}</div>` : ''}
       <div class="bl-r bl-m">${Number(l.total) ? '💰 ' + Number(l.total).toLocaleString('ar-EG') + ' ج · ' : ''}🧭 ${esc(X.names[l.lp] || l.lp || '')} · 🕒 ${esc(tm(l.ts))}</div>
       <div class="bl-a"><a class="sq-btn sm ghost" href="tel:${esc(p)}" data-blfu="${esc(p)}">📞 اتصال</a><a class="sq-btn sm ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-blfu="${esc(p)}">💬 واتساب</a><button class="sq-btn sm" data-blnew="${esc(p)}">➕ أوردر جديد Bunny</button>
-      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}" title="بيفتح أوردر جديد تحت مصدر bunny lost">♻️ جددت الطلب (bunny lost)</button>`}</div></div>`;
+      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}" title="بيفتح أوردر جديد تحت مصدر bunny lost">♻️ جددت الطلب (bunny lost)</button>`}
+      ${st === 'ren' ? '' : rj ? `<button class="sq-btn sm ghost" data-blunrej="${esc(p)}" title="${rj.by ? 'اترفض بواسطة ' + esc(rj.by) : ''}">↩️ رجّعها (اترفض${rj.by ? ' · ' + esc(rj.by) : ''})</button>` : `<button class="sq-btn sm ghost" data-blrej="${esc(p)}" style="color:#b3261e!important;border-color:#f1c9c4!important">🚫 رفض الأوردر</button>`}</div></div>`;
   }
   function draw(){
     const el = document.getElementById('sq-bl'); if(!el) return;
     if(!X.leads){ el.innerHTML = X.err ? `<div class="card" style="color:#b3261e">⚠️ ${esc(X.err)} <button class="sq-btn sm" data-blre>🔄 جرّب تاني</button></div>` : '<div class="sq-loading">بنجيب Bunny Lost...</div>'; return; }
-    const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0 }; L.forEach(l => n[stOf(l)]++);
+    const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0, rej:0 }; L.forEach(l => n[stOf(l)]++); const base = n.all - n.rej;
     const V = L.filter(l => X.f === 'all' || stOf(l) === X.f || (X.f === 'fu' && stOf(l) === 'ren'));
     const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
     const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
@@ -22438,7 +22448,7 @@ table.cs tr.cs-open td{background:#fff7dd}
       .bl-c b,.bl-c .bl-r{color:#1f2328}.bl-c .bl-m{color:#6b6b6b}
       #sq-bl .bl-c .sq-btn.ghost{background:#fff;color:#1f2328;border-color:#d9d4c7}
       #sq-bl .bl-d{color:inherit}
-      .bl-c.bl-ren{border-color:#a9d8b8;background:#f1faf4}.bl-c.bl-open{border-color:#f1c9c4}
+      .bl-c.bl-ren{border-color:#a9d8b8;background:#f1faf4}.bl-c.bl-open{border-color:#f1c9c4}.bl-c.bl-rej{border-color:#d0d0d0;background:#f4f4f4;opacity:.8}
       .bl-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15.5px;margin-bottom:4px}
       .bl-r{font-size:13.5px;line-height:1.7}.bl-m{color:var(--muted,#777);font-size:12.5px}
       .bl-t{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:12px}
@@ -22452,8 +22462,8 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div><b style="font-size:17px">🐰 Bunny Lost</b> <small style="color:var(--muted,#777)">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب (آخر ${DAYS} يوم)</small></div>
         <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
       <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + (n.fu + n.ren) + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
-      <div style="margin-top:8px;font-size:13px">♻️ اتجددوا: <b style="color:#2f7d55">${n.ren}</b> من ${n.all}${n.all ? ' (' + Math.round(n.ren / n.all * 100) + '%)' : ''}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + (n.fu + n.ren) + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
+      <div style="margin-top:8px;font-size:13px">♻️ اتجددوا: <b style="color:#2f7d55">${n.ren}</b> من ${base}${base ? ' (' + Math.round(n.ren / base * 100) + '%)' : ''} · 🚫 رفضوا: <b style="color:#5f6368">${n.rej}</b> <small style="color:var(--muted,#777)">(متشالين من الحسبة)</small></div>
     </div>
     ${Object.keys(G).sort().reverse().map(k => `<div class="bl-d">📅 ${esc(dl(k))} · ${G[k].length}</div><div class="bl-g">${G[k].map(card).join('')}</div>`).join('') || '<div class="card">مفيش حد هنا 👌</div>'}`;
   }
@@ -22467,6 +22477,8 @@ table.cs tr.cs-open td{background:#fff7dd}
     const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; return draw(); }
     if(e.target.closest('[data-blre]')) return load();
     const u = e.target.closest('[data-blfu]'); if(u){ mark(u.dataset.blfu, 'called'); return; }
+    const rj = e.target.closest('[data-blrej]'); if(rj){ if(confirm('العميلة رفضت الأوردر؟ هتتشال من الحسبة اللي علينا.')) reject(rj.dataset.blrej, true); return; }
+    const ur = e.target.closest('[data-blunrej]'); if(ur){ reject(ur.dataset.blunrej, false); return; }
     // ♻️ جددت الطلب = بتسجّل التجديد كأوردر في Squad تحت مصدر bunny lost (نفس فورم الأوردر الجديد)
     const o = e.target.closest('[data-blnew],[data-blren]'); if(o){
       const ren = o.hasAttribute('data-blren'), l = (X.leads || []).find(x => ph10(x.phone) === ph10(ren ? o.dataset.blren : o.dataset.blnew)); if(!l) return;
