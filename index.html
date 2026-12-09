@@ -22377,7 +22377,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' });
   const tm = v => new Date(v).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' });
   const myName = () => { const m = me(); return m.full_name || m.username || ''; };
-  const X = { leads:null, names:{}, fu:{}, claim:{}, rej:{}, ord:[], busy:false, err:'', f:'open', at:0, keep:{}, q:'' };
+  const X = { leads:null, names:{}, fu:{}, claim:{}, rej:{}, ord:[], busy:false, err:'', f:(() => { try{ return localStorage.getItem('bl_f') || 'work'; }catch(e){ return 'work'; } })(), at:0, keep:{}, q:'' };
   async function tok(){ const { data } = await sb().auth.getSession(); return data && data.session && data.session.access_token; }
   async function load(){
     X.busy = true; X.err = ''; draw();
@@ -22435,7 +22435,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const L = X.leads, n = { all:L.length, open:0, fu:0, ren:0, rej:0 }; L.forEach(l => n[stOf(l)]++); const base = n.all - n.rej;
     const qq = String(X.q || '').trim(), qd = qq.replace(/\D/g, '');
     // 📌 اللي كلّمتها دلوقتي بتفضل قدامك في نفس التاب لحد ما تغيّر التاب أو تحدّث — عشان ماتختفيش وإنت لسه بتسجّل أوردرها
-    const V = L.filter(l => qq ? ((qd.length >= 3 && String(l.phone || '').replace(/\D/g, '').includes(qd)) || String(l.name || '').includes(qq)) : (X.f === 'all' || stOf(l) === X.f || X.keep[ph10(l.phone)]));
+    const V = L.filter(l => qq ? ((qd.length >= 3 && String(l.phone || '').replace(/\D/g, '').includes(qd)) || String(l.name || '').includes(qq)) : (X.f === 'all' || stOf(l) === X.f || (X.f === 'work' && (stOf(l) === 'open' || stOf(l) === 'fu')) || X.keep[ph10(l.phone)]));
     const G = {}; V.forEach(l => { (G[dKey(l.ts)] = G[dKey(l.ts)] || []).push(l); });
     const fb = (k, t) => `<button class="sq-tab ${X.f === k ? 'active' : ''}" data-blf="${k}">${t}</button>`;
     el.innerHTML = `<style>
@@ -22457,7 +22457,7 @@ table.cs tr.cs-open td{background:#fff7dd}
         <div><b style="font-size:17px">🐰 Bunny Lost</b> <small style="color:var(--muted,#777)">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب (آخر ${DAYS} يوم)</small></div>
         <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
       <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('open', '⏳ لسه محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + n.fu + ')')}${fb('ren', '♻️ اتجددوا (' + n.ren + (base ? ' · ' + Math.round(n.ren / base * 100) + '%' : '') + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('work', '📋 لسه ماجددوش (' + (n.open + n.fu) + ')')}${fb('open', '⏳ محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + n.fu + ')')}${fb('ren', '♻️ اتجددوا (' + n.ren + (base ? ' · ' + Math.round(n.ren / base * 100) + '%' : '') + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
       <input id="blQ" value="${esc(X.q || '')}" placeholder="🔎 دوّر برقم أو اسم (في كل الأيام والتابات)" autocomplete="off" style="margin-top:10px;width:100%;max-width:420px;padding:9px 12px;border:1.5px solid #d9d4c7;border-radius:9px;font-family:inherit;font-size:14px;background:#fff;color:#1f2328">
     </div>
     ${Object.keys(G).sort().reverse().map(k => `<div class="bl-d">📅 ${esc(dl(k))} · ${G[k].length}</div><div class="bl-g">${G[k].map(card).join('')}</div>`).join('') || '<div class="card">مفيش حد هنا 👌</div>'}`;
@@ -22469,7 +22469,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   }
   document.addEventListener('click', e => {
     if(!e.target.closest('#sq-bl')) return;
-    const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; X.keep = {}; X.q = ''; return draw(); }
+    const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; try{ localStorage.setItem('bl_f', X.f); }catch(x){} X.keep = {}; X.q = ''; return draw(); }
     if(e.target.closest('[data-blre]')){ X.keep = {}; return load(); }
     const u = e.target.closest('[data-blfu]'); if(u){ mark(u.dataset.blfu, 'called'); return; }
     const rj = e.target.closest('[data-blrej]'); if(rj){ if(confirm('العميلة رفضت الأوردر؟ هتتشال من الحسبة اللي علينا.')) reject(rj.dataset.blrej, true); return; }
