@@ -20945,7 +20945,7 @@ table.gs tr.wk td.day{color:#c5221f}
       const [y, m] = S.month.split('-').map(Number), from = S.month + '-01', end = new Date(y, m, 0); end.setDate(end.getDate() + 25);
       const to = ymd(new Date(Math.min(end.getTime(), Date.now())));   // لحد 25 يوم بعد آخر الشهر عشان نشوف التجديدات اتسلمت ولا لأ
       const [all, log] = await Promise.all([(A.fetchRangeAll || A.fetchRange)(from, to), loadLog(S.month), A.loadSquadPages ? A.loadSquadPages() : null]);
-      S.all = all; S.log = log; markRenewals(all, log);
+      S.all = all; S.log = log; S.at = new Date(); markRenewals(all, log);
       // ⚖️ التوزيع التلقائي للأيام اللي فيها مشكلة — بالتساوي في "الناقص" (البراندين مع بعض)
       // الشهر الحالي بيتعاد توزيعه مرة واحدة بالطريقة الجديدة (بدل يوم ورا يوم بالترتيب)
       const cur = S.month === ymd(new Date()).slice(0, 7);
@@ -21114,10 +21114,14 @@ table.gs tr.wk td.day{color:#c5221f}
         <select class="kd-sel" id="kdM" style="width:auto">${(() => { const L = [], d = new Date(); d.setDate(1);
         for(let i = 0; i < 6; i++){ const m = ymd(d).slice(0, 7); L.push(`<option value="${m}" ${S.month === m ? 'selected' : ''}>${new Date(m + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}</option>`); d.setMonth(d.getMonth() - 1); } return L.join(''); })()}</select>
         <label style="font-size:13.5px"><input type="checkbox" id="kdBad" ${S.onlyBad ? 'checked' : ''}> الأيام اللي فيها مشكلة بس</label>
-        <button class="kd-btn" id="kdRe">🔄 حدّث من QP</button>${me().is_admin ? '<button class="kd-btn" id="kdBal" title="يعيد توزيع أيام الشهر ده بحيث الناقص عند كل واحدة يبقى قريب">⚖️ وزّع بالتساوي</button><button class="kd-btn" id="kdSend" style="background:#1f3d36;color:#fff">📨 ابعت لكل واحدة أيامها</button>' : ''}</div></div>`;
+        ${me().is_admin ? '<button class="kd-btn" id="kdBal" title="يعيد توزيع أيام الشهر ده بحيث الناقص عند كل واحدة يبقى قريب">⚖️ وزّع بالتساوي</button><button class="kd-btn" id="kdSend" style="background:#1f3d36;color:#fff">📨 ابعت لكل واحدة أيامها</button>' : ''}</div></div>`;
+    // 🔄 زرار تحديث الأوردرات — باين دايمًا (الأرقام مش بتتجاب لوحدها، فبيوضّح آخر مرة اتسحبت إمتى)
+    h += `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:2px solid var(--brass)">
+      <button id="kdRe" ${S.busy ? 'disabled' : ''} style="padding:11px 22px;border:none;border-radius:10px;background:var(--brass-d);color:#fff;font-family:inherit;font-size:15.5px;font-weight:800;cursor:pointer">${S.busy ? '⏳ بيجيب الأوردرات من QP...' : S.days ? '🔄 حدّث الأوردرات من QP' : '🚚 هات الأوردرات من QP'}</button>
+      <span style="font-size:13.5px;color:var(--muted)">${S.busy ? 'استنى شوية...' : S.at && S.days ? '🕒 آخر تحديث: <b style="color:var(--ink)">' + esc(S.at.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })) + '</b> — دوس حدّث عشان تجيب آخر الأوردرات' : '💾 الأرقام مش بتتجاب لوحدها عشان نوفّر البيانات — دوس الزرار'}</span></div>`;
     if(S.msg) h += `<div class="mono-note">${esc(S.msg)}</div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>` + (me().is_admin ? brandsCard() : '');
-    if(!S.days) return h + (S.busy ? `<p style="color:var(--muted)">⏳ بيجيب أوردرات الشهر من QP...</p>` : `<div class="mono-note">💾 الأرقام بتتجاب من QP لما تدوس بس (عشان نوفّر البيانات) — <button class="kd-btn" id="kdAsk">🚚 هات أرقام QP</button></div>`);
+    if(!S.days) return h + (S.busy ? `<p style="color:var(--muted)">⏳ بيجيب أوردرات الشهر من QP...</p>` : '');
     const T = B().target, bad = S.days.filter(d => d.rate < T), myId = me().id;
     // ⏳ آخر 4 أيام (النهارده و3 قبله) لسه شغالين — مش بيدخلوا في التوتال والنسبة عشان تبقى مظبوطة
     const cutD = new Date(); cutD.setDate(cutD.getDate() - 3); const cutK = ymd(cutD), done = d => d.k < cutK;
@@ -21244,7 +21248,6 @@ table.gs tr.wk td.day{color:#c5221f}
     if($('kdM')) $('kdM').onchange = e => { S.month = e.target.value; S.msg = ''; S.days = null; S.all = null; draw(); };
     if($('kdBad')) $('kdBad').onchange = e => { S.onlyBad = e.target.checked; draw(); };
     if($('kdRe')) $('kdRe').onclick = () => { S.msg = ''; load(); };
-    if($('kdAsk')) $('kdAsk').onclick = () => { S.msg = ''; load(); };
     if($('kdSend')) $('kdSend').onclick = sendTasks;
     if($('kdBal')) $('kdBal').onclick = async () => { if(!S.all) return; if(!confirm('هيتعاد توزيع كل أيام ' + S.month + ' اللي تحت الهدف (البراندين) بحيث الناقص عند كل واحدة يبقى قريب من التانية. تكمّل؟')) return;
       await balanceDays(true); build(); computeScores(); draw(); };
