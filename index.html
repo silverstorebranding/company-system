@@ -3295,7 +3295,7 @@ const Squad = (function(){
     try{ const { data } = await sb.from('app_kv').select('value').eq('key', 'up_history').maybeSingle();
       ((data && data.value && data.value.list) || []).forEach(h => (h.orders || []).forEach(o => put(o.phone, { serial:o.serial, at:h.at }))); }catch(e){}
     const api = qpApi();
-    if(api && api.hasCreds() && list && list.length){ try{
+    if(api && api.hasCreds() && state.qpAsked && list && list.length){ try{
       const qp = await monthQP(monthQPFrom());
       qp.forEach(q => [q.phone, q.phone2, q.customer_phone].forEach(ph => { const k = phoneKey(ph); if(k) map[k] = { serial:q.serial, at:q.order_date, st:String(api.label(q)).replace(/\s*#\d+$/, '') }; })); }catch(e){} }
     state.shipMap = map; render();
@@ -3444,7 +3444,7 @@ const Squad = (function(){
     let { data, error } = await allPages(() => sb.from('orders').select('id, agent_id, status, amount, commission, manual_commission, page_name, created_at, customer_phone, customer_name').gte('created_at', R.from).lt('created_at', R.to).order('created_at', { ascending:true }));
     if(error && /manual_commission/.test(error.message || '')) ({ data, error } = await allPages(() => sb.from('orders').select('id, agent_id, status, amount, commission, page_name, created_at, customer_phone, customer_name').gte('created_at', R.from).lt('created_at', R.to).order('created_at', { ascending:true })));
     state.boardOrders = data || []; state.boardQP = null;
-    setTimeout(boardQP, 0);
+    if(state.qpAsked) setTimeout(boardQP, 0);   // 💾 QP مايتسحبش لوحده — بس لو دوست "هات أرقام QP"
     // ✍️ أوردرات اتسلمت فوق 2000 ج ومستنية عمولة يدوي (للأدمن)
     // (بيجيب كل الأوردرات الكبيرة مش بس اللي اتسلمت، وفي الجدول خانة "اتسلم؟" توضّح حالته)
     if(isAdminUser()){ try{ const r = await sb.from('orders').select('*').gt('amount', MANUAL_FROM).gte('created_at', R.from).lt('created_at', R.to);
@@ -4653,7 +4653,7 @@ const Squad = (function(){
     const T = B.reduce((a, r) => ({ n:a.n + r.total, d:a.d + r.delivered, v:a.v + (r.delValue || 0), c:a.c + (r.totalComm || 0), due:a.due + (r.dueComm || 0) }), { n:0, d:0, v:0, c:0, due:0 });
     const pct = (x, y) => y ? (Math.round(x / y * 1000) / 10) + '%' : '—';
     const dt = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'short' });
-    const qpSide = !Q ? `<div class="sq-team-l">⏳ بيجيب من QP...</div>`
+    const qpSide = !Q ? (state.boardQPBusy ? `<div class="sq-team-l">⏳ بيجيب من QP...</div>` : `<div class="sq-team-l" style="margin-top:6px"><button class="sq-btn" data-bq-refresh="1">🚚 هات أرقام QP</button><div style="font-size:11.5px;color:var(--muted);margin-top:4px">مش بتتجاب لوحدها عشان نوفّر البيانات</div></div>`)
       : Q.noCreds ? `<div class="sq-team-l">محتاج دخول QP على الجهاز ده</div>`
       : Q.err || !M ? `<div class="sq-team-l">مقدرناش نجيب من QP${Q.err ? ': ' + esc(Q.err) : ''}</div>`
       : `<div class="sq-team-n">${money(Math.round(M.val))}</div><div class="sq-team-l" style="font-weight:700">💵 اتسلم بكام (شامل الشحن)</div>
@@ -4685,7 +4685,7 @@ const Squad = (function(){
       <div class="sq-tablecard sq-boardcard">
         ${(() => { const Q = state.boardQP, n = Q && !Q.noCreds && !Q.err ? Object.values(Q).reduce((a, x) => a + ((x && x.qdel) || []).length, 0) : 0;
           return n ? `<div class="sq-qpnote" style="color:#23784a">✔ فيه <b>${n}</b> أوردر <b>اتسلموا فعلاً في QP</b> بس لسه متعلّمين هنا "قيد التنفيذ"، فعمولتهم كمسلّمة لسه ماتحسبتش. ${isAdminUser() ? '<a href="#" data-sqgo="qp-sync">🔄 اعمل مطابقة مع QP</a> عشان يتعلّموا "اتسلم" وتتحسب عمولتهم.' : 'الأدمن هيعمل مطابقة مع QP عشان تتحسب.'}</div>` : ''; })()}
-        ${(() => { const Q = state.boardQP; return !Q ? '<div class="sq-qpnote">⏳ بيقارن بـ QP عشان الهولد والاندلفرد...</div>' : Q.noCreds ? '<div class="sq-qpnote">الهولد والاندلفرد ومش في QP محتاجين دخول QP على الجهاز ده (من قسم 🚚 QP).</div>' : Q.err ? `<div class="sq-qpnote">مقدرتش أقارن بـ QP: ${esc(Q.err)}</div>` : ''; })()}
+        ${(() => { const Q = state.boardQP; return !Q ? (state.boardQPBusy ? '<div class="sq-qpnote">⏳ بيقارن بـ QP عشان الهولد والاندلفرد...</div>' : '<div class="sq-qpnote">الهولد والاندلفرد ومش في QP بيتجابوا لما تدوس <a href="#" data-bq-refresh="1">🚚 هات أرقام QP</a></div>') : Q.noCreds ? '<div class="sq-qpnote">الهولد والاندلفرد ومش في QP محتاجين دخول QP على الجهاز ده (من قسم 🚚 QP).</div>' : Q.err ? `<div class="sq-qpnote">مقدرتش أقارن بـ QP: ${esc(Q.err)}</div>` : ''; })()}
         ${rows.length ? `<table class="sq-board">
           <thead><tr>
             <th class="rk">#</th><th class="nm">الاسم</th>
@@ -5067,7 +5067,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     // 🔄 مطابقة مع QP
     if($('sq-sync-from')) $('sq-sync-from').onchange = e => { state.sync.from = e.target.value; state.sync.fromTouched = true; };
     if($('sq-sync-run')) $('sq-sync-run').onclick = runSync;
-    document.querySelectorAll('#sq-root [data-bq-refresh]').forEach(a => a.onclick = e => { e.preventDefault(); state.boardQP = null; render(); boardQP(true).then(() => loadShipMap(state.myOrders || [])); });
+    document.querySelectorAll('#sq-root [data-bq-refresh]').forEach(a => a.onclick = e => { e.preventDefault(); state.qpAsked = true; state.boardQPBusy = true; state.boardQP = null; render(); boardQP(true).then(() => loadShipMap(state.myOrders || [])); });
     if($('sq-sync-closed-save')) $('sq-sync-closed-save').onclick = () => {
       const d = ($('sq-sync-closed') || {}).value || '';
       if(!d){ showToast('اختار التاريخ الأول.', 'error'); return; }
@@ -5176,7 +5176,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
   }
   // بيتنده كل ما المستخدم يفتح صفحة Squad من القائمة
   function mount(){
-    QPMEM.list = null; QPMEM.key = '';   // فتح صفحة Squad = سحب جديد من QP مرة واحدة
+    QPMEM.list = null; QPMEM.key = ''; state.qpAsked = false;   // فتح صفحة Squad = مفيش سحب من QP غير لما تدوس
     render();
     if(state.session) loadLeaderboard();
   }
@@ -6186,7 +6186,6 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       await qpGetToken(true);
       qpLoading = false; qpInfo = 'تم الدخول ✅ دوس "جيب الأوردرات".'; qpErr = '';
       qpRerender();
-      if(qpTab === 'dash' && !dOrders) qpDashFetch();
     }catch(e){
       qpLoading = false; qpErr = e.message; creds = null;
       try{ localStorage.removeItem(QP_LS); }catch(x){}
@@ -7080,7 +7079,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   function qpAfterRender(){
     const r = route();
     document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/' + r));
-    if(r === 'qp'){ qpRerender(); if(creds && qpTab === 'dash' && !dOrders && !dLoading && !dTried) qpDashFetch(); }
+    if(r === 'qp'){ qpRerender(); }   // 💾 مفيش سحب من QP لوحده — زرار "🔄 حدّث الفترة"
     else if(r === 'profits' && qpOrders && qpOrders.length) qpInjectProfitsBtn();
   }
   function qpInjectProfitsBtn(){
@@ -7148,7 +7147,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     login(){ qpDoLogin(document.getElementById('qpU').value, document.getElementById('qpP').value); },
     logout: qpLogout,
     fetch: qpFetch,
-    tab(t){ qpTab = t; qpRerender(); if(t === 'dash' && creds && !dOrders && !dLoading) qpDashFetch(); },
+    tab(t){ qpTab = t; qpRerender(); },
     dashFetch(){ qpDashFetch(false); },
     dashToday(){ qpDashFetch(true); },
     dashDate(k, v){ if(!v) return; if(k === 'from') dFrom = v; else dTo = v; if(dFrom > dTo){ const x = dFrom; dFrom = dTo; dTo = x; } qpRerender(); },
@@ -14114,10 +14113,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return 'italy';
   }
   const noteFor = r => (r.srcKey === 'squad' ? pageNote(r.page) : (srcNote(r.srcKey) || r.srcKey || ''));
-  async function pendingCounts(){
+  /* 💾 QP مايتسحبش لوحده: لو مش متطلب صراحةً، بناخد آخر سحب لو لسه جديد (وإلا من غير مقارنة) */
+  const qpIdxMaybe = ask => ask ? qpIndex() : Promise.resolve(QPIDX.idx && Date.now() - QPIDX.at < 180000 ? QPIDX.idx : null);
+  async function pendingCounts(opt){
     await loadDone(); if(!SQ.loaded) await loadSquadPtr(); if(!E.ptrLoaded) await loadPtr(); if(!E.srcLoaded && typeof loadSources === 'function') await loadSources();
     const list = [], byBrand = { italy:0, kidzzly:0, rs:0, bloom:0, socky:0, bunny:0 };
-    let idx = null; try{ idx = await qpIndex(); }catch(e){}
+    let idx = null; try{ idx = await qpIdxMaybe(opt && opt.qp); }catch(e){}
     let onQPn = 0;
     const add = (label, key, rows) => { const L0 = notDone(rows).filter(r => !isCancel(r.estatus)), L = idx ? L0.filter(r => !onQP(r, idx)) : L0; onQPn += L0.length - L.length;
       L.forEach(r => { byBrand[brandKey(noteFor(r), r.srcKey)]++; }); list.push({ key, label, n:L.length }); };
@@ -14328,7 +14329,6 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   async function scLoad(){
     if(SC.loading) return; SC.loading = true;
     try{ const v = await scRead(); scMerge(v); SC.loaded = true; SC.err = '';
-      if(!RD.rest && !RD.loading && X.list.length && window.QP && window.QP.api && window.QP.api.hasCreds()) setTimeout(rdFetch, 0);   // 🔎 يحسب لوحده أول ما التاب يفتح
       const rem = ((v.scan || {}).list || []).length; if(X.list.length !== rem) scSave(true); }
     catch(e){ SC.err = e.message; }
     SC.loading = false; draw();
@@ -14659,7 +14659,6 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   function exSimpleHtml(){
     const T = exTargets(), sent = X.list.filter(x => x.res === 'ok' && !x.kept).length, kept = X.list.filter(x => x.kept).length, AT = exAddTargets();
-    if(EXD.pend === null && !EXD.loading && !EXD.tried && window.QP && window.QP.api && window.QP.api.hasCreds()){ EXD.tried = true; setTimeout(exCalc, 0); }
     const after = EXD.pend ? EXD.total - T.length : null;
     const td = 'padding:7px 10px';
     return `<div class="card"><h3>⏸️ مسح البوالص المؤجلة</h3>
@@ -14707,7 +14706,6 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(!X.list.length) return `<div class="card" style="border:2px solid #b3261e"><h3>🗑️ امسح المؤجلين من الـ Pending على QP</h3><p style="margin:0;font-size:13.5px;color:var(--muted)">صوّر بوالص الأوردرات المؤجلة (اللي ماتجهزتش) فوق، وهيظهرلك هنا عددهم وزرار تمسحهم من QP.</p></div>`;
     if(!canDelete()) return `<div class="card" style="border:2px solid #b3261e"><h3>🗑️ امسح المؤجلين من الـ Pending على QP</h3><p style="margin:0;font-size:13.5px;color:#b3261e">🔐 مسح البوالص من QP محتاج صلاحية "🗑️ مسح بوالص من QP" — الأدمن يديهالك من صلاحيات الموظفين.</p></div>`;
     const T = exTargets(), notP = X.list.filter(x => x.res !== 'ok' && !x.loading && !T.includes(x)).length;
-    if(!EXD.pend && !EXD.loading && !EXD.tried && window.QP && window.QP.api && window.QP.api.hasCreds()){ EXD.tried = true; setTimeout(exCalc, 0); }   // يحسب الإجمالي لوحده
     return `<div class="card" style="border:2px solid #b3261e"><h3>🗑️ امسح المؤجلين من الـ Pending على QP</h3>
       ${EXD.pend ? `<div class="rd-sum">
           <div><span>📦 إجمالي الـ Pending على QP<br><small>دلوقتي</small></span><b>${EXD.total}</b></div>
@@ -17299,7 +17297,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   async function loadPending(){
     // ✅ نفس حسبة "📦 هات كل الأوردرات" بالظبط (من غير حد 1000، ومن غير اللي اترفع أو اتشال أو اتلغى)
     if(window.UploadAPI && window.UploadAPI.pendingCounts){
-      const r = await window.UploadAPI.pendingCounts();
+      const r = await window.UploadAPI.pendingCounts({ qp:!!H.qpAsked });
       H.pend = { list:r.list, total:r.total, byBrand:r.byBrand, onQP:r.onQP, qpChecked:r.qpChecked };
       const { data: hk } = await sb().from('app_kv').select('*').eq('key', 'up_history').maybeSingle();
       H.last = ((hk && hk.value && hk.value.list) || [])[0] || null;
@@ -17413,7 +17411,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     H.loading = true; draw();
     const jobs = [];
     if(can('qp-upload')) jobs.push(loadPending().catch(() => {}));
-    if(can('qp')) jobs.push(loadQP().catch(() => {}));
+    if(can('qp') && H.qpAsked) jobs.push(loadQP().catch(() => {}));   // 💾 أرقام QP بس لما تدوس "هات أرقام QP"
     if(can('accounts')) jobs.push(loadAcc().catch(() => {}));
     if(can('where')) jobs.push(loadDebtStock().catch(() => {}));
     if(can('ads') && window.Ads && window.Ads.yesterday) jobs.push(window.Ads.yesterday().then(r => { H.ads = r; }).catch(() => { H.ads = { err:true, list:[] }; }));
@@ -17448,13 +17446,13 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
     const k = [];
     if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}${(() => { const q = (H.pend.list || []).find(x => x.key === 'squad' || /squad/i.test(x.label)); return q ? `<span style="--c1:#6b46c1">🏆 Squad <b>${q.n == null ? '—' : fmt(q.n)}</b></span>` : ''; })()}</div>` : ''}</a>`);
-    if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : '⏳')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
+    if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : H.qpAsked ? '⏳' : '<button class="hm-btn" data-hm-qp>🚚 هات أرقام QP</button>')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
       const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('');
       const pr = walletProfit(D);
       const pb = WP_LBL.filter(([kk]) => D.walletBy[kk]).map(([kk, l, pc]) => `${l} ${pc} <b>${fmt(wGroupProfit(kk, D.walletBy[kk]))}</b>`).join(' · ');
       return `<div class="hm-wsplit">${parts}${D.walletBy.other && D.walletBy.other.orders ? '<span data-hm-other style="text-decoration:underline;cursor:pointer">👀 حدد الغيره</span>' : ''}</div>${pr ? `<div class="hm-wprof">📈 الربح <b>${fmt(pr.p)} ج</b> <small>(${pb})</small></div>` : ''}${H.qpTrack && H.qpTrack.payouts && H.qpTrack.payouts[0] && !D.wallet ? `<div class="hm-wprof" style="color:#2b5a8a">💸 آخر تحويل من QP: <b>${fmt(H.qpTrack.payouts[0].v)} ج</b></div>` : ''}`; })()}</a>`);
     if(can('qp')){ const C = H.way, way = C ? (C.ofd || 0) + (C.pending || 0) : null;
-      k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : '⏳')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
+      k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#9a6b14"><div class="l">🚚 لسه تحت التسليم</div><div class="n">${way != null ? fmt(way) : (H.qpErr ? '—' : H.qpAsked ? '⏳' : '<button class="hm-btn" data-hm-qp>🚚 هات أرقام QP</button>')}</div><div class="s">${C ? `🛵 مع المندوب ${fmt(C.ofd || 0)} · ⏳ Pending ${fmt(C.pending || 0)}${C.hold ? ' · ✋ هولد ' + fmt(C.hold) : ''}` : ''}</div></a>`); }
     // 🧾 الديون + 📦 قيمة المخزن
     if(can('where')){
       const Dt = H.debts, St = H.stock;
@@ -17559,9 +17557,10 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     const r = document.getElementById('hmRefresh'); if(r) r.onclick = loadAll;
     // "هات الكل وارفع" بيفتح رفع الأوردرات على 📦 الكل ويجيب على طول
     document.querySelectorAll('[data-hm-all]').forEach(a => a.onclick = () => { try{ sessionStorage.setItem('upAutoAll', '1'); }catch(e){} });
+    document.querySelectorAll('[data-hm-qp]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); H.qpAsked = true; H.at = 0; loadAll(); });
     document.querySelectorAll('[data-hm-other]').forEach(b => b.onclick = e => { e.preventDefault(); otherModal(); });
   }
-  function mount(){ draw(); if(!H.loading && (!H.at || Date.now() - H.at > 60000)) loadAll(); }
+  function mount(){ H.qpAsked = false; draw(); if(!H.loading && (!H.at || Date.now() - H.at > 60000)) loadAll(); }
   let lastIb = -1;
   window.HomeDash = { inboxChanged(n){ if(n !== lastIb){ lastIb = n; if(isHome()) draw(); } } };
   const _render = render;
@@ -19460,9 +19459,9 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     return S.srcs;
   }
 
-  async function run(){
+  async function run(noQP){
     const [from, to] = range(), ck = from + '|' + to;
-    if(S.cache[ck] && Date.now() - S.cache[ck].at < 5 * 60000){ S.data = S.cache[ck]; draw(); return; }
+    if(S.cache[ck] && (noQP || !S.cache[ck].noQP) && Date.now() - S.cache[ck].at < 5 * 60000){ S.data = S.cache[ck]; draw(); return; }
     S.loading = true; S.err = ''; S.msg = '⏳ بيجيب أوردرات Squad و EasyOrders...'; draw();
     try{
       const srcs = await loadSources();
@@ -19486,7 +19485,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       // QP
       let qp = [], qpErr = '';
       const api = window.QP && window.QP.api;
-      if(!api || !api.hasCreds()) qpErr = 'مش متسجل دخول على QP — ادخل قسم 🚚 QP وسجّل دخول عشان أرقام QP والتسليم تظهر.';
+      if(noQP) qpErr = '__ask';   // 💾 فتح الصفحة مايسحبش من QP — بس لما تدوس
+      else if(!api || !api.hasCreds()) qpErr = 'مش متسجل دخول على QP — ادخل قسم 🚚 QP وسجّل دخول عشان أرقام QP والتسليم تظهر.';
       else{ S.msg = '⏳ بيجيب أوردرات QP...'; draw();
         try{ qp = await (api.fetchRangeAll || api.fetchRange)(from, to, n => { S.msg = `⏳ بيجيب أوردرات QP... ${n} أوردر`; draw(); }); }catch(e){ qpErr = 'مقدرناش نجيب أوردرات QP: ' + e.message; } }
 
@@ -19517,7 +19517,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       rows.forEach(r => { r.qpDay = r.qps.length ? r.qps[0].day : ''; });
       pp.forEach(o => add(ppSrc(o.src_label), o.order_date, 'pp'));
       if(T.unknown && !srcs.some(s => s.key === 'unknown')) srcs.push({ key:'unknown', label:'❔ مانوال / مش معروف', color:'#999' });
-      S.data = { at:Date.now(), from, to, T, D, qpErr, qpN:qp.length, rows };
+      S.data = { at:Date.now(), from, to, T, D, qpErr, qpN:qp.length, rows, noQP:!!noQP };
       S.cache[ck] = S.data;
     }catch(e){ S.err = 'حصلت مشكلة: ' + e.message; }
     S.loading = false; S.msg = ''; draw();
@@ -19577,7 +19577,8 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if(S.err) h += `<div class="om-msg err">${esc(S.err)}</div>`;
     const X = S.data;
     if(!X || X.from !== from || X.to !== to) return h + (S.loading ? '' : '<div class="card"><p style="margin:0;color:var(--muted)">دوس 🔄 اعرض.</p></div>');
-    if(X.qpErr) h += `<div class="om-msg err">${esc(X.qpErr)}</div>`;
+    if(X.qpErr === '__ask') h += `<div class="om-msg">🚚 أرقام QP والتسليم مش بتتجاب لوحدها عشان نوفّر البيانات — <button class="om-btn" id="omQP">🚚 هات أرقام QP</button></div>`;
+    else if(X.qpErr) h += `<div class="om-msg err">${esc(X.qpErr)}</div>`;
     if(S.cmp) return h + cmpHtml(X);
     const srcs = (S.srcs || []).filter(s => X.T[s.key]);
     const sum = k => Object.values(X.T).reduce((a, t) => a + t[k], 0);
@@ -19618,6 +19619,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if($('omFrom')) $('omFrom').onchange = e => { S.from = e.target.value; };
     if($('omTo')) $('omTo').onchange = e => { S.to = e.target.value; };
     if($('omGo')) $('omGo').onclick = () => { S.cache = {}; run(); };
+    if($('omQP')) $('omQP').onclick = () => { S.cache = {}; run(); };
     main.querySelectorAll('[data-omopen]').forEach(el => el.onclick = () => { const [src, day] = el.dataset.omopen.split('|'); S.open = { src, day: day || '' }; S.filt = 'all'; S.page = ''; draw(); const d = main.querySelector('#omDrill'); if(d) d.scrollIntoView({ behavior:'smooth', block:'start' }); });
     main.querySelectorAll('[data-omfilt]').forEach(b => b.onclick = () => { S.filt = b.dataset.omfilt; draw(); });
     if($('omPage')) $('omPage').onchange = e => { S.page = e.target.value; draw(); };
@@ -19680,7 +19682,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     h += `<p style="font-size:12px;color:var(--muted)">🚚 خرج QP = أوردرات QP اللي اتعملت في الفترة، ومصدر كل واحد بيتعرف من رقم الموبايل (❔ مانوال = اترفع على QP ومش لاقيين رقمه في Easy / Bunny / Squad). 📥 اتاخد = اللي وصل في EasyOrders و Bunny واتسجل في Squad في الفترة. 📢 الإعلانات = عمود الأوردرات في شيت الإعلانات. الرقم الأحمر (−) = اتاخد أكتر من اللي خرج (بايظ / ملغي / لسه مارفعش)، والأزرق (+) = خرج أكتر (أوردرات من قبل الفترة اترفعت فيها). أوردر جه آخر يوم في الفترة واترفع اللي بعده بيبان فرق بسيط.</p>`;
     return h;
   }
-  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/orders-map')); draw(); if(!S.data && !S.loading) run(); }
+  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/orders-map')); draw(); if(!S.data && !S.loading) run(true); }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isOM()) mount(); };
   window.addEventListener('hashchange', () => { if(isOM()) setTimeout(mount, 0); });
@@ -21115,7 +21117,7 @@ table.gs tr.wk td.day{color:#c5221f}
         <button class="kd-btn" id="kdRe">🔄 حدّث من QP</button>${me().is_admin ? '<button class="kd-btn" id="kdBal" title="يعيد توزيع أيام الشهر ده بحيث الناقص عند كل واحدة يبقى قريب">⚖️ وزّع بالتساوي</button><button class="kd-btn" id="kdSend" style="background:#1f3d36;color:#fff">📨 ابعت لكل واحدة أيامها</button>' : ''}</div></div>`;
     if(S.msg) h += `<div class="mono-note">${esc(S.msg)}</div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>` + (me().is_admin ? brandsCard() : '');
-    if(!S.days) return h + `<p style="color:var(--muted)">⏳ بيجيب أوردرات الشهر من QP...</p>`;
+    if(!S.days) return h + (S.busy ? `<p style="color:var(--muted)">⏳ بيجيب أوردرات الشهر من QP...</p>` : `<div class="mono-note">💾 الأرقام بتتجاب من QP لما تدوس بس (عشان نوفّر البيانات) — <button class="kd-btn" id="kdAsk">🚚 هات أرقام QP</button></div>`);
     const T = B().target, bad = S.days.filter(d => d.rate < T), myId = me().id;
     // ⏳ آخر 4 أيام (النهارده و3 قبله) لسه شغالين — مش بيدخلوا في التوتال والنسبة عشان تبقى مظبوطة
     const cutD = new Date(); cutD.setDate(cutD.getDate() - 3); const cutK = ymd(cutD), done = d => d.k < cutK;
@@ -21238,10 +21240,11 @@ table.gs tr.wk td.day{color:#c5221f}
     const main = document.getElementById('main'); if(!main) return;
     main.innerHTML = view();
     const $ = id => document.getElementById(id);
-    main.querySelectorAll('[data-kdb]').forEach(b => b.onclick = () => { if(S.brand === b.dataset.kdb) return; S.brand = b.dataset.kdb; S.msg = ''; if(S.all){ build(); draw(); } else load(); });
-    if($('kdM')) $('kdM').onchange = e => { S.month = e.target.value; S.msg = ''; load(); };
+    main.querySelectorAll('[data-kdb]').forEach(b => b.onclick = () => { if(S.brand === b.dataset.kdb) return; S.brand = b.dataset.kdb; S.msg = ''; if(S.all){ build(); draw(); } else draw(); });
+    if($('kdM')) $('kdM').onchange = e => { S.month = e.target.value; S.msg = ''; S.days = null; S.all = null; draw(); };
     if($('kdBad')) $('kdBad').onchange = e => { S.onlyBad = e.target.checked; draw(); };
     if($('kdRe')) $('kdRe').onclick = () => { S.msg = ''; load(); };
+    if($('kdAsk')) $('kdAsk').onclick = () => { S.msg = ''; load(); };
     if($('kdSend')) $('kdSend').onclick = sendTasks;
     if($('kdBal')) $('kdBal').onclick = async () => { if(!S.all) return; if(!confirm('هيتعاد توزيع كل أيام ' + S.month + ' اللي تحت الهدف (البراندين) بحيث الناقص عند كل واحدة يبقى قريب من التانية. تكمّل؟')) return;
       await balanceDays(true); build(); computeScores(); draw(); };
@@ -21253,7 +21256,7 @@ table.gs tr.wk td.day{color:#c5221f}
   }
   let loadedOnce = false;
   function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/kidzzly-days'));
-    if(isWork()) loadWork(); else if(S.all && loadedOnce){ draw(); } else { loadedOnce = true; draw(); load(); } }
+    if(isWork()) loadWork(); else { loadedOnce = true; draw(); } }   // 💾 مفيش سحب من QP لوحده — زرار "هات أرقام QP"
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isKD()) mount(); };
   window.addEventListener('hashchange', () => { if(isKD()) setTimeout(mount, 0); });
@@ -21366,6 +21369,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
           for(let i = 0; i < 12; i++){ const m = ymd(d).slice(0, 7); L.push(`<option value="${m}" ${S.month === m ? 'selected' : ''}>${new Date(m + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}${i === 0 ? ' (الحالي)' : ''}</option>`); d.setMonth(d.getMonth() - 1); } return L.join(''); })()}</select>
           <button class="kd-btn" id="drRe">🔄 حدّث من QP</button></div></div></div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>`;
+    if(!S.busy && (!S.all || S.allMonth !== S.month)) return h + `<p style="color:var(--muted)">💾 الأرقام بتتجاب من QP لما تدوس بس (عشان نوفّر البيانات) — <button class="dr-btn" id="drAsk" style="padding:7px 14px;border:1.5px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-family:inherit;font-weight:700;cursor:pointer">🚚 هات أرقام QP</button></p>`;
     if(S.busy || !S.all) return h + `<p style="color:var(--muted)">⏳ بيجيب أوردرات الشهر من QP... <b id="drProg">${S.prog || ''}</b></p>`;
     D = days();
     if(!D.length) return h + `<p style="color:var(--muted)">مفيش أوردرات ${esc(b.l)} في الشهر ده.</p>`;
@@ -21390,14 +21394,15 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const main = document.getElementById('main'); if(!main) return;
     main.innerHTML = view();
     const $ = id => document.getElementById(id);
-    if($('drM')) $('drM').onchange = e => { S.month = e.target.value; load(); };
+    if($('drM')) $('drM').onchange = e => { S.month = e.target.value; draw(); };
+    if($('drAsk')) $('drAsk').onclick = () => load();
     if($('drRe')) $('drRe').onclick = () => load(true);
     main.querySelectorAll('[data-drb]').forEach(x => x.onclick = () => { S.brand = x.dataset.drb; try{ localStorage.setItem('dr_brand', S.brand); }catch(e){} draw(); });
     const NM = { L:'كل الأوردرات', del:'✅ اتسلم' }; COLS.forEach(([k, t]) => NM[k] = t);
     main.querySelectorAll('[data-dri]').forEach(a => a.onclick = e => { e.preventDefault(); const d = D[+a.dataset.dri], k = a.dataset.drk; if(!d) return;
       listModal(`${NM[k]} — ${BR.find(x => x.k === S.brand).l} — ${new Date(d.k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}`, d[k]); });
   }
-  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/delivery-rates')); draw(); load(); }
+  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/delivery-rates')); draw(); }   // 💾 مفيش سحب من QP لوحده
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isDR()) mount(); };
   window.addEventListener('hashchange', () => { if(isDR()) setTimeout(mount, 0); });
@@ -22234,9 +22239,9 @@ table.cs tr.cs-open td{background:#fff7dd}
     return out;
   }
   // 1) + 3) الهولد والاندلفرد من QP (لو الجهاز عليه دخول QP) — وإلا آخر نسخة اتحفظت
-  async function loadFU(logs){
+  async function loadFU(logs, ask){
     const A = window.QP && window.QP.api, today = ymd(new Date());
-    if(A && A.hasCreds()){
+    if(ask && A && A.hasCreds()){   // 💾 QP بس لما تدوس — وإلا آخر نسخة اتحفظت
       const f = new Date(); f.setDate(f.getDate() - R.days);
       const all = await A.fetchRange(ymd(f), today);
       const lbl = q => String(A.label(q) || ''), isHold = q => /hold/i.test(lbl(q)) || String(q.Order_Delivery_Status) === '4';
@@ -22275,13 +22280,13 @@ table.cs tr.cs-open td{background:#fff7dd}
         const L = (data || []).filter(o => !/cancel/i.test(String(o.status || ''))); D.sales = { n:L.length, v:L.reduce((a, o) => a + (Number(o.amount) || 0), 0) }; }catch(e){ D.sales = null; }
       // 2) صرف امبارح
       try{ D.ads = window.Ads && window.Ads.yesterday ? await window.Ads.yesterday() : null; }catch(e){ D.ads = null; }
-      try{ D.fu = await loadFU(logs); }catch(e){ D.fu = await kvGet('sq_daily_fu').catch(() => null); D.err = 'QP: ' + e.message; }
+      try{ D.fu = await loadFU(logs, D.qpAsk); }catch(e){ D.fu = await kvGet('sq_daily_fu').catch(() => null); D.err = 'QP: ' + e.message; }
       D.day = today; D.at = Date.now();
     }catch(e){ D.err = e.message; }
     D.busy = false; draw();
     // الأدمن على جهاز عليه QP: لو حسبة أيام التسليم مش من النهارده نحدّثها في الخلفية
     const A = window.QP && window.QP.api, m = today.slice(0, 7);
-    if(me().is_admin && A && A.hasCreds() && window.KidDaysAPI && !D.kdBusy && (!D.kd || !D.kd.at || ymd(new Date(D.kd.at)) !== today)){
+    if(D.qpAsk && me().is_admin && A && A.hasCreds() && window.KidDaysAPI && !D.kdBusy && (!D.kd || !D.kd.at || ymd(new Date(D.kd.at)) !== today)){
       D.kdBusy = true; draw(); try{ await window.KidDaysAPI.refresh(m); await loadKD(m); }catch(e){} D.kdBusy = false; draw(); }
   }
   async function loadKD(m){
@@ -22316,7 +22321,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     const old = fu && fu.day !== ymd(new Date());
     const ft = D.fuToday || { hold:0, und:0 }, ftN = ft.hold + ft.und;   // اللي اتابعوه النهارده بس
     h += `<div class="sqd-g">
-      <div class="sqd-t" style="--k:#c0392b"><div class="n">${fu ? fmt(fu.holdNo + fu.undNo) : '—'}</div><div class="l">📞 هولد + اندلفرد ملهمش حالة</div>
+      <div class="sqd-t" style="--k:#c0392b"><div class="n">${fu ? fmt(fu.holdNo + fu.undNo) : '—'}</div><div class="l">📞 هولد + اندلفرد ملهمش حالة <button class="sqd-btn" data-sqd-qp style="font-size:12px;padding:3px 9px">${D.busy && D.qpAsk ? '⏳' : '🚚'} هات من QP</button></div>
         <div class="s">${fu ? `ناقص متابعة: ✋ هولد <b>${fmt(fu.holdNo)}</b> · 💔 اندلفرد <b>${fmt(fu.undNo)}</b><br>اتابعو النهارده: ✋ <b>${fmt(ft.hold)}</b> · 💔 <b>${fmt(ft.und)}</b><br>من أوردرات آخر ${R.days} أيام${old ? `<br>⚠️ آخر تحديث ${esc(new Date(fu.at).toLocaleString('ar-EG', { weekday:'short', hour:'2-digit', minute:'2-digit' }))}` : ''}<br><a href="#/kidzzly-days">ابدأي المتابعة ←</a>` : 'محتاج حد يفتح Squad من جهاز عليه دخول QP عشان الرقم ده يتحسب.'}</div>${fu ? prog(ftN, ftN + fu.holdNo + fu.undNo) : ''}</div>
       <div class="sqd-t" style="--k:#b08d3a"><div class="n">${target == null ? '—' : fmt(target) + ' ج'}</div><div class="l">🛒 تارجت المبيعات (أوردرات جديدة)</div>
         <div class="s">${target == null ? 'مقدرناش نحسب التارجت.<br>' : ''}اتباع النهارده <b>${fmt(sales.v)}</b> ج (${fmt(sales.n)} أوردر)</div>${target ? prog(sales.v, target, ' ج') : ''}</div>
@@ -22349,7 +22354,8 @@ table.cs tr.cs-open td{background:#fff7dd}
   function draw(){
     const el = document.getElementById('sq-daily'); if(!el) return;
     el.innerHTML = view();
-    const re = document.getElementById('sqdRe'); if(re) re.onclick = () => load(true);
+    const re = document.getElementById('sqdRe'); if(re) re.onclick = () => { D.qpAsk = false; load(true); };
+    document.querySelectorAll('[data-sqd-qp]').forEach(b => b.onclick = async () => { D.qpAsk = true; try{ await load(true); } finally { D.qpAsk = false; } });
     ['sqdIt', 'sqdKd', 'sqdDn'].forEach(id => { const e = document.getElementById(id); if(e) e.onchange = async () => {
       const it = Math.max(0, +document.getElementById('sqdIt').value || 0), kid = Math.max(0, +document.getElementById('sqdKd').value || 0), done = Math.max(0, +document.getElementById('sqdDn').value || 0);
       D.cfg = Object.assign({}, D.cfg, { rt:{ day:ymd(new Date()), it, kid, done, by:me().full_name || me().username || '' } });
@@ -22699,7 +22705,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const price = o => num(o.total_amount ?? o.price);
   function pieces(o, b){ if(grpOf(b) === 'italy') return 1; try{ return Math.max(1, prPiecesSmart(o.shipment_contents || '', price(o), b || '')); }catch(e){ return 1; } }
   const isRet = o => { const v = o.returned_Client_date; return v && String(v).trim() && String(v).trim() !== 'NaT'; };
-  async function load(){
+  async function load(withQP){
     if(W.busy) return; W.busy = true; W.err = ''; W.prog = ''; draw();
     try{
       try{ await window.cbReady; }catch(e){}
@@ -22708,7 +22714,8 @@ table.cs tr.cs-open td{background:#fff7dd}
       jobs.push((async () => { try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'where_cfg').maybeSingle(); W.cfg = (data && data.value) || {}; }catch(e){ W.cfg = W.cfg || {}; } draw(); })());
       jobs.push((async () => { try{ W.cash = window.CashAPI ? await window.CashAPI.balance() : null; }catch(e){ W.cash = null; } draw(); })());
       jobs.push((async () => { try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'where_snaps').maybeSingle(); W.snaps = (data && data.value) || {}; }catch(e){ W.snaps = W.snaps || {}; } })());
-      if(!A() || !A().hasCreds()) W.err = 'محتاج دخول QP على الجهاز ده (من قسم 🚚 QP) عشان أرقام QP تظهر.';
+      if(withQP !== true){}   // 💾 فتح الصفحة مايسحبش من QP — زرار "🚚 هات أرقام QP"
+      else if(!A() || !A().hasCreds()) W.err = 'محتاج دخول QP على الجهاز ده (من قسم 🚚 QP) عشان أرقام QP تظهر.';
       else {
         jobs.push((async () => { try{ W.sum = await window.QP.getSummary(); }catch(e){ W.sum = { err:e.message }; } draw(); })());
         jobs.push((async () => {
@@ -22811,7 +22818,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   function view(){
     const monthTxt = new Date().toLocaleDateString('ar-EG', { month:'long' });
     let h = `<div class="pagehead"><h1>📍 احنا فين؟</h1><p>اللي لينا − اللي علينا = الصافي. وتحت: ربح ${esc(monthTxt)}، ومراجعة إن الربح ماشي مع الزيادة في الصافي. تحت كل رقم مكتوب اتحسب إزاي.</p></div>
-      <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mockbtn" id="wfRe">${W.busy ? '⏳ بيحمّل...' : '🔄 حدّث'}</button>
+      <div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="mockbtn" id="wfRe">${W.busy ? '⏳ بيحمّل...' : W.list ? '🔄 حدّث' : '🚚 هات أرقام QP'}</button>
         <span id="wfProg" style="font-size:13px;color:var(--muted)">${W.busy ? esc(W.prog) : W.at ? 'آخر تحديث ' + esc(W.at.toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' })) : ''}</span></div>`;
     if(W.err) h += `<div class="mono-note">${esc(W.err)}</div>`;
     const ed = canEdit(), CF = W.cfg || {};
@@ -23037,7 +23044,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     main.innerHTML = view();
     Object.entries(keep).forEach(([id, v]) => { const e = document.getElementById(id); if(e) e.value = v; });
     const $ = id => document.getElementById(id);
-    if($('wfRe')) $('wfRe').onclick = load;
+    if($('wfRe')) $('wfRe').onclick = () => load(true);
     if($('wfAdd')) $('wfAdd').onclick = async () => { const name = $('wfN').value.trim(), amount = num($('wfA').value);
       if(!name || !amount) return alert('اكتب لمين والمبلغ.');
       try{ await debtSave(L => L.push({ id:Date.now().toString(36), name, amount, note:$('wfT').value.trim(), at:new Date().toISOString(), by:me().full_name || me().username || '' }));
@@ -23405,7 +23412,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   function mount(){
     if(!isRF()) return;
     document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/refusals'));
-    draw(); if(!S.list && !S.busy && !S.err && A() && A().hasCreds()) load();
+    draw();   // 💾 مفيش سحب من QP لوحده — زرار "🔄 هات من QP"
   }
   const _render = render;
   render = function(){ _render.apply(this, arguments); mount(); };
