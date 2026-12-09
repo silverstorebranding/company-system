@@ -18661,7 +18661,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     return h + '</table></div>';
   }
   function view(){
-    const C = cur(), admin = !!me().is_admin, canMerge = C.k !== 'pickup';   // 📤 البيكب: شيت واحد بتكتبي فيه بس (من غير تابات الدمج)
+    const C = cur(), admin = !!me().is_admin, canMerge = false;   // 📤 البيكب والمرتجعات والبضاعة الجديدة: شيت واحد بتكتبي فيه بس (من غير تابات الدمج)
     if(!canMerge) S.tab = 'mine';
     let h = `<a href="#/dept/warehouse" style="display:inline-block;margin-bottom:8px;font-weight:700;text-decoration:none">→ رجوع للمخزن</a><div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
     if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
@@ -18687,7 +18687,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     const myTot = Object.values(S.q).reduce((a, n) => a + num(n), 0);
     h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${esc(it.id)}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true, allZ: C.k === 'pickup' });
     const p = Object.values(S.mine.posted || {}).reduce((a, x) => a + num(x), 0);
-    h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>
+    h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>${admin ? `<button class="ish-btn ${C.dir < 0 ? 'red' : 'ok'}" data-ish="postall" ${S.busy ? 'disabled' : ''} title="بيجمع اللي كتبته كل البنات في اليوم ده ويسجّله في المخزن">${C.post} — كل البنات</button>` : ''}
       <span>إجمالي اللي كتبتيه: <b id="ishMyTot">${fmt(myTot)}</b> قطعة</span>${S.dirty ? '<span style="color:#b3423a;font-weight:700">● فيه تغيير مش محفوظ</span>' : ''}${p ? `<span style="color:#2f7d55;font-size:13px">✔ اترحّل منه ${fmt(p)}</span>` : ''}</div>`;
     return h;
   }
@@ -18707,6 +18707,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       S.q[el.dataset.ishq] = el.value; S.dirty = true; el.classList.toggle('has', !!num(el.value));
       const t = main.querySelector('#ishMyTot'); if(t) t.textContent = fmt(Object.values(S.q).reduce((a, n) => a + num(n), 0)); });
     main.querySelectorAll('[data-ish]').forEach(b => b.onclick = async () => { const k = b.dataset.ish;
+      if(k === 'postall'){ if(S.dirty && !confirm('فيه أعداد مش محفوظة عندك — هتترحّل من غيرها. تكمل؟')) return; S.all = null; await loadAll(); await post(); return; }
       if(k === 'print') printBlank(); else if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
   }
   function mount(){
