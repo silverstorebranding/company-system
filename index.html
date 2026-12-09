@@ -24094,7 +24094,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     try{ if('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) new Notification('📤 ارفع الآن', { body: 'فيه ' + n + ' أوردر جاهزين على الرفع' }); }catch(e){}
   }
   // كل دقيقة بنشوف: لو الساعة لسه بادئة (أول ١٠ دقايق) ومحدش نبّه في الساعة دي ← نبّه
-  setInterval(() => { const m = new Date().getMinutes(); if(m < 10) check(false); }, 60 * 1000);
+  // 🔕 إشعار "📤 ارفع الآن" اتلغى بطلب الإدارة — مابقاش بيطلع لوحده كل ساعة
   window.UpRemind = { test: () => check(true, true), on: () => { try{ localStorage.removeItem('up_remind_off'); }catch(e){} }, off: () => { try{ localStorage.setItem('up_remind_off', '1'); }catch(e){} } };
   try{ speechSynthesis && speechSynthesis.getVoices(); }catch(e){}
 })();
