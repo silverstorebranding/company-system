@@ -16048,6 +16048,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(S.src === 'delete') return h + delHtml() + '</div>';
     if(S.msg) h += `<div class="up-msg ${S.msgErr ? 'err' : 'ok'}">${esc(S.msg)}</div>`;
     if(S.sum && S.src === 'all' && S.rows && !S.rows.some(r => r.serial)) h += sumCard();
+    h += topFixBar();
     h += todayUpBtn();
     // 📍 "أنا واقف فين في كل براند" بقت تحت آخر الصفحة — أول حاجة "هات كل الأوردرات"
     const ptrBottom = () => (S.src === 'all' ? allTools() : '') + ((S.src !== 'delete' && S.src !== 'settings' && S.src !== 'restore') ? ptrCard() : '');
@@ -16131,12 +16132,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           // 🗂️ أهم 3 أنواع مشاكل فوق — الأوردر بيظهر مرة واحدة بس، في أول مجموعة تخصه (بالترتيب ده)
           const badPh = r => r.errs.some(e => /^الموبايل (غلط|فاضي)/.test(e));
           const G = [
-            { k:'urgfix', c:'#23784a', t:'🏆✅ اتعدّلت في Squad (مشاكل بيانات الأوردر)', hint:'اتصلّحت واتراجعت — بص عليها ودوس "➕ ضمهم للجاهزين" تطلع فوق مع الجاهزين للرفع', list: probs.filter(x => urgWait(x.r)) },
+            { k:'urgfix', c:'#23784a', t:'🏆✅ اتعدّلت في Squad (مشاكل بيانات الأوردر)', hint:'اتصلّحت واتراجعت — بص عليها ودوس "🏆✅ ضم اللي اتعدّل في Squad" اللي فوق خالص', list: probs.filter(x => urgWait(x.r)) },
             { k:'sqphone', c:'#6b46c1', t:'🏆📵 غلطات سكواد — رقم الموبايل غلط', hint:'مش هتترفع لحد ما الرقم يتصلّح — دوس 📨 تتبعت للي خدت الأوردر تعدّل الرقم، وأول ما تخلّص بيجيلك إشعار وترجع هنا متصلّحة', list: probs.filter(x => sqBad(x.r)) },
             { k:'text', c:'#8e44ad', t:'✍️ الاسم أو العنوان مش كلام (text)', hint:'الاسم فيه أرقام، أو العنوان أرقام بس / قصير أوي / حروف مكررة — صلّحه من الخانة أو كلّم العميل', list: probs.filter(x => x.r.textErr) },
             { k:'badphone', c:'#c0392b', t:'📵 رقم الموبايل غلط', hint:'لازم يبدأ بـ 010/011/012/015 (11 رقم) أو 10/11/12/15 من غير الـ 0 (10 أرقام)', list: probs.filter(x => badPh(x.r)) },
             { k:'oneword', c:'#d35400', t:'🏠 العنوان كلمة واحدة بس', hint:'كمّل العنوان (المنطقة / الشارع) من الخانة أو كلّم العميل', list: probs.filter(x => x.r.oneWord) },
-            { k:'phone', t:'📞 أرقام متكررة في الشيت', hint:'الأوردرات اللي ليها نفس الموبايل جنب بعض — دوس "🔀 خلّي الأغلى" يطلّع الأغلى فوق', list: probs.filter(x => isPhoneDup(x.r)).sort((a, b) => phoneOf(a.r.phone).localeCompare(phoneOf(b.r.phone)) || (numOf(b.r.amount) || 0) - (numOf(a.r.amount) || 0)) },
+            { k:'phone', t:'📞 أرقام متكررة في الشيت', hint:'الأوردرات اللي ليها نفس الموبايل جنب بعض — دوس "🔀 خلّي الأغلى" اللي فوق خالص', list: probs.filter(x => isPhoneDup(x.r)).sort((a, b) => phoneOf(a.r.phone).localeCompare(phoneOf(b.r.phone)) || (numOf(b.r.amount) || 0) - (numOf(a.r.amount) || 0)) },
             { k:'qp', t:'🟡 مرفوعة في QP قبل كده', hint:'امسحها، أو دوس "✔ ارفعه برضه" لو العميل طالب أوردر جديد', list: probs.filter(x => !isPhoneDup(x.r) && isDupPending(x.r)) },
             { k:'notes', t:'📝 الـ notes فاضية', hint:'اكتب الـ notes في خطوة 2 أو في خانة الأوردر', list: probs.filter(x => !isPhoneDup(x.r) && !isDupPending(x.r) && !x.r.errs.length && !x.r.upErr && !finalNote(x.r)) },
           ];
@@ -16147,10 +16148,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           G.push({ k:'other', t:'❌ بيانات ناقصة أو غلط / QP رفضها', hint:'صلّح الخانة اللي فيها المشكلة (مكتوبة في عمود الحالة)', list: probs.filter(x => !used.has(x.i)) });
           const phoneN = G.find(g => g.k === 'phone').list.filter(x => x.r.errs.includes('الموبايل متكرر')).length;
           t += `<h4 class="up-sec bad">⚠️ فيها مشاكل — صلّحها أو امسحها <b>${probs.length}</b> <span>أول ما تتصلّح بتطلع فوق لوحدها</span></h4>
-            <div class="up-row" style="margin:0 0 8px"><button class="up-btn" id="urgAll" style="background:#c0392b;border-color:#c0392b;color:#fff">🚨 ابعت كل اللي فيهم مشاكل لحد يصلّحهم (${probs.filter(x => !x.r.urgent || x.r.urgent.status !== 'open').length})</button>${phoneN ? `<button class="up-btn" id="upDupResolve" style="background:#2b6cb0;border-color:#2b6cb0;color:#fff">🔀 الأرقام المتكررة: خلّي الأغلى يطلع فوق (${phoneN})</button>` : ''}
+            <div class="up-row" style="margin:0 0 8px">
               ${probs.some(x => x.r.dupLoserOf) ? `<button class="up-btn" id="upDupLosersDel" style="padding:6px 12px;font-size:13px">🧹 امسح الأرخص المتكرر (${probs.filter(x => x.r.dupLoserOf).length})</button>` : ''}</div>
             <div class="up-chips">${G.filter(g => g.list.length).map(g => `<a href="#" data-upgo="upg-${g.k}" style="${g.c ? 'border-color:' + g.c + ';color:' + g.c : ''}">${g.t} <b>${g.list.length}</b></a>`).join('')}</div>`;
-          { const ug = G.find(g => g.k === 'urgfix'); if(ug && ug.list.length) ug.tools = `<div class="up-row" style="margin:0 0 8px"><button class="up-btn ok" id="urgOkAll">➕ ضمهم للجاهزين (${ug.list.length})</button></div>`; }
+          // (زرار "ضمهم للجاهزين" اتنقل فوق خالص في topFixBar)
           { const sg = G.find(g => g.k === 'sqphone'); if(sg && sg.list.length){ const nS = sg.list.filter(x => !(x.r.urgent && x.r.urgent.status === 'open')).length;
             sg.tools = `<div class="up-row" style="margin:0 0 8px">${nS ? `<button class="up-btn" id="sqOwnAll" style="background:#6b46c1;border-color:#6b46c1;color:#fff">📨 ابعت كل غلطات سكواد للي خدت كل أوردر (${nS})</button>` : '<span style="font-size:13px;color:#6b46c1;font-weight:700">📨 كلهم اتبعتوا — مستنيين يتصلّحوا</span>'}</div>`; } }
           // 🟡 أزرار سريعة للمرفوعين قبل كده: حسب حالتهم في QP
@@ -16434,6 +16435,19 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       <div style="font-size:12.5px;color:var(--muted)">${v == null ? '' : Math.round(v).toLocaleString('ar-EG') + ' ج'}</div></div>`;
     return `<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 10px">📅 ملخص النهارده — ${new Date().toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}</h3>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${box('🚀', QU ? 'اترفع على QP (كل الـ Pending)' : (QPT.err === 'nocreds' ? 'اترفع على QP (سجل الرفع)' : 'اترفع على QP'), QU || QPT.err ? Q.length : null, QU || QPT.err ? qv : null, '#2b6cb0')}${box('🛵', 'راح لمناديب الدفع المقدم', P ? P.length : null, P ? pv : null, '#8a4fb0')}${box('📦', 'الإجمالي', P ? Q.length + P.length : null, P ? qv + pv : null, '#2f7d55')}</div></div>`;
+  }
+  // 🔝 أزرار حل المشاكل فوق خالص (قبل ملخص النهارده): ابعت المشاكل · الأغلى فوق · ضم اللي اتعدّل في Squad
+  function topFixBar(){
+    if(!S.rows || !S.rows.length || upLocked()) return '';
+    const probs = S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r));
+    const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length;
+    const phoneN = probs.filter(r => r.errs.includes('الموبايل متكرر')).length;
+    const fixN = probs.filter(r => urgWait(r)).length;
+    if(!urgN && !phoneN && !fixN) return '';
+    return `<div class="up-quick">
+      ${urgN ? `<button class="up-btn" id="urgAll" style="background:#c0392b;border-color:#c0392b;color:#fff">🚨 ابعت كل اللي فيهم مشاكل لخدمة العملاء يصلّحوهم (${urgN})</button>` : ''}
+      ${phoneN ? `<button class="up-btn" id="upDupResolve" style="background:#2b6cb0;border-color:#2b6cb0;color:#fff">🔀 الأرقام المتكررة: خلّي الأغلى يطلع فوق (${phoneN})</button>` : ''}
+      ${fixN ? `<button class="up-btn ok" id="urgOkAll">🏆✅ ضم اللي اتعدّل في Squad للجاهزين (${fixN})</button>` : ''}</div>`;
   }
   function todayUpBtn(){
     if(histShared === null){ loadHist().then(draw).catch(() => { histShared = []; }); return ''; }
