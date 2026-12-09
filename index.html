@@ -3675,6 +3675,7 @@ const Squad = (function(){
       { key:'go:kidzzly-days', label:'🎯 أيام تحت الهدف' },
       { key:'ersal', label:'📨 إرسال فوكس' },
       { key:'followbonus', label:'💰 مكافأة المتابعة' },
+      { key:'fixcom', label:'✏️ عمولة تعديل بيانات أوردر' },
     ].filter(t => t.key !== 'go:kidzzly-days' || !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/kidzzly-days'));
     if(isAdminUser()) tabs.push({ key:'qp-sync', label:'🔄 مطابقة مع QP' }, { key:'verify', label:'🛡️ تحقق من التسليمات' });
     return `
@@ -4932,11 +4933,12 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'office') body = OfficeView();
     else if(state.view === 'ersal') body = '<div id="ef-cs"><div class="sq-loading">بنجيب الصفحات...</div></div>';
     else if(state.view === 'followbonus') body = '<div id="sq-fb"><div class="sq-loading">بنجيب مكافأة المتابعة...</div></div>';
+    else if(state.view === 'fixcom') body = '<div id="sq-fx"><div class="sq-loading">بنجيب العمولة...</div></div>';   // ✏️ عمولة تعديل بيانات أوردر
     else if(state.view === 'search') body = '<div id="sq-search"></div>';   // 🔎 بحث برقم العميل
     else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';   // 🚨 مشاكل بيانات الأوردر (عاجل)
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'fixcom', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
     root.innerHTML = Bar() + daySum + teamBox + daily + body;
@@ -4948,6 +4950,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(window.Urgent && window.Urgent.paint) window.Urgent.paint();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
+    if(state.view === 'fixcom' && window.FixCom) window.FixCom.mount();
     sqArrange(root, state.view);
   }
 
@@ -22304,6 +22307,87 @@ table.cs tr.cs-open td{background:#fff7dd}
   window.SquadDaily = { mount(){ draw(); load(false); } };
 })();
 
+/* =====================================================================
+   ✏️ عمولة تعديل بيانات أوردر — جدول لوحده جوه Squad
+   - من 🚨 مشاكل بيانات الأوردر: كل أوردر اتعدّل (done / merged) واتسلم فعلاً في QP = 10 ج للي عدّلته
+   - الأدمن بيحسب (محتاج دخول QP) والنتيجة بتتحفظ في app_kv: fixcom_<YYYY-MM> — كل موظفة بتشوف نفسها بس
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = n => Math.round(Number(n || 0)).toLocaleString('ar-EG');
+  const RATE = 10;
+  const curM = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  const ph = v => { let p = String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+    if(p.startsWith('0020')) p = p.slice(4); else if(p.startsWith('20') && p.length === 12) p = p.slice(2);
+    if(p.length === 10 && p[0] === '1') p = '0' + p; return p; };
+  const X = { month:curM(), snap:null, busy:false, err:'', msg:'' };
+  const key = () => 'fixcom_' + X.month;
+  async function load(){
+    X.busy = true; X.err = ''; draw();
+    try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', key()).maybeSingle(); if(error) throw error; X.snap = (data && data.value) || null; }
+    catch(e){ X.err = e.message; }
+    X.busy = false; draw();
+  }
+  async function calc(){
+    const api = window.QP && window.QP.api;
+    if(!api || !api.hasCreds || !api.hasCreds()){ X.err = 'لازم تكون عامل دخول QP من قسم 🚚 QP على الجهاز ده.'; return draw(); }
+    X.busy = true; X.err = ''; X.msg = 'بيجيب الأوردرات اللي اتعدّلت...'; draw();
+    try{
+      const y = +X.month.slice(0, 4), m = +X.month.slice(5, 7), from = new Date(y, m - 1, 1), to = new Date(y, m, 1);
+      const { data:U, error } = await sb().from('urgent_orders').select('id, status, data, fixed, done_at, done_by_name').in('status', ['done', 'merged'])
+        .gte('done_at', from.toISOString()).lt('done_at', to.toISOString()).limit(5000);
+      if(error) throw error;
+      const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const today = new Date(), qTo = new Date(Math.min(today, new Date(y, m, 1 + 45)));
+      const Q = await api.fetchRange(ymd(from), ymd(qTo), n => { X.msg = `بيجيب أوردرات QP... ${n}`; draw(); });
+      const isDel = q => { try{ return api.category(q) === 'delivered'; }catch(e){ return String(q.Order_Delivery_Status) === '3'; } };
+      const byPh = {}; (Q || []).forEach(q => { const k = ph(q.phone); if(k) (byPh[k] = byPh[k] || []).push(q); });
+      const { data:P } = await sb().from('profiles').select('id, full_name, username');
+      const pid = nm => { const p = (P || []).find(x => x.full_name === nm || x.username === nm); return p ? p.id : 'n:' + nm; };
+      const map = {};
+      (U || []).forEach(u => {
+        const nm = u.done_by_name || ''; if(!nm) return;
+        const f = { ...(u.data || {}), ...(u.fixed || {}) }, k = ph(f.phone), t0 = new Date(u.done_at).getTime() - 86400000;
+        const del = !!(k && (byPh[k] || []).some(q => isDel(q) && (!q.order_date || new Date(q.order_date).getTime() >= t0)));
+        const id = pid(nm), r = map[id] = map[id] || { name:nm, fixed:0, delivered:0 };
+        r.fixed++; if(del) r.delivered++;
+      });
+      X.snap = { at:new Date().toISOString(), map };
+      const { error:e2 } = await sb().from('app_kv').upsert({ key:key(), value:X.snap, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+      if(e2) throw e2;
+      X.msg = '';
+    }catch(e){ X.err = 'مقدرناش نحسب: ' + (e.message || e); X.msg = ''; }
+    X.busy = false; draw();
+  }
+  function view(){
+    const admin = me().is_admin, myName = me().full_name || me().username || '';
+    const months = []; { const d = new Date(); for(let i = 0; i < 6; i++){ const t = new Date(d.getFullYear(), d.getMonth() - i, 1); months.push(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0')); } }
+    let h = `<div class="sq-card" style="background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">✏️ عمولة تعديل بيانات أوردر</h3>
+        <select id="fxM" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;font-family:inherit">${months.map(x => `<option value="${x}" ${x === X.month ? 'selected' : ''}>${new Date(x + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}</option>`).join('')}</select>
+        ${admin ? `<button class="sqd-btn" id="fxRe" style="margin-inline-start:auto" ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳' : '🔄'} احسب</button>` : ''}</div>`;
+    if(X.err) h += `<div class="sq-err">⚠️ ${esc(X.err)}</div>`;
+    if(X.msg) h += `<div style="color:var(--muted);font-size:13px;margin-bottom:8px">⏳ ${esc(X.msg)}</div>`;
+    if(X.busy && !X.snap) return h + '<div class="sq-loading">بنجيب الأرقام...</div></div>';
+    const rows = Object.entries((X.snap && X.snap.map) || {}).map(([id, r]) => ({ id, ...r })).filter(r => admin || r.id === me().id || r.name === myName).sort((a, b) => b.delivered - a.delivered);
+    if(!rows.length) return h + `<p style="color:var(--muted)">${X.snap ? 'مفيش أرقام للشهر ده.' : 'لسه ماتحسبتش' + (admin ? ' — دوس 🔄 احسب.' : '.')}</p></div>`;
+    const T = rows.reduce((a, r) => ({ fixed:a.fixed + r.fixed, delivered:a.delivered + r.delivered }), { fixed:0, delivered:0 });
+    h += `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>اتعدّل</th><th>✅ اتسلم</th><th>💰 العمولة</th></tr>
+      ${rows.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${fmt(r.fixed)}</td><td style="color:#2f7d55">${fmt(r.delivered)}</td><td><b style="color:#2f7d55">${fmt(r.delivered * RATE)} ج</b></td></tr>`).join('')}
+      ${rows.length > 1 ? `<tr class="total"><td>الإجمالي</td><td>${fmt(T.fixed)}</td><td>${fmt(T.delivered)}</td><td>${fmt(T.delivered * RATE)} ج</td></tr>` : ''}</table></div>
+      ${X.snap && X.snap.at ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">آخر تحديث: ${new Date(X.snap.at).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</div>` : ''}`;
+    return h + '</div>';
+  }
+  function draw(){
+    const el = document.getElementById('sq-fx'); if(!el) return;
+    el.innerHTML = view();
+    const sel = document.getElementById('fxM'); if(sel) sel.onchange = () => { X.month = sel.value; X.snap = null; load(); };
+    const re = document.getElementById('fxRe'); if(re) re.onclick = calc;
+  }
+  window.FixCom = { mount(){ if(!X.snap && !X.busy) load(); else draw(); } };
+})();
 /* =====================================================================
    💰 مكافأة المتابعة — جدول لوحده جوه Squad (الأدمن يكتب القيمة النهائية ويدوس خصم/مكافأة → payroll_entries + app_kv fb_applied_<YYYY-MM>)
    - من 🎯 أيام تحت هدف التسليم: كل يوم متوزع على موظفة
