@@ -15359,12 +15359,34 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return U.people;
   }
   // اختيار الشخص + إرسال
+  // 🚨 بيتبعتوا على طول لـ Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) — من غير اختيار شخص — وكل خدمة العملاء بيجيلهم إشعار
   async function sendUrgent(rows){
     rows = rows.filter(r => !r.serial && !(r.urgent && r.urgent.status === 'open'));
     if(!rows.length) return flash('الأوردرات دي اتبعتت قبل كده أو اترفعت.', true);
-    const ppl = await urgPeople();
-    S.urgPick = { rows, to:'', note:'' };
-    draw();
+    if(!confirm(`هيتبعت ${rows.length} أوردر لـ 🚨 مشاكل بيانات الأوردر في Squad، وكل خدمة العملاء هيجيلهم إشعار. تكمل؟`)) return;
+    U.sending = true; draw();
+    const by = me().full_name || me().username || '', batch = Date.now().toString(36);
+    // 👥 خدمة العملاء = اللي معاهم صلاحية 🏆 Squad
+    let cs = [];
+    try{ const { data } = await sbc().from('profiles').select('id, username, full_name, is_admin, allowed_sections');
+      cs = (data || []).filter(p => p.id !== me().id && !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad'))
+        .map(p => ({ id:p.id, name:p.full_name || p.username || 'موظفة' })); }catch(e){}
+    const mk = (to, nm) => rows.map(r => ({ batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm,
+      row_key:urgKey(r), problem: problemsOf(r).join('، ') || 'محتاج مراجعة', data:rowData(r), note:null }));
+    let recs = mk(null, 'خدمة العملاء');
+    let { error } = await sbc().from('urgent_orders').insert(recs);
+    // لو الجدول مش بيقبل من غير شخص → بنحطها باسم أول واحدة في خدمة العملاء (وبرضه كلهم بيشوفوها)
+    if(error && /null|not-null|violates/i.test(error.message) && cs.length){ recs = mk(cs[0].id, 'خدمة العملاء'); ({ error } = await sbc().from('urgent_orders').insert(recs)); }
+    if(error){ U.sending = false; draw(); return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true); }
+    const n = rows.length, title = `🚨 اتضاف ${n} ${n === 1 ? 'أوردر' : 'أوردر'} في مشاكل بيانات الأوردر — يرجى المتابعة اللحظية`;
+    const body = `اتضاف ${n} أوردر في 🏆 Squad ← 🚨 مشاكل بيانات الأوردر (عاجل). يرجى المتابعة اللحظية وتصليحهم.\n\n${rows.slice(0, 30).map(r => `• ${r.name || '—'} — ${problemsOf(r).join('، ') || 'محتاج مراجعة'}`).join('\n')}${n > 30 ? '\n...' : ''}`;
+    let notified = 0;
+    if(cs.length){ const { error:e2 } = await sbc().from('inbox').insert(cs.map(p => ({ kind:'task', from_id:me().id, from_name:by, to_id:p.id, to_name:p.name, title, body })));
+      if(!e2) notified = cs.length; }
+    U.sending = false;
+    await loadUrgent(); draw();
+    flash(`🚨 اتبعت ${n} أوردر لمشاكل بيانات الأوردر في Squad${notified ? ` — وراح إشعار لـ ${notified} من خدمة العملاء` : ' — ⚠️ مالقيتش حد من خدمة العملاء أبعتله إشعار'}. هيجيلك إشعار لما يتصلّحوا.`);
+    if(window.Inbox && window.Inbox.reload) window.Inbox.reload();
   }
   // 📨 غلطات سكواد ← كل أوردر يروح للي خدته (من Squad) تعدّل الرقم، وأول ما تخلّص يجيلك إشعار
   async function sendToOwners(rows){
