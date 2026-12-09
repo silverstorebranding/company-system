@@ -2772,6 +2772,8 @@ const Squad = (function(){
   // ⚠️ "إرسال صفحة" اسمها متسجل كده في الأوردرات وعمولتها أعلى، فبتفضل بنفس القيمة وبتظهر "إرسال"
   // 🧸 "إرسال صفحة kidzzly" = إرسال صفحة لبراند Kidzzly — بيظهر في فورم Kidzzly بس، عمولته زي إرسال صفحة، وبيتحسب في الأرباح على Kidzzly
   // 🐰 Bunny: نفس مصادر Kidzzly بالظبط بس باسم bunny — وبتظهر في فورم Bunny بس
+  // 🙈 مش من خدمة العملاء: حبيبة (تجهيز) و ccs — مابيظهروش في ليستات خدمة العملاء (الترتيب / العمولات / إشعارات العاجل)
+  window.csHidden = p => { const n = String((p && (p.full_name || p.name)) || '') + ' ' + String((p && p.username) || ''); return /habiba|حبيبة|حبيبه|(^|\s)ccs(\s|$)/i.test(n.trim()); };
   const BUNNY_SOURCES = ['واتساب bunny', 'بيدج bunny', 'إرسال صفحة bunny', 'bunny lost'];   // 📞 bunny lost = عميلة مكملتش الطلب على اللاندينج واتكلمت
   // 🟣 Rove: براند لوحده — مصدره "بيدج rove" بس، وبيظهر في فورم Rove بس
   const ROVE_SOURCES = ['بيدج rove'];
@@ -3463,7 +3465,7 @@ const Squad = (function(){
       const s = withOffice(commissionSummary(byAgent[id]), id);
       return { id, name: nameMap[id] || 'موظف', total: s.total, delivered: s.delivered, delValue: s.delValue, ordersDelValue: s.ordersDelValue, offValue: s.offValue, rate: s.rate, delRate: s.delRate, active: s.active, totalComm: s.totalComm, dueComm: s.dueComm, commission: s.commission,
         delComm: s.delComm, pendComm: s.pendComm, offComm: s.offComm, renewals: s.renewals, renewedAway: s.renewedAway, sources: sourceCounts(byAgent[id]) };
-    }).sort((a,b) => b.delivered - a.delivered || b.total - a.total);
+    }).filter(r => !window.csHidden((profiles || []).find(p => p.id === r.id) || { name:r.name })).sort((a,b) => b.delivered - a.delivered || b.total - a.total);
     setState({ boardLoading:false, board: rows });
   }
 
@@ -15421,7 +15423,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // 👥 خدمة العملاء = اللي معاهم صلاحية 🏆 Squad
     let cs = [];
     try{ const { data } = await sbc().from('profiles').select('id, username, full_name, is_admin, allowed_sections');
-      cs = (data || []).filter(p => p.id !== me().id && !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad'))
+      cs = (data || []).filter(p => p.id !== me().id && !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad') && !window.csHidden(p))
         .map(p => ({ id:p.id, name:p.full_name || p.username || 'موظفة' })); }catch(e){}
     const mk = (to, nm) => rows.map(r => ({ batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm,
       row_key:urgKey(r), problem: problemsOf(r).join('، ') || 'محتاج مراجعة', data:rowData(r), note:null }));
@@ -22489,7 +22491,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const key = () => 'fixcom_' + X.month;
   // 👥 خدمة العملاء (اللي معاهم صلاحية 🏆 Squad ومش أدمن) — بيظهروا في الجدول حتى لو أصفار
   async function loadCS(){ try{ const { data } = await sb().from('profiles').select('id, full_name, username, is_admin, allowed_sections');
-    X.cs = (data || []).filter(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad')).map(p => ({ id:p.id, name:p.full_name || p.username || '' })); }catch(e){ X.cs = []; } }
+    X.cs = (data || []).filter(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad') && !window.csHidden(p)).map(p => ({ id:p.id, name:p.full_name || p.username || '' })); }catch(e){ X.cs = []; } }
   async function load(){
     X.busy = true; X.err = ''; draw();
     if(X.cs === null) await loadCS();
@@ -22540,7 +22542,7 @@ table.cs tr.cs-open td{background:#fff7dd}
     if(X.busy && !X.snap) return h + '<div class="sq-loading">بنجيب الأرقام...</div></div>';
     const M = { ...((X.snap && X.snap.map) || {}) };
     (X.cs || []).forEach(p => { if(!M[p.id] && !Object.values(M).some(r => r.name === p.name)) M[p.id] = { name:p.name, fixed:0, delivered:0 }; });
-    const rows = Object.entries(M).map(([id, r]) => ({ id, ...r })).filter(r => admin || r.id === me().id || r.name === myName).sort((a, b) => b.delivered - a.delivered || b.fixed - a.fixed || String(a.name).localeCompare(String(b.name), 'ar'));
+    const rows = Object.entries(M).map(([id, r]) => ({ id, ...r })).filter(r => !window.csHidden({ name:r.name })).filter(r => admin || r.id === me().id || r.name === myName).sort((a, b) => b.delivered - a.delivered || b.fixed - a.fixed || String(a.name).localeCompare(String(b.name), 'ar'));
     if(!X.snap) h += `<p style="color:var(--muted);margin:0 0 8px">لسه ماتحسبتش${admin ? ' — دوس 🔄 احسب.' : '.'}</p>`;
     if(!rows.length) return h + '</div>';
     const T = rows.reduce((a, r) => ({ fixed:a.fixed + r.fixed, delivered:a.delivered + r.delivered }), { fixed:0, delivered:0 });
