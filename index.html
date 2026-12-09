@@ -15035,6 +15035,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     rows.forEach(r => { r.estatus = '⏸️ مؤجل'; });
     S.deferBusy = false;
     if(S.src !== 'all') switchSrc('all');
+    S.userFetched = true;
     try{ await connect(); }catch(e){}
     S.rows = (S.rows || []).concat(rows); dupCheck();
     S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل لشيت الرفع — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من الأوردرات المؤجلة.`; S.msgErr = false;
@@ -15657,7 +15658,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     catch(e){ E.loading = false; easyErr(e); draw(); }
   }
   // 📦 الكل: كل مصادر EasyOrders + أوردرات Squad اللي اتلصقت ولسه ماترفعتش
+  // 🔒 في "الكل": زراير الرفع مقفولة لحد ما تدوس "هات كل الأوردرات" في الزيارة دي للصفحة
+  const upLocked = () => S.src === 'all' && !S.userFetched;
+  window.addEventListener('hashchange', () => { if(!isUP()) S.userFetched = false; });
   async function fetchAllSources(){
+    S.userFetched = true;
     E.loading = true; E.err = ''; S.sum = null; draw();
     try{ await connect(); }catch(e){}
     try{ if(!E.srcLoaded) await loadSources(); }catch(e){}
@@ -15898,6 +15903,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 
   // 🚀 يبعت الأوردرات لـ QP واحد واحد — اللي اترفع مايترفعش تاني
   async function sendToQP(){
+    if(upLocked()) return;
     const rows = readyRows();
     if(!rows.length) return;
     const total = rows.reduce((a, r) => a + (numOf(r.amount) || 0), 0), notes = [...new Set(rows.map(finalNote))].join(' / ');
@@ -15993,7 +15999,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // 👀 البراندات (Squad + مصادر EasyOrders) مستخبية تحت "شوف انت" — ظاهر بس الكل والبوالص عشان الزحمة
     const inMore = S.src === 'squad' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
     h += `<div class="up-tabs"><button class="${S.src === 'all' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="all">📦 الكل</button>
-      <button class="${inMore ? 'on' : ''}" style="--bc:#5b4a7a" data-upmore="1">👀 شوف انت ${moreOpen ? '▲' : '▼'}</button>
+      <button class="${inMore ? 'on' : ''}" style="--bc:#5b4a7a" data-upmore="1">🏷️ كل البراندات ${moreOpen ? '▲' : '▼'}</button>
       ${moreOpen ? `<button class="${S.src === 'squad' ? 'on' : ''}" style="--bc:#8a6a3a" data-upsrc="squad">🏆 Squad</button>
       ${SOURCES.map(x => `<button class="${S.src === x.key ? 'on' : ''}" style="--bc:${esc(x.color || '#2b6cb0')}" data-upsrc="${esc(x.key)}">🌐 ${esc(x.label)}</button>`).join('')}` : ''}
       ${S.src === 'restore' || (S.store.restore && S.store.restore.rows && S.store.restore.rows.length) ? `<button class="${S.src === 'restore' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="restore">♻️ اتمسحت</button>` : ''}
@@ -16140,7 +16146,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 
     // 4) الموافقة
     const R = readyRows(), probN = S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r)).length;
-    const canSend = R.length && qpCities && !S.sending && !S.qpChk;
+    const canSend = R.length && qpCities && !S.sending && !S.qpChk && !upLocked();
     h += `<div class="card"><h3>4️⃣ الموافقة والرفع على QP</h3>
       ${probN ? `<p style="color:#b7791f;margin:0 0 10px;font-size:14px">⚠️ فيه ${probN} أوردر فيهم مشاكل — مش هيترفعوا دلوقتي. هيترفع الجاهزين بس (${R.length}).</p>` : ''}
       ${S.sending ? `<div class="up-msg ok">⏳ ${esc(S.prog)}</div>` : ''}
@@ -16150,7 +16156,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       </div>
       <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">${R.length ? 'الأوردرات بتتعمل في QP على طول وهتلاقيها في Orders List. ' : (probN ? 'صلّح الأوردرات اللي فيها مشاكل وهتطلع في الجاهزين. ' : '✅ كل الأوردرات اترفعت. ')}${!qpCities ? 'لازم الاتصال بـ QP يشتغل الأول (فوق). ' : ''}اللي يترفع بيتعلّم بالأخضر ومش بيترفع تاني.</p></div>`;
     // 📊 عداد عايم (للعرض بس — مش زرار): عدد اللي هيترفعوا، وبيزيد لما توافق على أوردر من المشاكل
-    h += `<div class="up-float${R.length ? '' : ' off'}">${S.sending ? '⏳ ' + esc(S.prog) : `🚀 هيترفع على QP <b>${R.length}</b> أوردر`}${R.length ? `<small>${R.reduce((a, r) => a + (numOf(r.amount) || 0), 0).toLocaleString('ar-EG')} ج</small>` : ''}</div>`;
+    if(upLocked()) h += `<div class="up-float off">🚀 دوس "هات كل الأوردرات" الأول</div>`;
+    else h += `<div class="up-float${R.length ? '' : ' off'}">${S.sending ? '⏳ ' + esc(S.prog) : `🚀 هيترفع على QP <b>${R.length}</b> أوردر`}${R.length ? `<small>${R.reduce((a, r) => a + (numOf(r.amount) || 0), 0).toLocaleString('ar-EG')} ج</small>` : ''}</div>`;
     return h + splitCard() + histHtml() + ptrBottom() + '</div>';
   }
   function easyStep1(){
@@ -16190,8 +16197,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   function quickSendState(){
     const n = S.rows ? readyRows().length : 0;
-    const can = !!(n && qpCities && !S.sending && !S.qpChk);
-    const label = S.sending ? '⏳ ' + (S.prog || 'بيرفع...') : S.qpChk ? '⏳ بيقارن بـ QP...' : n ? `🚀 ارفع ${n} أوردر على QP` : '🚀 مفيش أوردرات جاهزة للرفع';
+    const can = !!(n && qpCities && !S.sending && !S.qpChk && !upLocked());
+    const label = upLocked() ? '🚀 دوس "هات كل الأوردرات" الأول' : S.sending ? '⏳ ' + (S.prog || 'بيرفع...') : S.qpChk ? '⏳ بيقارن بـ QP...' : n ? `🚀 ارفع ${n} أوردر على QP` : '🚀 مفيش أوردرات جاهزة للرفع';
     return { n, can, label };
   }
   function quickBar(){
@@ -16969,7 +16976,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     const bad = (S.rows || []).some(r => r.errs.length);
     const n = readyRows().length;
     b.disabled = !n;
-    const s2 = document.getElementById('upSend'); if(s2) s2.disabled = !(n && qpCities && !S.sending && !S.qpChk);
+    const s2 = document.getElementById('upSend'); if(s2) s2.disabled = !(n && qpCities && !S.sending && !S.qpChk && !upLocked());
     const s3 = document.getElementById('upQuickSend'); if(s3){ const q = quickSendState(); s3.disabled = !q.can; s3.textContent = q.label; }
     document.querySelectorAll('[data-upf$=".note"]').forEach(i => i.placeholder = S.note || '— لسه —');
   }
@@ -16993,7 +17000,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
         setTimeout(() => { const tr = document.querySelector(`tr[data-urg="${id}"]`); if(tr){ tr.classList.add('urg-focus'); tr.scrollIntoView({ behavior:'smooth', block:'center' }); } }, 300); } });
     if(!CUT.loaded && sbc()) loadCutoff().then(draw);
     // 📦 أول ما تفتح الصفحة على "الكل": هات كل الأوردرات على طول (مرة واحدة في الجلسة)
-    const autoAll = () => { if(upRoute() === 'qp-upload' && !isSend() && S.src === 'all' && !S.rows && !E.loading && !S.autoFetched && sbc()){ S.autoFetched = true; fetchAllSources(); } };
+    // (مابقاش بيجيب لوحده أول ما الصفحة تفتح — لازم تدوس "📦 هات كل الأوردرات" الأول وبعدها زراير الرفع تشتغل)
+    const autoAll = () => {};
     draw(); if(!E.srcLoaded && sbc()) loadSources().then(() => { if(!E.ptrLoaded) return loadPtr(); }).then(() => { if(!SQ.loaded) return loadSquadPtr(); }).then(() => { draw(); autoAll(); }); else autoAll(); }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isUP()) mount(); };
