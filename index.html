@@ -233,6 +233,12 @@ input.plainIn{padding:6px 10px;border:1px solid var(--line);border-radius:6px;wi
 #sq-root .sq-field input,#sq-root .sq-field textarea,#sq-root .sq-field select{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;font-size:15px;color:var(--ink);background:var(--panel);font-family:inherit}
 #sq-root .sq-field input:focus,#sq-root .sq-field textarea:focus,#sq-root .sq-field select:focus{outline:none;border-color:var(--brass)}
 #sq-root .sq-field textarea{resize:vertical;min-height:70px}
+#sq-root .sq-det{margin-top:6px}
+#sq-root .sq-det>summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted);padding:3px 10px;border:1px solid var(--line);border-radius:14px;list-style:none;user-select:none}
+#sq-root .sq-det>summary::-webkit-details-marker{display:none}
+#sq-root .sq-det>summary::before{content:'◂';transition:transform .15s}
+#sq-root .sq-det[open]>summary::before{transform:rotate(-90deg)}
+#sq-root .sq-det[open]>summary{margin-bottom:6px}
 #sq-root .sq-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 18px;border-radius:8px;border:none;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;background:var(--brass);color:#fff}
 #sq-root .sq-btn:hover{background:var(--brass-d)}
 #sq-root .sq-btn:disabled{opacity:.5;cursor:not-allowed}
@@ -4702,8 +4708,9 @@ const Squad = (function(){
           <tr>
             <td class="rk"><div class="sq-rank ${i===0?'r1':i===1?'r2':i===2?'r3':''}">${i+1}</div></td>
             <td class="nm"><div class="sq-name"><bdi>${esc(r.name)}</bdi> <span class="sq-today-tag ${todayCount(r.id) ? 'on' : ''}" title="أوردرات النهارده">النهارده ${todayCount(r.id).toLocaleString('ar-EG')}</span> <small class="sq-rate">· نسبة التسليم ${rateTxt(r.delRate)}</small>
+              <details class="sq-det" data-det="${esc(r.id)}" ${(window.__sqDet || {})[r.id] ? 'open' : ''} ontoggle="(window.__sqDet = window.__sqDet || {})[this.dataset.det] = this.open"><summary>التفاصيل</summary>
               ${sourceChips(r.sources)}
-              ${canViewAll() ? `<button type="button" class="sq-viewbtn" data-view-agent="${esc(r.id)}" data-agent-name="${esc(r.name)}">👁 عرض الأوردرات</button>` : ''}</div></td>
+              ${canViewAll() ? `<button type="button" class="sq-viewbtn" data-view-agent="${esc(r.id)}" data-agent-name="${esc(r.name)}">👁 عرض الأوردرات</button>` : ''}</details></div></td>
             <td class="num sq-metric">${r.total}${r.renewals ? `<small style="display:block;color:#2f7d55" title="أوردرات تجديد بعد اندلفرد">♻️ ${r.renewals} تجديد</small>` : ''}${r.renewedAway ? `<small style="display:block;color:var(--muted)" title="أوردرات ليها ماتسلمتش واتجددت — عمولتها راحت لأوردر التجديد">↪ ${r.renewedAway} اتجدد</small>` : ''}</td>
             <td class="num sq-metric">${r.delivered}</td>
             ${QCOLS.map(([k, c]) => qCell(r, k, c)).join('')}
