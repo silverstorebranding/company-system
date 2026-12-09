@@ -22371,7 +22371,7 @@ table.cs tr.cs-open td{background:#fff7dd}
   const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const BASE = 'https://dry-grass-6a70.bunnyandco11.workers.dev';
-  const DAYS = 14;
+  const DAYS = 7;   // 🐰 آخر أسبوع بس — الأقدم مش محتاجين نرجعله
   const ph10 = v => String(v || '').replace(/\D/g, '').slice(-10);
   const dKey = v => new Date(v).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
   const dl = k => new Date(k + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'short' });
