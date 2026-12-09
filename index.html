@@ -549,7 +549,7 @@ body:has(#vaBanner){padding-top:38px}
     <div id="userbox">
       <select id="whoami" onchange="setWho(this.value)" style="display:none"></select>
     </div>
-    <a class="ib-top" id="ibTop" href="#/inbox"><span class="ic">📥</span><span class="t">الرسايل والمهام<small id="ibTopSub">مفيش جديد</small></span><span class="ib-badge" id="ibBadge"></span></a>
+    <a class="ib-top" id="ibTop" href="#/inbox"><span class="ic">📥</span><span class="t">الرسايل<small id="ibTopSub">مفيش جديد</small></span><span class="ib-badge" id="ibBadge"></span></a>
     <div class="grp fav" id="favGrp"><div class="grp-title">⭐ الأساسي</div>
       <a class="navlink" href="#/squad">🏆 Squad</a>
       <a class="navlink" href="#/qp-upload">📤 رفع الأوردرات</a>
@@ -7798,7 +7798,7 @@ async function exportToSheet(btn) {
     const open = [{ label:'🧩 مشاكل الأوردرات', href:'#/order-issues' }, { label:'✏️ تعديل أوردر موجود', href:'#/order-edit' }, { label:'📊 نسب التسليمات', href:'#/delivery-rates' }]
       .filter(x => !seenHref.has(x.href) && canSee(x.href));
     if(open.length) groups.push({ title:'متاح للكل', items:open });
-    const comm = [{ label:'📨 الرسايل والمهام' + (ibN ? ' (' + ibN + ' جديد)' : ''), href:'#/inbox' }, { label:'🚨 مشاكل بيانات الأوردر', href:'#/urgent' }].filter(x => canSee(x.href));
+    const comm = [{ label:'💬 الرسايل' + (ibN ? ' (' + ibN + ' جديد)' : ''), href:'#/inbox' }, { label:'🚨 مشاكل بيانات الأوردر', href:'#/urgent' }].filter(x => canSee(x.href));
     if(comm.length) groups.unshift({ title:'التواصل', items:comm });
     if(me && me.is_admin) groups.push({ title:'الإدارة', items:[{ label:'⚙️ الحسابات والصلاحيات', href:'#/admin' }] });
     return groups;
@@ -12253,7 +12253,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     return same ? 'النهارده ' + d.toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' }) : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
 
   const S = { items:null, people:null, err:'', missing:false, tab:'in', sending:false,
-              form:{ kind:'task', to:'', title:'', body:'', due:'' } };
+              form:{ kind:'message', to:'', title:'', body:'', due:'' } };
   let known = null;          // ids اللي شفناها قبل كده (عشان مانعملش إشعار مرتين)
   let knownDone = new Set(); // مهام بعتها وعرفنا إنها خلصت
   let started = false, channel = null;
@@ -12340,8 +12340,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     return {
       lost: 0,   // 🐰 bunny lost اتنقل لـ Squad
       unread: L.filter(x => x.to_id === m.id && x.kind === 'message' && !x.read_at).length,
-      openTasks: L.filter(x => x.to_id === m.id && x.kind === 'task' && x.status !== 'done').length,
-      doneUnseen: L.filter(x => x.from_id === m.id && x.kind === 'task' && x.status === 'done' && !x.sender_seen).length,
+      openTasks: 0, doneUnseen: 0,   // 💬 الصفحة بقت رسايل بس — المهام مابقتش بتتعد
     };
   }
   function badge(){
@@ -12604,8 +12603,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
     (S.items || []).filter(x => !isLost(x)).forEach(x => { const pid = peerOf(x); const c = by[pid] = by[pid] || { id:pid, items:[], last:null, unread:0, tasks:0, done:0 };
       c.items.push(x); if(!c.last || new Date(x.created_at) > new Date(c.last.created_at)) c.last = x;
       if(x.to_id === m.id && x.kind === 'message' && !x.read_at) c.unread++;
-      if(x.to_id === m.id && x.kind === 'task' && x.status !== 'done') c.tasks++;
-      if(x.from_id === m.id && x.kind === 'task' && x.status === 'done' && !x.sender_seen) c.done++; });
+    });
     return Object.values(by).sort((a, b) => new Date(b.last.created_at) - new Date(a.last.created_at));
   }
   const snip = x => (x.kind === 'task' ? '✅ ' + (x.title || bodyText(x)) : bodyText(x)).replace(/\s+/g, ' ').slice(0, 60);
@@ -12645,16 +12643,14 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
   }
   function view(){
     const m = me();
-    let h = `<div class="pagehead"><h1>📨 الرسايل والمهام</h1><p>اختار حد من الشمال وكلّمه زي الماسنجر — رسالة أو مهمة. المهمة لازم اللي استلمها يعلّم عليها إنها خلصت.</p></div><div class="ib-wrap cm-wrap">`;
+    let h = `<div class="pagehead"><h1>💬 الرسايل</h1><p>اختار حد وكلّمه.</p></div><div class="ib-wrap cm-wrap">`;
     if(S.missing) return h + `<div class="mono-note">جدول الرسايل لسه مش متعمل في Supabase.${m && m.is_admin ? ' شغّل الكود ده مرة واحدة في Supabase → SQL Editor:' : ' كلّم الأدمن.'}</div>${m && m.is_admin ? `<pre class="ib-sql">${esc(INBOX_SQL)}</pre>` : ''}</div>`;
     if('Notification' in window && Notification.permission === 'default') h += `<div class="ib-perm">🔔 فعّل إشعارات المتصفح عشان يجيلك تنبيه حتى لو إنت في تاب تاني. <button class="ib-btn sm" id="ibPerm">فعّل الإشعارات</button></div>`;
     if(flashMsg) h += `<div class="mono-note" style="${flashOk ? 'background:#e3f3e8;border-color:#a9d8b8;color:#23784a' : ''}">${esc(flashMsg)}</div>`;
     if(S.err) h += `<div class="mono-note">${esc(S.err)}</div>`;
     const c = counts();
-    h += `<div class="ib-tabs" style="margin-top:0"><button class="${S.view === 'chats' ? 'on' : ''}" data-cm-view="chats">💬 المحادثات${c.unread ? `<b>${c.unread}</b>` : ''}</button>
-      <button class="${S.view === 'tasks' ? 'on' : ''}" data-cm-view="tasks">✅ مهامي اللي لسه${c.openTasks ? `<b>${c.openTasks}</b>` : ''}</button>
-      <button class="${S.view === 'sent' ? 'on' : ''}" data-cm-view="sent">📤 مهام بعتها${c.doneUnseen ? `<b>${c.doneUnseen}</b>` : ''}</button>
-      <button data-cm-new style="margin-inline-start:auto">✉️ رسالة / مهمة جديدة (لحد أو للكل)</button></div>`;
+    S.cKind = 'message'; S.form.kind = 'message'; S.view = 'chats';   // 💬 رسايل بس — من غير تابات المهام
+    if(m && m.is_admin) h += `<div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="ib-btn ghost sm" data-cm-new>📢 رسالة للكل</button></div>`;
     if(S.showNew) h += newBox();
     if(!S.items) return h + `<div class="ib-empty">بيحمّل...</div></div>`;
     if(S.view === 'lost') S.view = 'chats';   // 🐰 bunny lost اتنقل لقسم لوحده في Squad
@@ -12693,8 +12689,6 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
       h += `<div class="cm-chat"><div class="cm-head"><button class="ib-btn ghost sm cm-back" data-cm-back>→ رجوع</button><div class="cm-av">${esc(peerName(pid).charAt(0))}</div><b>${esc(peerName(pid))}</b></div>
         <div class="cm-msgs" id="cmMsgs">${thread(pid)}</div>
         <div class="cm-box">
-          <div class="ib-kind" style="margin-bottom:6px"><button type="button" data-cm-kind="message" class="${S.cKind === 'message' ? 'on' : ''}">💬 رسالة</button><button type="button" data-cm-kind="task" class="${S.cKind === 'task' ? 'on' : ''}">✅ مهمة</button></div>
-          ${S.cKind === 'task' ? `<div class="cm-trow"><input id="cmTitle" placeholder="المهمة (مثلاً: كلّمي العملاء اللي في الهولد)" value="${esc(d.title)}"><input type="date" id="cmDue" value="${esc(d.due)}" title="آخر ميعاد (اختياري)"></div>` : ''}
           <div class="cm-send"><textarea id="cmBody" rows="2" placeholder="${S.cKind === 'task' ? 'تفاصيل (اختياري)...' : 'اكتب رسالتك... (Enter يبعت، Shift+Enter سطر جديد)'}">${esc(d.body)}</textarea>
             <button class="ib-btn" id="cmSend" ${S.sending ? 'disabled' : ''}>${S.sending ? '...' : 'ابعت ➤'}</button></div>
         </div></div>`;
@@ -12703,8 +12697,7 @@ makeAccounts({ route:'accounts-socky', table:'accounts_entries_socky', icon:'�
   }
   function newBox(){
     const f = S.form;
-    return `<div class="card"><h3>✉️ ابعت جديد</h3><div class="ib-compose">
-      <div><label>النوع</label><div class="ib-kind"><button type="button" data-ib-kind="task" class="${f.kind === 'task' ? 'on' : ''}">✅ مهمة</button><button type="button" data-ib-kind="message" class="${f.kind === 'message' ? 'on' : ''}">💬 رسالة</button></div></div>
+    return `<div class="card"><h3>📢 رسالة</h3><div class="ib-compose">
       <div><label for="ibTo">لمين</label><select id="ibTo"><option value="">— اختار —</option><option value="*" ${f.to === '*' ? 'selected' : ''}>📢 للكل</option>
         ${(S.people || []).map(p => `<option value="${esc(p.id)}" ${f.to === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
       ${f.kind === 'task' ? `<div><label for="ibDue">آخر ميعاد (اختياري)</label><input type="date" id="ibDue" value="${esc(f.due)}"></div><div class="full"><label for="ibTitle">المهمة</label><input id="ibTitle" value="${esc(f.title)}"></div>` : ''}
