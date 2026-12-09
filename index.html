@@ -15940,7 +15940,15 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const X = S.sum, fT = v => { const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
     if(!X.total) return `<div class="up-msg ok" style="font-size:16px">👌 مفيش أوردرات جديدة محتاجة تترفع دلوقتي.</div>`;
     return `<div class="up-msg ok" style="line-height:1.7">
-      <div style="font-size:19px;font-weight:800">📥 ${X.total} أوردر جاهزين للرفع</div>
+      ${(() => {
+        // 🧮 تقسيم الأوردرات اللي جت (لايف) — كل أوردر في خانة واحدة بس فالمجموع = العدد اللي جه
+        const R = S.rows || [], c = { up:0, ready:0, prob:0, wait:0, fixed:0, pp:0 };
+        R.forEach(r => { if(r.serial) c.up++; else if(isPPArea(r)) c.pp++; else if(isReady(r)) c.ready++; else if(urgWait(r)) c.fixed++; else if(r.urgent && r.urgent.status === 'open') c.wait++; else c.prob++; });
+        const chip = (t, n, col) => n ? `<span style="background:#fff;border:1.5px solid ${col};color:${col};border-radius:14px;padding:3px 12px;font-size:14.5px;font-weight:700">${t} <b>${n}</b></span>` : '';
+        return `<div style="font-size:19px;font-weight:800">📥 جه ${R.length} أوردر</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px;align-items:center">${[chip('✅ هيترفع', c.ready, '#2f7d55'), chip('⚠️ فيهم مشاكل', c.prob, '#c0392b'), chip('📨 مستنيين خدمة العملاء يصلّحوهم', c.wait, '#b7791f'),
+            chip('🏆 اتصلّحوا ومستنيين الضم', c.fixed, '#23784a'), chip('🛵 مناديب الدفع المقدم', c.pp, '#6b46c1'), chip('✔ اترفعوا', c.up, '#555')].filter(Boolean).join('<span style="color:#888">+</span>')}
+            <span style="color:#555;font-size:14px">= ${R.length}</span></div>`; })()}
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">${X.per.map(([k, n]) => `<span style="background:#fff;border:1px solid #a9d8b8;border-radius:14px;padding:2px 11px;font-size:14px;color:#1f3d36">${esc(k)} <b>${n}</b></span>`).join('')}</div>
       ${X.oldN ? `<div style="font-size:14px">⏳ منهم <b>${X.oldN}</b> من قبل النهارده ولسه ماترفعوش
         <div style="font-size:13.5px;padding-inline-start:22px">• من امبارح بس: <b>${X.oldY ?? '—'}</b> &nbsp; • أقدم من امبارح: <b>${X.oldOlder ?? '—'}</b></div></div>` : ''}
