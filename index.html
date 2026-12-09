@@ -14922,7 +14922,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   // ⏸️ الأوردرات المؤجلة = اللي اتمسحت من QP بسبب "اتأجل" ولسه ماترفعتش تاني
   // (من صفحة "مسح بوالص مؤجلة" أو من "الجاهزين ← امسح الباقي")
   const DEFER_REASONS = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش']);
-  const isDeferred = x => x && DEFER_REASONS.has(x.reason) && !x.restored;
+  // بيبدأ من يوم ما قسم المؤجلة اتعمل (9 ديسمبر) — اللي اتمسح قبل كده موجود في ♻️ رجّع اللي اتمسح
+  const DEFER_SINCE = '2026-12-08T22:00:00Z';
+  const isDeferred = x => x && DEFER_REASONS.has(x.reason) && !x.restored && String(x.at || '') >= DEFER_SINCE;
   // السجل بيتقص لـ 500 — بس المؤجلين اللي لسه ماترفعوش مابيتشالوش أبدًا
   function trimDelLog(L){ let n = 0; return L.filter(x => isDeferred(x) || ++n <= 500); }
   async function loadDelLog(){
