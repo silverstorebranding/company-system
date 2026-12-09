@@ -22413,7 +22413,7 @@ table.cs tr.cs-open td{background:#fff7dd}
       ${l.cart ? `<div class="bl-r">🛒 ${esc(l.cart)}</div>` : ''}
       <div class="bl-r bl-m">${Number(l.total) ? '💰 ' + Number(l.total).toLocaleString('ar-EG') + ' ج · ' : ''}🧭 ${esc(X.names[l.lp] || l.lp || '')} · 🕒 ${esc(tm(l.ts))}</div>
       <div class="bl-a"><a class="sq-btn sm ghost" href="tel:${esc(p)}" data-blfu="${esc(p)}">📞 اتصال</a><a class="sq-btn sm ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-blfu="${esc(p)}">💬 واتساب</a><button class="sq-btn sm" data-blnew="${esc(p)}">➕ أوردر جديد Bunny</button>
-      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}">♻️ جددت الطلب</button>`}</div></div>`;
+      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}" title="بيفتح أوردر جديد تحت مصدر bunny lost">♻️ جددت الطلب (bunny lost)</button>`}</div></div>`;
   }
   function draw(){
     const el = document.getElementById('sq-bl'); if(!el) return;
@@ -22456,10 +22456,10 @@ table.cs tr.cs-open td{background:#fff7dd}
     const f = e.target.closest('[data-blf]'); if(f){ X.f = f.dataset.blf; return draw(); }
     if(e.target.closest('[data-blre]')) return load();
     const u = e.target.closest('[data-blfu]'); if(u){ mark(u.dataset.blfu, 'called'); return; }
-    const r = e.target.closest('[data-blren]'); if(r){ mark(r.dataset.blren, 'renew'); return; }
-    const o = e.target.closest('[data-blnew]'); if(o){
-      const l = (X.leads || []).find(x => ph10(x.phone) === ph10(o.dataset.blnew)); if(!l) return;
-      mark(l.phone, 'called');
+    // ♻️ جددت الطلب = بتسجّل التجديد كأوردر في Squad تحت مصدر bunny lost (نفس فورم الأوردر الجديد)
+    const o = e.target.closest('[data-blnew],[data-blren]'); if(o){
+      const ren = o.hasAttribute('data-blren'), l = (X.leads || []).find(x => ph10(x.phone) === ph10(ren ? o.dataset.blren : o.dataset.blnew)); if(!l) return;
+      mark(l.phone, ren ? 'renew' : 'called');
       if(typeof Squad === 'undefined' || !Squad.openNewOrder) return alert('Squad مش متاح.');
       Squad.openNewOrder({ brand:'bunny', page_name:'bunny lost', customer_name:l.name || '', customer_phone:String(l.phone || ''), customer_address:l.gov || '', amount:Number(l.total) || '', order_details:l.cart || '' });
     }
