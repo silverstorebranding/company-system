@@ -3676,7 +3676,7 @@ const Squad = (function(){
       { key:'new-order', label:'أوردر جديد' },
       { key:'urgent', label:'🚨 مشاكل بيانات الأوردر (عاجل) <span class="ib-badge" id="sqUrgBadge"></span>' },
       { key:'leaderboard', label:'ترتيب الـSquad' },
-      { key:'search', label:'🔎 دوّر برقم العميل' },
+      { key:'search', label:'🔎 دوّر بالاسم أو الموبايل' },
       { key:'office', label:'🏢 عمولة المكتب' },
       { key:'go:order-edit', label:'✏️ تعديل أوردر موجود' },
       { key:'go:order-issues', label:'🧩 مشاكل الأوردرات' },
@@ -24168,8 +24168,14 @@ table.cs input{height:28px}
   const R = { q:'', busy:false, list:null, err:'', names:null, open:{}, f:'all' };
   async function names(){ if(R.names) return R.names; const { data } = await sb().from('profiles').select('id, full_name, username'); R.names = {}; (data || []).forEach(p => R.names[p.id] = p.full_name || p.username || '—'); return R.names; }
   const hit = (v, k) => dig(v).includes(k);
+  // 🔤 بحث بالاسم: بنوحّد الألف والتاء المربوطة والياء عشان "اسراء" تلاقي "إسراء"
+  const nA = v => String(v || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').toLowerCase().trim();
+  const nameHit = (v, w) => { const n = nA(v); return w.every(x => n.includes(x)); };
+  const likeName = w => '%' + w.join('%') + '%';
   async function search(){
-    const d = dig(R.q); if(d.length < 6){ R.err = 'اكتب 6 أرقام على الأقل من رقم العميل.'; R.list = null; return draw(); }
+    const d = dig(R.q), txt = String(R.q || '').replace(/[0-9٠-٩+\-\s]/g, '');
+    if(txt.length >= 2) return searchName();
+    if(d.length < 6){ R.err = 'اكتب 6 أرقام على الأقل من الموبايل، أو حرفين على الأقل من الاسم.'; R.list = null; return draw(); }
     const k = d.length >= 9 ? d.slice(-9) : d; R.busy = true; R.err = ''; draw();
     const L = [];
     try{
@@ -24179,6 +24185,30 @@ table.cs input{height:28px}
       let sq = RR ? (RR.squad || []) : null, eo = RR ? (RR.easy || []) : null;
       if(!sq){ const r = await sb().from('orders').select('*').ilike('customer_phone', '%' + k + '%').order('created_at', { ascending:false }).limit(100); sq = r.data || []; }
       if(!eo){ try{ const r = await sb().from('easy_orders').select('*').ilike('payload->>phone', '%' + k + '%').order('seq', { ascending:false }).limit(100); eo = r.data || []; }catch(e){ eo = []; } }
+      await collect(L, N, sq, eo, o => hit(o.phone, k) || hit(o.phone2, k));
+      L.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+      R.list = L; R.open = {}; if(L.length === 1) R.open[L[0].id] = true;
+    }catch(e){ R.err = e.message; R.list = null; }
+    R.busy = false; draw();
+  }
+  async function searchName(){
+    const w = nA(R.q).split(' ').filter(Boolean); R.busy = true; R.err = ''; draw();
+    const L = [];
+    try{
+      const N = await names();
+      // الاسم ممكن يتكتب بأكتر من شكل (أ/ا ، ة/ه) فبندوّر بالكلمة من غير أول حرف لو فيه همزة
+      const core = w.map(x => x.replace(/^ا/, '_').replace(/ه$/, '_').replace(/ي$/, '_'));
+      const [a, b] = await Promise.all([
+        sb().from('orders').select('*').ilike('customer_name', likeName(core)).order('created_at', { ascending:false }).limit(150),
+        sb().from('easy_orders').select('*').ilike('payload->>full_name', likeName(core)).order('seq', { ascending:false }).limit(150).then(r => r, () => ({ data:[] }))]);
+      if(a.error) throw a.error;
+      await collect(L, N, (a.data || []).filter(o => nameHit(o.customer_name, w)), ((b && b.data) || []).filter(x => nameHit((x.payload || {}).full_name || (x.payload || {}).name, w)), o => nameHit(o.name, w));
+      L.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+      R.list = L; R.open = {}; if(L.length === 1) R.open[L[0].id] = true;
+    }catch(e){ R.err = e.message; R.list = null; }
+    R.busy = false; draw();
+  }
+  async function collect(L, N, sq, eo, match){
       sq.forEach(o => L.push({ id:'s' + o.id, src:'🏆 Squad', at:o.created_at, name:o.customer_name, phone:o.customer_phone, address:o.customer_address, city:o.city, contents:[o.order_type, o.order_details, o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' — '),
         amount:o.amount, status:ST[o.status] || o.status || '⏳ قيد التنفيذ', by:N[o.agent_id] || '', page:o.page_name, notes:o.notes }));
       eo.forEach(x => { const o = x.payload || {}, e = o.__edit || {};
@@ -24188,15 +24218,11 @@ table.cs input{height:28px}
       // 2) سجل الرفع على QP + البوالص الممسوحة والمؤجلة (فيهم رقم الشحنة)
       const { data:kv } = await sb().from('app_kv').select('key, value').in('key', ['up_history', 'qp_deleted_log']);
       const K = {}; (kv || []).forEach(r => K[r.key] = r.value || {});
-      ((K.up_history || {}).list || []).forEach(h => (h.orders || []).forEach(o => { if(hit(o.phone, k) || hit(o.phone2, k))
+      ((K.up_history || {}).list || []).forEach(h => (h.orders || []).forEach(o => { if(match(o))
         L.push({ id:'u' + o.serial + h.at, src:'🚚 اترفع على QP', at:h.at, serial:o.serial, name:o.name, phone:o.phone, address:o.address, city:o.city, contents:o.contents, amount:o.amount, notes:o.notes, by:h.by || '' }); }));
-      ((K.qp_deleted_log || {}).list || []).forEach(o => { if(hit(o.phone, k))
+      ((K.qp_deleted_log || {}).list || []).forEach(o => { if(match(o))
         L.push({ id:'d' + o.serial + o.at, src:o.restored ? '♻️ اتمسح ورجع' : /مؤجل|يترفع تاني/.test(o.reason || '') ? '⏸️ مؤجل' : '🗑️ اتمسح من QP', at:o.at, serial:o.serial, name:o.name, phone:o.phone, address:o.address, city:o.city,
           contents:o.contents, amount:o.amount, notes:o.notes, status:o.reason, by:o.by || '' }); });
-      L.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
-      R.list = L; R.open = {}; if(L.length === 1) R.open[L[0].id] = true;
-    }catch(e){ R.err = e.message; R.list = null; }
-    R.busy = false; draw();
   }
   function draw(){
     const el = document.getElementById('sq-search'); if(!el) return;
@@ -24208,8 +24234,8 @@ table.cs input{height:28px}
     const money = v => v != null && v !== '' && !isNaN(Number(v)) ? Number(v).toLocaleString('ar-EG') + ' ج' : (v || '');
     const f = (l, v) => v != null && v !== '' ? `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line,#ddd)"><span style="min-width:110px;color:var(--muted,#777)">${l}</span><b style="white-space:pre-wrap;font-weight:600">${v}</b></div>` : '';
     el.innerHTML = `<div class="sq-tablecard" style="margin:0 0 12px;padding:10px 12px">
-      <form id="sqsF" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:15px">🔎 دوّر برقم العميل في كل الأوردرات</b>
-        <input id="sqsQ" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(R.q)}" style="flex:1;min-width:180px;padding:9px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit;direction:ltr;text-align:left">
+      <form id="sqsF" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:15px">🔎 دوّر بالاسم أو الموبايل في كل الأوردرات</b>
+        <input id="sqsQ" type="search" placeholder="اسم العميل أو 01xxxxxxxxx" value="${esc(R.q)}" dir="auto" style="flex:1;min-width:180px;padding:9px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit">
         <button type="submit" class="sq-btn pri" style="padding:8px 16px" ${R.busy ? 'disabled' : ''}>${R.busy ? '⏳' : 'دوّر'}</button>${all ? '<button type="button" class="sq-btn" id="sqsX" style="padding:8px 12px">✕</button>' : ''}</form>
       <div style="font-size:12px;color:var(--muted,#777);margin-top:4px">بيدوّر في: Squad · EasyOrders · سجل الرفع على QP (برقم الشحنة) · البوالص الممسوحة والمؤجلة</div>
       ${R.err ? `<div style="color:#b3261e;font-size:13px;margin-top:6px">⚠️ ${esc(R.err)}</div>` : ''}
@@ -24225,7 +24251,7 @@ table.cs input{height:28px}
             ${f('👤 العميل', esc(o.name))}${f('📞 الموبايل', `<span dir="ltr">${esc(o.phone)}</span>`)}${f('📍 العنوان', esc(o.address))}${f('🏙️ المحافظة', esc(o.city))}
             ${f('📦 رقم الشحنة', o.serial ? `<span dir="ltr">${esc(o.serial)}</span>` : '')}${f('🧭 الصفحة', esc(o.page))}${f('🛒 الطلب', esc(o.contents))}${f('💰 السعر', esc(money(o.amount)))}
             ${f('📌 الحالة', esc(o.status))}${f('📝 ملاحظات', esc(o.notes))}${f('👩‍💼 بواسطة', esc(o.by))}${f('🕒 الوقت', esc(dt(o.at)))}</div>` : ''}</div>`; }).join('')
-        : '<div style="margin-top:8px;color:var(--muted,#777)">مفيش أوردرات بالرقم ده في أي مكان في السيستم.</div>') : ''}
+        : '<div style="margin-top:8px;color:var(--muted,#777)">مفيش أوردرات بالاسم أو الرقم ده في أي مكان في السيستم.</div>') : ''}
     </div>`;
     el.querySelector('#sqsF').onsubmit = e => { e.preventDefault(); R.q = el.querySelector('#sqsQ').value; R.f = 'all'; search(); };
     const x = el.querySelector('#sqsX'); if(x) x.onclick = () => { R.q = ''; R.list = null; R.err = ''; draw(); };
