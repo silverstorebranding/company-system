@@ -874,7 +874,7 @@ const EXP_ITEMS=[
   {k:'ship_del', g:'var',   l:'🚚 شحن التسليمات',                     how:'الفعلي من QP لكل أوردر'},
   {k:'undel_ship', g:'var', l:'💔 شحن البايظ (Undelivered)',          unit:'ج للأوردر'},
   {k:'ship_ret', g:'var',   l:'↩️ شحن المرتجعات',                     how:'الفعلي من QP'},
-  {k:'comm',     g:'var',   l:'🏆 عمولة البنات (Squad)',              how:'من Squad تلقائي'},
+  {k:'comm',     g:'var',   l:'🏆 عمولة خدمة العملاء (Squad)',              how:'من Squad تلقائي'},
   {k:'waste_pct',g:'var',   l:'💔 هوالك',                             unit:'% من المبيعات'},
   {k:'branch_pct',g:'var',  l:'🏬 بضاعة الفرع (مبيعات المكتب)',       unit:'% من مبيعات الفرع'},
   {k:'other',    g:'var',   l:'🧾 أخرى',                              how:'بتتكتب بالإيد في 💰 الأرباح'},
@@ -1565,7 +1565,7 @@ function prBuildTable(pfx){
   const ss =autoRow('🧾 نثريات وتشغيل مكتب','ops');
   const rt =autoRow('🏢 إيجار مكتب','rent');
   const ut =autoRow('💡 كهربا ونت وباقات','utils');
-  const cm =autoRow('🏆 عمولة البنات (Squad)'+(prCommTotal==null?' ⏳':''),'comm');
+  const cm =autoRow('🏆 عمولة خدمة العملاء (Squad)'+(prCommTotal==null?' ⏳':''),'comm');
   const ws =autoRow('💔 هوالك (0.25% من المبيعات)'+sfx,'waste');
   const cg =autoRow('📦 تكلفة البضاعة'+sfx,'cogs');
 
@@ -1702,7 +1702,7 @@ const PR_GUIDE_GROUPS=[
 ];
 const PR_GUIDE_ROWS=[
   ['cogs','📦 تكلفة البضاعة'],['shipDel','🚚 شحن التسليمات'],['shipUndel','💔 شحن بايظ'],['shipRet','↩️ شحن المرتجعات'],
-  ['ads','📢 الإعلانات'],['salaries','👥 الرواتب'],['comm','🏆 عمولة البنات'],['rent','🏢 الإيجار'],['software','💻 برامج'],
+  ['ads','📢 الإعلانات'],['salaries','👥 الرواتب'],['comm','🏆 عمولة خدمة العملاء'],['rent','🏢 الإيجار'],['software','💻 برامج'],
   ['ops','🧾 نثريات وتشغيل مكتب'],['utils','💡 كهربا ونت وباقات'],['waste','💔 هوالك'],['easy','🚚 شحن إيزي أوردر'],['other','🧾 أخرى (يدوي)']];
 window.__gCalc={};
 const prGVal=(b,k)=>{const col=prRealCols.find(x=>x.key===b)||{}; if(k==='ads'||k==='other'||k==='easy') return prMan(k,b); if(k==='adsTax') return prMan('ads',b)*PR_ADS_TAX; return +col[k]||0;};
@@ -1758,7 +1758,7 @@ function prGuideHow(G,k,c,C){
     case 'software': return fx(PR_FIXED.software);
     case 'ops': return fx(PR_FIXED.ops);
     case 'utils': return fx((+PR_FIXED.power||0)+(+PR_FIXED.net||0)+(+PR_FIXED.mobile||0))+' — كهربا '+f(+PR_FIXED.power||0)+' + نت '+f(+PR_FIXED.net||0)+' + باقات '+f(+PR_FIXED.mobile||0);
-    case 'comm': return inFx.length?`إجمالي عمولة البنات في الفترة ${f(C.COMM)} ج × نصيب ${pct}`+(prCommTotal==null?' (⏳ لسه بتتجاب)':''):'Bloom مش بيشيل من العمولة';
+    case 'comm': return inFx.length?`إجمالي عمولة خدمة العملاء في الفترة ${f(C.COMM)} ج × نصيب ${pct}`+(prCommTotal==null?' (⏳ لسه بتتجاب)':''):'Bloom مش بيشيل من العمولة';
     case 'waste': return `0.25% × المبيعات ${f(c.revenue)}`;
     case 'other': return 'اللي اتكتب يدوي في الجدول الأساسي';
     case 'easy': return 'اللي اتكتب في صف 🚚 شحن إيزي أوردر في الجدول الأساسي';
@@ -10273,7 +10273,7 @@ textarea.eod-in{resize:vertical;min-height:70px}
     S.autoBusy = false; draw();
   }
   function autoHtml(){
-    if(S.autoBusy && !S.auto) return '<p class="none">⏳ بيجيب أوردرات البنات من Squad...</p>';
+    if(S.autoBusy && !S.auto) return '<p class="none">⏳ بيجيب أوردرات خدمة العملاء من Squad...</p>';
     const A = S.auto; if(!A) return '';
     if(A.err) return `<div class="eod-msg err">مقدرناش نجيب أوردرات Squad: ${esc(A.err)}</div>`;
     if(!A.length) return '<p class="none">مفيش أوردرات في Squad اليوم ده.</p>';
@@ -18808,7 +18808,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     const myTot = Object.values(S.q).reduce((a, n) => a + num(n), 0);
     h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${esc(it.id)}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true, allZ: C.k === 'pickup' });
     const p = Object.values(S.mine.posted || {}).reduce((a, x) => a + num(x), 0);
-    h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>${admin ? `<button class="ish-btn ${C.dir < 0 ? 'red' : 'ok'}" data-ish="postall" ${S.busy ? 'disabled' : ''} title="بيجمع اللي كتبته كل البنات في اليوم ده ويسجّله في المخزن">${C.post} — كل البنات</button>` : ''}
+    h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>${admin ? `<button class="ish-btn ${C.dir < 0 ? 'red' : 'ok'}" data-ish="postall" ${S.busy ? 'disabled' : ''} title="بيجمع اللي كتبه كل الموظفين في اليوم ده ويسجّله في المخزن">${C.post} — الكل</button>` : ''}
       <span>إجمالي اللي كتبتيه: <b id="ishMyTot">${fmt(myTot)}</b> قطعة</span>${S.dirty ? '<span style="color:#b3423a;font-weight:700">● فيه تغيير مش محفوظ</span>' : ''}${p ? `<span style="color:#2f7d55;font-size:13px">✔ اترحّل منه ${fmt(p)}</span>` : ''}</div>`;
     return h;
   }
@@ -23107,9 +23107,9 @@ table.cs input{height:28px}
       const F = W.pr.F || {}, Ac = W.pr.A || {};
       const pick = (o, re) => Object.entries(o).filter(([l]) => re.test(l)).reduce((a, [, v]) => a + v, 0);
       const part = o => ({ rev:pick(o, /^📥 مبيعات/), ship:pick(o, /شحن/), cogs:pick(o, /^📦 تكلفة البضاعة/), ads:pick(o, /^📢 إعلانات|ضرايب إعلانات/), waste:pick(o, /هوالك/),
-        fixed:pick(o, /الرواتب|عمولة البنات|برامج|نثريات|إيجار|كهربا/), other:0 });
+        fixed:pick(o, /الرواتب|عمولة البنات|عمولة خدمة العملاء|برامج|نثريات|إيجار|كهربا/), other:0 });
       const pf = part(F), pa = part(Ac);
-      const known = /^📥 مبيعات|شحن|تكلفة البضاعة|هوالك|الرواتب|عمولة البنات|برامج|نثريات|إيجار|كهربا|نسبة|إجمالي التكاليف|صافي الربح|أوردرات|منها مبيعات|^📢 إعلانات|ضرايب إعلانات/;
+      const known = /^📥 مبيعات|شحن|تكلفة البضاعة|هوالك|الرواتب|عمولة البنات|عمولة خدمة العملاء|برامج|نثريات|إيجار|كهربا|نسبة|إجمالي التكاليف|صافي الربح|أوردرات|منها مبيعات|^📢 إعلانات|ضرايب إعلانات/;
       pf.other = Object.entries(F).filter(([l]) => !known.test(l)).reduce((a, [, v]) => a + v, 0);
       const mins = [['📦', 'تكلفة البضاعة', pf.cogs, `بتاعة اللي اتسلم ${J(pa.cogs)} + المتوقع ${J(pf.cogs - pa.cogs)}`], ['🚚', 'الشحن', pf.ship, `تسليمات وبايظ ومرتجع: فعلي ${J(pa.ship)} + متوقع ${J(pf.ship - pa.ship)}`],
         ['📣', 'الإعلانات', pf.ads, 'من Meta للشهر ده'], ['🏢', 'مرتبات وعمولات وإيجار وبرامج', pf.fixed, 'من 🧾 مراجعة المصاريف تحت: الشهري ÷ 30 × الأيام اللي فاتت'],
@@ -23679,7 +23679,7 @@ table.cs input{height:28px}
         ${row('🚫 اتلغى', t => t.cancel, 'color:#b3261e')}
       </tbody></table></div>
       ${D.some(d => C[d] && C[d].err) ? `<div style="font-size:12px;color:#b3261e;margin-top:4px">⚠️ ${esc(D.map(d => C[d] && C[d].err).filter(Boolean)[0])}</div>` : ''}
-      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">أوردرات البنات (من غير الأدمن) · المتابعة والتجديد من سجل 🎯 أيام تحت الهدف — نفس أرقام التقرير اليومي.</div></div>`;
+      <div style="font-size:11.5px;color:var(--muted);margin-top:4px">أوردرات خدمة العملاء (من غير الأدمن) · المتابعة والتجديد من سجل 🎯 أيام تحت الهدف — نفس أرقام التقرير اليومي.</div></div>`;
     el.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { week = b.dataset.ds === '1'; try{ localStorage.setItem('sq_daysum_week', week ? '1' : ''); }catch(e){} draw(); days().forEach(get); });
   }
   function mount(){ draw(); days().forEach(get); }
@@ -24230,7 +24230,7 @@ table.cs input{height:28px}
           body:`🎁 حققتي شريحة ${ar(r.won[0])} أوردر يوم ${dTxt}\n✅ اتسلم ${ar(r.d)} من ${ar(r.n)} أوردر (${ar(r.rate)}%)\n💰 ${prev ? `اتضافلك ${ar(add)} ج كمان (البونص بقى ${ar(r.won[1])} ج)` : `اتضافلك ${ar(r.won[1])} ج بونص`}${entry ? ' في مرتب الشهر' : ''}.\nكمّلي كده 💪` }); }catch(e){}
         n++;
       }
-      B.aw = fresh; if(n) B.ok = `🎁 اتسجل ${ar(n)} بونص جديد واتبعت رسايل للبنات.`;
+      B.aw = fresh; if(n) B.ok = `🎁 اتسجل ${ar(n)} بونص جديد واتبعت رسايل لخدمة العملاء.`;
     }catch(e){ B.err = 'البونص التلقائي ماكملش: ' + (e.message || e); }
     B.auto = false; return n;
   }
@@ -24275,15 +24275,15 @@ table.cs input{height:28px}
         <li>الالتزام بجودة المتابعة وتقليل الأوردرات الملغاة والمرتجعة.</li></ol>
         <div class="db-note">🚀 البونص شغال من ${new Date(START + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' })}.<br>⚙️ السيستم بيحسبها لكل يوم لوحده: أوردرات اليوم اللي اتسلمت ← الشريحة، بشرط نسبة تسليمات اليوم ده توصل <b>60% للأطفال</b> 🧸 و <b>40% للإيطالي</b> 💍 (ولو اليوم فيه الاتنين بتتحسب بالنسبة). أول ما اليوم يتحقق البونص بيتضاف في المرتب وبيوصلك رسالة 📨.</div></details>
       ${B.err ? `<div class="db-msg err">⚠️ ${esc(B.err)}</div>` : ''}${B.ok ? `<div class="db-msg ok">${esc(B.ok)}</div>` : ''}
-      ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل البنات</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
+      ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل خدمة العملاء</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
         <label class="db-sw"><input type="checkbox" id="dbAuto" ${B.cfg.off ? '' : 'checked'}><span></span> البونص التلقائي ${B.cfg.off ? 'مقفول' : 'شغال'}</label>
         <button class="sqd-btn" id="dbRe">${B.busy ? '⏳' : '🔄'} حدّث</button></div>` : ''}`;
     if(!B.orders){ el.innerHTML = h + `<div class="sq-loading">${B.busy ? '⏳ بيحسب البونص...' : ''}</div></div>`; return wire(el); }
     if(B.who === '*'){
       const P = people.map(u => { const L = all.filter(r => r.uid === u), W = L.filter(r => r.won); return { u, L, W, amt:W.reduce((s, r) => s + r.won[1], 0), best:W.reduce((m, r) => Math.max(m, r.won[0]), 0), pend:L.filter(r => r.pot && !r.won && r.day >= cairoDay(Date.now() - 12 * 864e5)).length }; })
-        .sort((a, b) => b.amt - a.amt || b.best - a.best);
+        ;   // من غير ترتيب — بالاسم
       h += `<div class="db-cards">${P.map((p, i) => `<div class="db-card${p.amt ? ' win' : ''}" style="--i:${i}" data-dbwho="${esc(p.u)}">
-        <div class="db-card-h"><b>${i === 0 && p.amt ? '🥇 ' : i === 1 && p.amt ? '🥈 ' : i === 2 && p.amt ? '🥉 ' : ''}${esc(B.names[p.u] || '—')}</b><span class="db-amt2">${ar(p.amt)} ج</span></div>
+        <div class="db-card-h"><b>${esc(B.names[p.u] || '—')}</b><span class="db-amt2">${ar(p.amt)} ج</span></div>
         <div class="db-card-s">🎯 ${ar(p.W.length)} يوم اتحقق${p.best ? ` · أعلى شريحة ${ar(p.best)}` : ''}${p.pend ? ` · ⏳ ${ar(p.pend)} يوم مستني التسليمات` : ''}</div></div>`).join('') || '<p style="color:var(--muted)">مفيش أوردرات الشهر ده.</p>'}</div>`;
     } else {
       const L = mine.slice().sort((a, b) => b.day.localeCompare(a.day));
@@ -24895,7 +24895,7 @@ table.cs input{height:28px}
     ['📦 Unboxing — فتح الباكدج وعدّ القطع', .15, 'ركّز على "4 قطع بـ 1000" وجودة القماش قريب من الكاميرا'],
     ['💰 ستاتيك العرض (السعر والقطع كبير وواضح)', .15, '"3 قطع بـ 728 بدل 837" — "اطلب 4 والشحن علينا"'],
     ['🎠 كاروسيل الألوان والأشكال والمقاسات', .10, 'كل كارت شكل + المقاس من كام لكام'],
-    ['⭐ ريفيوهات العملاء (سكرين شوت واتساب)', .10, 'من البنات في خدمة العملاء — بعد إذن العميلة'],
+    ['⭐ ريفيوهات العملاء (سكرين شوت واتساب)', .10, 'من خدمة العملاء — بعد إذن العميلة'],
     ['🔥 ترند / ريلز بصوت ترند', .05, 'تجربة — لو كسب بيتعمله نسخ'],
   ];
   const DEF = { sales:10000000, net:2000000, cpaUp:15, salary:8000, stockDays:15, delivDays:3, staff:5, cap:100, share:{} };   // 📦 التجهيز: 5 موظفات بيجهزوا 500 أوردر في اليوم (خدمة العملاء بتكفي)
