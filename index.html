@@ -15141,6 +15141,73 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     catch(e){ S.msg = 'مقدرتش أحفظ: ' + e.message; S.msgErr = true; }
     S.deferBusy = false; draw();
   }
+  /* 📋 لصق أوردرات مؤجلة من شيت عندك (Excel / Google Sheets): كوبي الصفوف (ومعاهم صف العناوين لو موجود) والصق
+     العناوين بتتعرف لوحدها (الاسم / الموبايل / العنوان / المحافظة / المحتوى / السعر / notes / رقم الشحنة) — ولو مفيش عناوين بنخمّن من شكل كل خانة */
+  const PASTE_COLS = [
+    ['serial', /شحن|بوليص|serial|awb|tracking|كود/i], ['phone2', /موبايل\s*2|تاني|phone\s*2|رقم\s*2/i], ['phone', /موبايل|تليفون|هاتف|رقم|phone|mobile/i],
+    ['name', /اسم|عميل|name|customer/i], ['city', /محافظ|مدينة|city|gov/i], ['address', /عنوان|address/i],
+    ['contents', /محتوى|منتج|طلب|contents|product|item/i], ['amount', /سعر|مبلغ|اجمالي|إجمالي|total|price|amount|cod/i], ['notes', /note|ملاحظ|مصدر|براند/i]];
+  function parsePaste(txt){
+    const lines = String(txt || '').replace(/\r/g, '').split('\n').filter(l => l.trim());
+    if(!lines.length) return [];
+    const cells = lines.map(l => l.split('\t').map(c => c.trim()));
+    let map = null;
+    const h = cells[0], hm = {};
+    h.forEach((c, i) => { if(!c || /^\d[\d\s.,]*$/.test(c)) return; const k = (PASTE_COLS.find(([k, re]) => re.test(c) && !(k in hm)) || [])[0]; if(k) hm[k] = i; });
+    if(Object.keys(hm).length >= 2 && ('phone' in hm || 'name' in hm)){ map = hm; cells.shift(); }
+    const isPh = v => /^(\+?20|0)?1[0125]\d{8}$/.test(String(v).replace(/\D/g, '').replace(/^0020/, ''));
+    return cells.map((r, i) => {
+      let o = {};
+      if(map) Object.entries(map).forEach(([k, j]) => { o[k] = r[j] || ''; });
+      else {   // 🔮 مفيش عناوين: نخمّن
+        const used = new Set(), pick = f => { const j = r.findIndex((c, k) => !used.has(k) && c && f(c)); if(j >= 0){ used.add(j); return r[j]; } return ''; };
+        o.phone = pick(isPh);
+        o.serial = pick(c => /^[A-Za-z]{0,4}\d{6,}$/.test(c.replace(/\s/g, '')) && !isPh(c));
+        o.amount = pick(c => /^\d{2,6}([.,]\d+)?$/.test(c.replace(/[ ,ج]/g, '')));
+        const txt = r.map((c, k) => [c, k]).filter(([c, k]) => !used.has(k) && c && /[\u0600-\u06FFa-z]/i.test(c));
+        o.contents = (txt.find(([c]) => /×|x\s*\d|مقاس|قطع|طقم|بيجامة|سلسلة|خاتم/i.test(c)) || [''])[0];
+        const rest = txt.filter(([c]) => c !== o.contents).map(([c]) => c);
+        o.name = rest.find(c => c.split(/\s+/).length <= 4 && c.length <= 30) || '';
+        o.address = rest.filter(c => c !== o.name).sort((a, b) => b.length - a.length)[0] || '';
+      }
+      o.phone = String(o.phone || '').replace(/\D/g, '').replace(/^0020/, '').replace(/^20(?=1)/, '').replace(/^(?=1[0125]\d{8}$)/, '0');
+      o.amount = String(o.amount || '').replace(/[^\d.]/g, '');
+      o.serial = String(o.serial || '').trim() || ('ورقة-' + Date.now().toString(36) + '-' + (i + 1));
+      return o;
+    }).filter(o => o.phone || o.name);
+  }
+  async function deferPasteAdd(){
+    const L = S.deferPaste || []; if(!L.length) return;
+    S.deferBusy = true; draw();
+    try{
+      await loadDelLog();
+      const have = new Set((X.log || []).filter(isDeferred).map(x => String(x.serial))), by = me().full_name || me().username || '', at = new Date().toISOString();
+      const add = L.filter(x => !have.has(String(x.serial))).map(x => ({ serial:String(x.serial), name:x.name || '', phone:x.phone || '', address:x.address || '', city:x.city || '', amount:x.amount || '',
+        notes:x.notes || '', contents:x.contents || '', reason:'🔁 يترفع تاني بسريال جديد', agent:'', by, at, kept_on_qp:true, from_paste:true }));
+      X.log = trimDelLog(add.concat(X.log || []));
+      const { error } = await sbc().from('app_kv').upsert({ key:DEL_LOG_KV, value:{ list:X.log }, updated_at:at, updated_by_name:by });
+      if(error) throw error;
+      S.msg = `📋 اتضاف ${add.length} أوردر من الشيت للأوردرات المؤجلة${L.length - add.length ? ` (${L.length - add.length} كانوا موجودين)` : ''} — دوس ➕ ضم عشان يروحوا لشيت الرفع.`; S.msgErr = false;
+      S.deferPaste = null; S.deferPasteOpen = false;
+    }catch(e){ S.msg = 'ماتضافوش: ' + (e.message || e); S.msgErr = true; }
+    S.deferBusy = false; draw();
+  }
+  function deferPasteHtml(){
+    const P = S.deferPaste, td = 'padding:5px 8px';
+    return `<details ${S.deferPasteOpen ? 'open' : ''} id="upDeferPasteBox" style="margin:0 0 12px;border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px">
+      <summary style="cursor:pointer;font-weight:800">📋 الصق أوردرات مؤجلة من شيت عندك</summary>
+      <p style="margin:8px 0;font-size:13px;color:var(--muted)">من Excel أو Google Sheets: علّم على الصفوف (ومعاهم صف العناوين لو عندك) ← Copy ← والصق هنا. السيستم بيعرف الاسم والموبايل والعنوان والسعر والمحتوى لوحده، وتشوفهم في جدول قبل ما يتضافوا.</p>
+      <textarea id="upDeferPaste" rows="5" placeholder="الصق هنا (Ctrl+V)..." style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px;direction:rtl"></textarea>
+      ${P ? (P.length ? `<div class="up-sheet" style="margin-top:8px"><table><thead><tr><th>#</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>المحافظة</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>رقم الشحنة</th></tr></thead><tbody>
+          ${P.map((x, i) => `<tr${!/^01[0125]\d{8}$/.test(x.phone) || !x.address ? ' style="background:#fff4e5"' : ''}><td style="${td}">${i + 1}</td><td style="${td}">${esc(x.name)}</td><td style="${td};direction:ltr">${esc(x.phone) || '<b style="color:#b3261e">ناقص</b>'}</td>
+            <td style="${td};max-width:240px;white-space:normal">${esc(x.address) || '<small style="color:#b7791f">هدوّر عليه</small>'}</td><td style="${td}">${esc(x.city || '')}</td><td style="${td};max-width:220px;white-space:normal">${esc(x.contents)}</td>
+            <td style="${td}">${esc(x.amount)}</td><td style="${td}">${esc(x.notes || '')}</td><td style="${td};direction:ltr;font-size:12px">${/^ورقة-/.test(x.serial) ? '—' : esc(x.serial)}</td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="up-row" style="margin-top:8px"><button class="up-btn ok" id="upDeferPasteGo" ${S.deferBusy ? 'disabled' : ''}>${S.deferBusy ? '⏳' : `➕ ضيف الـ ${P.length} للأوردرات المؤجلة`}</button><button class="up-btn" id="upDeferPasteX">✕ امسح</button>
+          <span style="font-size:12.5px;color:var(--muted)">الصفوف البرتقالي ناقصها موبايل صح أو عنوان — راجعها في شيت الرفع قبل ما ترفع.</span></div>`
+        : '<div class="up-msg err" style="margin-top:8px">ملقتش أوردرات في اللي اتلصق — اتأكد إنك عامل Copy من الشيت (فيه اسم أو موبايل).</div>') : ''}
+    </details>`;
+  }
   function deferHtml(){
     const L = deferWaiting();
     if(L === null){ loadDelLog().then(draw); return '<div class="card"><p class="up-empty">⏳ بيحمّل الأوردرات المؤجلة...</p></div>'; }
@@ -15148,6 +15215,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         <span class="up-row" style="margin:0"><button class="up-btn" id="upDeferClear" style="border-color:#b3261e;color:#b3261e" ${L.length && !S.deferBusy ? '' : 'disabled'}>🗑️ امسحهم كلهم</button>
         <button class="up-btn ok" id="upDeferMerge" ${L.length && !S.deferBusy ? '' : 'disabled'}>${S.deferBusy ? '⏳ بيجهّز...' : `➕ ضم الأوردرات المؤجلة (${L.length})`}</button></span></h3>
       ${S.msg ? `<div class="up-msg ${S.msgErr ? 'err' : 'ok'}">${esc(S.msg)}</div>` : ''}
+      ${deferPasteHtml()}
       <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">دي أوردرات اتمسحت من QP لإنها ماتجهزتش. لما تدوس "ضم" بتروح لشيت الرفع (📦 الكل) وتترفع <b>بسريال جديد</b>، وبعد ما تترفع بتتشال من هنا.</p>
       ${L.length ? `<div class="up-sheet"><table><thead><tr><th>رقم الشحنة القديم</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>اتأجل</th><th></th></tr></thead><tbody>
         ${L.map(x => `<tr><td style="padding:6px 8px;direction:ltr;font-weight:700">${esc(x.serial)}</td><td style="padding:6px 8px">${esc(x.name)}</td><td style="padding:6px 8px;direction:ltr">${esc(x.phone)}</td>
@@ -17077,6 +17145,11 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upQuickFetch')) $('upQuickFetch').onclick = fetchAllSources;
     if($('upQuickSend')) $('upQuickSend').onclick = sendToQP;
     if($('upDeferMerge')) $('upDeferMerge').onclick = mergeDeferred;
+    if($('upDeferPasteBox')) $('upDeferPasteBox').ontoggle = e => { S.deferPasteOpen = e.target.open; };
+    if($('upDeferPaste')) $('upDeferPaste').onpaste = e => { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); S.deferPaste = parsePaste(t); S.deferPasteOpen = true; draw(); };
+    if($('upDeferPaste')) $('upDeferPaste').onchange = e => { if(e.target.value.trim()){ S.deferPaste = parsePaste(e.target.value); S.deferPasteOpen = true; draw(); } };
+    if($('upDeferPasteGo')) $('upDeferPasteGo').onclick = deferPasteAdd;
+    if($('upDeferPasteX')) $('upDeferPasteX').onclick = () => { S.deferPaste = null; draw(); };
     if($('upDeferClear')) $('upDeferClear').onclick = () => { const L = deferWaiting() || []; if(L.length && confirm(`تمسح الـ ${L.length} أوردر كلهم من الأوردرات المؤجلة؟\n(مش هيترفعوا — بس هيفضلوا في سجل البوالص الممسوحة لو احتجتهم)`)) deferRemove(L.map(x => x.serial)); };
     document.querySelectorAll('[data-deferx]').forEach(b => b.onclick = () => { const L = deferWaiting() || [], x = L.find(y => String(y.serial) === b.dataset.deferx);
       if(x && confirm(`تمسح أوردر ${x.name || ''} (${x.serial}) من الأوردرات المؤجلة؟`)) deferRemove([x.serial]); });
