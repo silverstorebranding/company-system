@@ -15176,6 +15176,31 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       return o;
     }).filter(o => o.phone || o.name);
   }
+  /* 📍 العنوان مش في الشيت؟ بندوّر عليه بالموبايل أو رقم الشحنة في: سجل البوالص الممسوحة ← سجل الرفع على QP ← Squad ← EasyOrders
+     (ولو لقيناه بنكمّل كمان الاسم / المحتوى / السعر / المحافظة اللي ناقصين) */
+  async function fillPasteAddr(L){
+    const need = L.filter(x => !String(x.address || '').trim()); if(!need.length) return;
+    S.deferPasteBusy = true; draw();
+    const bySer = {}, byPh = {}, put = (o, src) => { if(!o || !String(o.address || '').trim()) return; const k = phoneOf(o.phone), sr = String(o.serial || '');
+      const v = { address:o.address, name:o.name, contents:o.contents, amount:o.amount, city:o.city, src };
+      if(sr && !bySer[sr]) bySer[sr] = v; if(k && !byPh[k]) byPh[k] = v; };
+    try{
+      if(X.log === null) await loadDelLog();
+      (X.log || []).forEach(x => put(x, 'سجل البوالص الممسوحة'));
+      try{ const { data } = await sbc().from('app_kv').select('value').eq('key', 'up_history').maybeSingle();
+        ((data && data.value && data.value.list) || []).forEach(h => (h.orders || []).forEach(o => put(o, 'سجل الرفع على QP'))); }catch(e){}
+      const from = new Date(); from.setDate(from.getDate() - 60);
+      const [sq, eo] = await Promise.all([
+        sbc().from('orders').select('customer_name, customer_phone, customer_address, order_details, amount, created_at').gte('created_at', from.toISOString()).order('created_at', { ascending:false }).limit(5000),
+        sbc().from('easy_orders').select('payload, received_at').gte('received_at', from.toISOString()).order('received_at', { ascending:false }).limit(5000)]);
+      (sq.data || []).forEach(o => put({ phone:o.customer_phone, address:o.customer_address, name:o.customer_name, contents:o.order_details, amount:o.amount }, 'Squad'));
+      (eo.data || []).forEach(o => { const p = o.payload || {}; put({ phone:p.phone, address:[p.address, p.government].filter(Boolean).join(' - '), name:p.full_name || p.name, city:p.government }, 'EasyOrders'); });
+    }catch(e){}
+    need.forEach(x => { const v = bySer[String(x.serial)] || byPh[phoneOf(x.phone)]; if(!v) return;
+      x.address = v.address; x.addrFrom = v.src;
+      ['name', 'contents', 'amount', 'city'].forEach(k => { if(!String(x[k] || '').trim() && v[k]) x[k] = String(v[k]); }); });
+    S.deferPasteBusy = false; draw();
+  }
   async function deferPasteAdd(){
     const L = S.deferPaste || []; if(!L.length) return;
     S.deferBusy = true; draw();
@@ -15200,10 +15225,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       <textarea id="upDeferPaste" rows="5" placeholder="الصق هنا (Ctrl+V)..." style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px;direction:rtl"></textarea>
       ${P ? (P.length ? `<div class="up-sheet" style="margin-top:8px"><table><thead><tr><th>#</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>المحافظة</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>رقم الشحنة</th></tr></thead><tbody>
           ${P.map((x, i) => `<tr${!/^01[0125]\d{8}$/.test(x.phone) || !x.address ? ' style="background:#fff4e5"' : ''}><td style="${td}">${i + 1}</td><td style="${td}">${esc(x.name)}</td><td style="${td};direction:ltr">${esc(x.phone) || '<b style="color:#b3261e">ناقص</b>'}</td>
-            <td style="${td};max-width:240px;white-space:normal">${esc(x.address) || '<small style="color:#b7791f">هدوّر عليه</small>'}</td><td style="${td}">${esc(x.city || '')}</td><td style="${td};max-width:220px;white-space:normal">${esc(x.contents)}</td>
+            <td style="${td};max-width:240px;white-space:normal">${x.address ? esc(x.address) + (x.addrFrom ? `<br><small style="color:#2f7d55">📍 من ${esc(x.addrFrom)}</small>` : '') : S.deferPasteBusy ? '<small>⏳ بيدوّر...</small>' : '<small style="color:#b3261e">مش لاقيه — اكتبه في شيت الرفع</small>'}</td><td style="${td}">${esc(x.city || '')}</td><td style="${td};max-width:220px;white-space:normal">${esc(x.contents)}</td>
             <td style="${td}">${esc(x.amount)}</td><td style="${td}">${esc(x.notes || '')}</td><td style="${td};direction:ltr;font-size:12px">${/^ورقة-/.test(x.serial) ? '—' : esc(x.serial)}</td></tr>`).join('')}
         </tbody></table></div>
-        <div class="up-row" style="margin-top:8px"><button class="up-btn ok" id="upDeferPasteGo" ${S.deferBusy ? 'disabled' : ''}>${S.deferBusy ? '⏳' : `➕ ضيف الـ ${P.length} للأوردرات المؤجلة`}</button><button class="up-btn" id="upDeferPasteX">✕ امسح</button>
+        <div class="up-row" style="margin-top:8px"><button class="up-btn ok" id="upDeferPasteGo" ${S.deferBusy || S.deferPasteBusy ? 'disabled' : ''}>${S.deferBusy ? '⏳' : `➕ ضيف الـ ${P.length} للأوردرات المؤجلة`}</button><button class="up-btn" id="upDeferPasteX">✕ امسح</button>
           <span style="font-size:12.5px;color:var(--muted)">الصفوف البرتقالي ناقصها موبايل صح أو عنوان — راجعها في شيت الرفع قبل ما ترفع.</span></div>`
         : '<div class="up-msg err" style="margin-top:8px">ملقتش أوردرات في اللي اتلصق — اتأكد إنك عامل Copy من الشيت (فيه اسم أو موبايل).</div>') : ''}
     </details>`;
@@ -17146,8 +17171,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     if($('upQuickSend')) $('upQuickSend').onclick = sendToQP;
     if($('upDeferMerge')) $('upDeferMerge').onclick = mergeDeferred;
     if($('upDeferPasteBox')) $('upDeferPasteBox').ontoggle = e => { S.deferPasteOpen = e.target.open; };
-    if($('upDeferPaste')) $('upDeferPaste').onpaste = e => { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); S.deferPaste = parsePaste(t); S.deferPasteOpen = true; draw(); };
-    if($('upDeferPaste')) $('upDeferPaste').onchange = e => { if(e.target.value.trim()){ S.deferPaste = parsePaste(e.target.value); S.deferPasteOpen = true; draw(); } };
+    if($('upDeferPaste')) $('upDeferPaste').onpaste = e => { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); S.deferPaste = parsePaste(t); S.deferPasteOpen = true; draw(); fillPasteAddr(S.deferPaste); };
+    if($('upDeferPaste')) $('upDeferPaste').onchange = e => { if(e.target.value.trim()){ S.deferPaste = parsePaste(e.target.value); S.deferPasteOpen = true; draw(); fillPasteAddr(S.deferPaste); } };
     if($('upDeferPasteGo')) $('upDeferPasteGo').onclick = deferPasteAdd;
     if($('upDeferPasteX')) $('upDeferPasteX').onclick = () => { S.deferPaste = null; draw(); };
     if($('upDeferClear')) $('upDeferClear').onclick = () => { const L = deferWaiting() || []; if(L.length && confirm(`تمسح الـ ${L.length} أوردر كلهم من الأوردرات المؤجلة؟\n(مش هيترفعوا — بس هيفضلوا في سجل البوالص الممسوحة لو احتجتهم)`)) deferRemove(L.map(x => x.serial)); };
