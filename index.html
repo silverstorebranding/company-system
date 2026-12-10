@@ -3682,6 +3682,7 @@ const Squad = (function(){
       { key:'go:order-issues', label:'🧩 مشاكل الأوردرات' },
       { key:'go:kidzzly-days', label:'🎯 أيام تحت الهدف' },
       { key:'ersal', label:'📨 إرسال فوكس' },
+      { key:'dbonus', label:'🎁 البونص' },
       { key:'followbonus', label:'💰 مكافأة المتابعة' },
       { key:'fixcom', label:'✏️ عمولة تعديل بيانات أوردر' },
       { key:'blost', label:'🐰 Bunny Lost <span class="ib-badge" id="sqBlBadge"></span>' },
@@ -4945,6 +4946,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'verify') body = VerifyView();
     else if(state.view === 'office') body = OfficeView();
     else if(state.view === 'ersal') body = '<div id="ef-cs"><div class="sq-loading">بنجيب الصفحات...</div></div>';
+    else if(state.view === 'dbonus') body = '<div id="sq-db"><div class="sq-loading">بيحسب البونص...</div></div>';   // 🎁 بونص التسليمات اليومي
     else if(state.view === 'followbonus') body = '<div id="sq-fb"><div class="sq-loading">بنجيب مكافأة المتابعة...</div></div>';
     else if(state.view === 'fixcom') body = '<div id="sq-fx"><div class="sq-loading">بنجيب العمولة...</div></div>';
     else if(state.view === 'blost') body = blostOK() ? '<div id="sq-bl"><div class="sq-loading">بنجيب Bunny Lost...</div></div>' : DashboardView();   // 🐰 اللي مكملوش الطلب على لاندينج Bunny   // ✏️ عمولة تعديل بيانات أوردر
@@ -4952,7 +4954,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';   // 🚨 مشاكل بيانات الأوردر (عاجل)
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'fixcom', 'blost', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'dbonus', 'fixcom', 'blost', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
     root.innerHTML = Bar() + daySum + teamBox + daily + body;
@@ -4964,6 +4966,10 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(window.Urgent && window.Urgent.paint) window.Urgent.paint();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
+    if(state.view === 'dbonus' && window.DayBonus) window.DayBonus.mount(state.month || sqCurMonth());
+    // 🎁 البونص التلقائي: الأدمن يفتح Squad → الأيام اللي اتحققت تتسجل (مرة في الساعة) — وأول نص الشهر بيراجع الشهر اللي فات كمان
+    else if(window.DayBonus && isAdminUser()){ const cm = sqCurMonth(), d = new Date(); const pm = new Date(d.getFullYear(), d.getMonth() - 1, 15).toISOString().slice(0, 7);
+      window.DayBonus.bg(cm).then(() => d.getDate() <= 15 ? window.DayBonus.bg(pm) : 0).catch(() => {}); }
     if(state.view === 'fixcom' && window.FixCom) window.FixCom.mount();
     if(state.view === 'blost' && blostOK() && window.BunnyLost) window.BunnyLost.mount();
     if(window.BunnyLost && blostOK()) window.BunnyLost.badge();
@@ -24159,6 +24165,165 @@ table.cs input{height:28px}
 })();
 </script>
 <script>
+/* 🎁 بونص خدمة العملاء اليومي — تبويب "🎁 البونص" جوه Squad
+   - كل موظفة: عدد الأوردرات اللي اتسلمت فعلًا من أوردرات اليوم الواحد ← بتاخد بونص أعلى شريحة وصلتلها (مش مجموع الشرائح)
+   - بشرط نسبة تسليمات اليوم ده: 60% للأطفال (Kidzzly / Bunny / Rove / Socky) و 40% للإيطالي (اكسسوارات / إرسال) — ولو اليوم فيه الاتنين بنحسبها بالنسبة
+   - التلقائي (لما الأدمن يفتح Squad): أي يوم اتحقق → بيتسجل "حافز" في 💵 الرواتب + رسالة للموظفة — ولو وصلت لشريحة أعلى بعدين بيتضاف الفرق بس
+   - السجل: app_kv dbonus_<YYYY-MM> = { '<uid>|<day>': { amt, tier, d, n, entry_id, at } } · الإعدادات: app_kv dbonus_cfg = { off:true } */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ar = n => Number(n || 0).toLocaleString('ar-EG');
+  const TIERS = [[25, 100], [30, 150], [35, 200], [40, 250], [45, 300], [50, 350], [60, 450]];
+  const KID_T = 0.60, ITA_T = 0.40;
+  const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const isKid = o => /kidzzly|bunny|rove|socky/i.test(String(o.order_type || ''));
+  const skipName = n => /جوليا|julia|jolia|peter|بيتر/i.test(n || '');
+  const tierOf = d => { let t = null; TIERS.forEach(x => { if(d >= x[0]) t = x; }); return t; };
+  const nextTier = d => TIERS.find(x => d < x[0]) || null;
+  const B = { month:null, orders:null, names:{}, aw:{}, cfg:{}, busy:false, err:'', ok:'', who:null, auto:false, boom:false };
+  const kvGet = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return (data && data.value) || null; };
+  const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+  async function loadOrders(month){
+    const [y, m] = month.split('-').map(Number), from = new Date(Date.UTC(y, m - 1, 1) - 4 * 3600e3).toISOString(), to = new Date(Date.UTC(y, m, 1) + 4 * 3600e3).toISOString();
+    let L = [];
+    for(let i = 0; i < 20; i++){
+      const { data, error } = await sb().from('orders').select('id, agent_id, status, order_type, created_at').gte('created_at', from).lt('created_at', to).order('created_at', { ascending:true }).range(i * 1000, i * 1000 + 999);
+      if(error) throw error; L = L.concat(data || []); if(!data || data.length < 1000) break;
+    }
+    return L.filter(o => cairoDay(o.created_at).slice(0, 7) === month);
+  }
+  // 📊 لكل موظفة ولكل يوم: كام أوردر · كام اتسلم · النسبة المطلوبة · الشريحة
+  function days(){
+    const by = {};
+    (B.orders || []).forEach(o => { if(!o.agent_id) return; const day = cairoDay(o.created_at), k = o.agent_id + '|' + day;
+      const r = by[k] = by[k] || { uid:o.agent_id, day, n:0, d:0, kn:0, kd:0, in:0, id:0, c:0 };
+      const del = o.status === 'delivered'; r.n++; if(del) r.d++; if(o.status === 'cancelled') r.c++;
+      if(isKid(o)){ r.kn++; if(del) r.kd++; } else { r.in++; if(del) r.id++; } });
+    return Object.values(by).map(r => {
+      r.need = Math.ceil(KID_T * r.kn + ITA_T * r.in - 1e-9);   // أقل عدد تسليمات عشان النسبة تتحقق
+      r.needPct = r.n ? Math.round((KID_T * r.kn + ITA_T * r.in) / r.n * 100) : 0;
+      r.rate = r.n ? Math.round(r.d / r.n * 100) : 0; r.rateOk = r.n > 0 && r.d >= r.need;
+      r.tier = tierOf(r.d); r.pot = tierOf(r.n);   // pot = لو كله اتسلم
+      r.won = r.tier && r.rateOk ? r.tier : null; r.aw = B.aw[r.uid + '|' + r.day] || null; return r; });
+  }
+  async function empOf(uid){ const { data } = await sb().from('payroll_employees').select('id, name').eq('profile_id', uid).maybeSingle(); return data || null; }
+  // ⚙️ التلقائي: أي يوم اتحقق ولسه بونصه ماتسجلش (أو وصل لشريحة أعلى) → الرواتب + رسالة
+  async function autoAward(){
+    if(!me().is_admin || B.cfg.off || B.auto) return 0; B.auto = true; let n = 0;
+    try{
+      const fresh = (await kvGet('dbonus_' + B.month)) || {}; B.aw = fresh;
+      const todo = days().filter(r => r.won && !skipName(B.names[r.uid]) && (!r.aw || r.won[1] > (+r.aw.amt || 0)));
+      for(const r of todo){
+        const prev = r.aw ? +r.aw.amt || 0 : 0, add = r.won[1] - prev, nm = B.names[r.uid] || '', dTxt = new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
+        let entry = null;
+        try{ const emp = await empOf(r.uid);
+          if(emp){ const { data:ins, error } = await sb().from('payroll_entries').insert({ employee_id:emp.id, employee_name:emp.name, month:B.month, kind:'bonus', amount:add, reason:'حافز',
+            note:`🎁 بونص التسليمات — ${dTxt}: ${r.d} أوردر اتسلم من ${r.n} (${r.rate}%) — شريحة ${r.won[0]}${prev ? ` (فرق من ${prev} لـ ${r.won[1]})` : ''}`, entry_date:r.day, created_by_name:'🎁 البونص التلقائي' }).select('id').maybeSingle();
+            if(!error) entry = ins && ins.id; } }catch(e){}
+        fresh[r.uid + '|' + r.day] = { amt:r.won[1], tier:r.won[0], d:r.d, n:r.n, rate:r.rate, entry_id:entry || (r.aw && r.aw.entry_id) || null, ids:[].concat((r.aw && r.aw.ids) || [], entry ? [entry] : []), noPay:!entry, at:new Date().toISOString() };
+        const { error:e2 } = await kvSet('dbonus_' + B.month, fresh); if(e2) throw e2;
+        try{ await sb().from('inbox').insert({ kind:'message', from_id:me().id, from_name:me().full_name || me().username || 'الإدارة', to_id:r.uid, to_name:nm,
+          title:`🎉 مبروك! بونص ${ar(r.won[1])} ج`,
+          body:`🎁 حققتي شريحة ${ar(r.won[0])} أوردر يوم ${dTxt}\n✅ اتسلم ${ar(r.d)} من ${ar(r.n)} أوردر (${ar(r.rate)}%)\n💰 ${prev ? `اتضافلك ${ar(add)} ج كمان (البونص بقى ${ar(r.won[1])} ج)` : `اتضافلك ${ar(r.won[1])} ج بونص`}${entry ? ' في مرتب الشهر' : ''}.\nكمّلي كده 💪` }); }catch(e){}
+        n++;
+      }
+      B.aw = fresh; if(n) B.ok = `🎁 اتسجل ${ar(n)} بونص جديد واتبعت رسايل للبنات.`;
+    }catch(e){ B.err = 'البونص التلقائي ماكملش: ' + (e.message || e); }
+    B.auto = false; return n;
+  }
+  async function load(force){
+    B.busy = true; B.err = ''; draw();
+    try{
+      const [pr, aw, cfg, orders] = await Promise.all([
+        sb().from('profiles').select('id, full_name, username'), kvGet('dbonus_' + B.month), kvGet('dbonus_cfg'), loadOrders(B.month)]);
+      B.names = {}; (pr.data || []).forEach(p => B.names[p.id] = p.full_name || p.username || '—');
+      B.aw = aw || {}; B.cfg = cfg || {}; B.orders = orders;
+      if(!B.who) B.who = me().is_admin ? '*' : me().id;
+      B.busy = false; draw();
+      if(await autoAward()) draw();
+    }catch(e){ B.err = e.message || String(e); B.busy = false; draw(); }
+  }
+  async function toggleAuto(){ B.cfg.off = !B.cfg.off; draw(); const { error } = await kvSet('dbonus_cfg', B.cfg); if(error){ B.err = error.message; draw(); } else if(!B.cfg.off) load(); }
+  function ladder(best, cur){
+    return `<div class="db-ladder">${TIERS.map((t, i) => { const on = best && t[0] <= best[0], top = best && t[0] === best[0], nx = !top && cur != null && nextTier(cur) && nextTier(cur)[0] === t[0];
+      return `<div class="db-step${on ? ' on' : ''}${top ? ' top' : ''}${nx ? ' nx' : ''}" style="--i:${i};--h:${38 + i * 9}%">
+        <div class="db-bar"><div class="db-amt">${ar(t[1])}<small> ج</small></div></div><div class="db-n">${ar(t[0])}<small> أوردر</small></div>${top ? '<div class="db-crown">👑</div>' : ''}</div>`; }).join('')}</div>`;
+  }
+  function draw(){
+    const el = document.getElementById('sq-db'); if(!el) return;
+    const admin = !!me().is_admin, mTxt = new Date(B.month + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' });
+    const all = B.orders ? days().filter(r => !skipName(B.names[r.uid])) : [];
+    const mine = B.who && B.who !== '*' ? all.filter(r => r.uid === B.who) : all;
+    const today = cairoDay(), tRow = B.who && B.who !== '*' ? mine.find(r => r.day === today) : null;
+    const won = mine.filter(r => r.won), total = won.reduce((s, r) => s + r.won[1], 0), bestR = won.slice().sort((a, b) => b.won[0] - a.won[0])[0];
+    const people = [...new Set(all.map(r => r.uid))].sort((a, b) => (B.names[a] || '').localeCompare(B.names[b] || '', 'ar'));
+    let h = `<div class="db-wrap">
+      <div class="db-hero"><div class="db-hero-t"><h2>🎁 بونص التسليمات</h2><p>كل ما توصلي لعدد تسليمات أكبر في اليوم — البونص بيكبر 🚀</p></div>
+        ${B.orders ? `<div class="db-hero-k"><div class="db-big">${ar(total)}<small> ج</small></div><div>بونص ${B.who === '*' ? 'الفريق' : 'الشهر'} · ${esc(mTxt)}</div><div class="db-sub">${ar(won.length)} يوم اتحقق</div></div>` : ''}</div>
+      ${ladder(bestR ? bestR.won : null, tRow ? tRow.d : null)}
+      ${tRow ? (() => { const nx = nextTier(tRow.d), t = tRow.tier, p = nx ? Math.min(100, Math.round(tRow.d / nx[0] * 100)) : 100;
+        return `<div class="db-today"><div class="db-today-h"><b>📅 النهارده</b><span>${ar(tRow.n)} أوردر · ✅ اتسلم ${ar(tRow.d)} · النسبة ${ar(tRow.rate)}% من ${ar(tRow.needPct)}% مطلوبة</span></div>
+          <div class="db-prog"><div class="db-fill" style="width:${p}%"></div></div>
+          <div class="db-today-f">${nx ? `فاضلك <b>${ar(nx[0] - tRow.d)}</b> تسليم عشان شريحة ${ar(nx[0])} (<b>${ar(nx[1])} ج</b>)` : '🏆 وصلتي لأعلى شريحة!'}${tRow.pot && (!t || tRow.pot[0] > t[0]) ? ` · لو كل أوردرات النهارده اتسلمت هتوصلي لـ <b>${ar(tRow.pot[1])} ج</b>` : ''}</div></div>`; })() : ''}
+      <details class="db-rules" ${B.rulesOpen ? 'open' : ''}><summary>📜 شروط استحقاق البونص</summary><ol>
+        <li>تحقيق نسبة استلامات لا تقل عن <b>50%</b>.</li>
+        <li>احتساب الأوردرات التي تم استلامها <b>فعليًا فقط</b>.</li>
+        <li>يُصرف بونص <b>أعلى شريحة</b> تم تحقيقها، وليس مجموع الشرائح.</li>
+        <li>الالتزام بجودة المتابعة وتقليل الأوردرات الملغاة والمرتجعة.</li></ol>
+        <div class="db-note">⚙️ السيستم بيحسبها لكل يوم لوحده: أوردرات اليوم اللي اتسلمت ← الشريحة، بشرط نسبة تسليمات اليوم ده توصل <b>60% للأطفال</b> 🧸 و <b>40% للإيطالي</b> 💍 (ولو اليوم فيه الاتنين بتتحسب بالنسبة). أول ما اليوم يتحقق البونص بيتضاف في المرتب وبيوصلك رسالة 📨.</div></details>
+      ${B.err ? `<div class="db-msg err">⚠️ ${esc(B.err)}</div>` : ''}${B.ok ? `<div class="db-msg ok">${esc(B.ok)}</div>` : ''}
+      ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل البنات</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
+        <label class="db-sw"><input type="checkbox" id="dbAuto" ${B.cfg.off ? '' : 'checked'}><span></span> البونص التلقائي ${B.cfg.off ? 'مقفول' : 'شغال'}</label>
+        <button class="sqd-btn" id="dbRe">${B.busy ? '⏳' : '🔄'} حدّث</button></div>` : ''}`;
+    if(!B.orders){ el.innerHTML = h + `<div class="sq-loading">${B.busy ? '⏳ بيحسب البونص...' : ''}</div></div>`; return wire(el); }
+    if(B.who === '*'){
+      const P = people.map(u => { const L = all.filter(r => r.uid === u), W = L.filter(r => r.won); return { u, L, W, amt:W.reduce((s, r) => s + r.won[1], 0), best:W.reduce((m, r) => Math.max(m, r.won[0]), 0), pend:L.filter(r => r.pot && !r.won && r.day >= cairoDay(Date.now() - 12 * 864e5)).length }; })
+        .sort((a, b) => b.amt - a.amt || b.best - a.best);
+      h += `<div class="db-cards">${P.map((p, i) => `<div class="db-card${p.amt ? ' win' : ''}" style="--i:${i}" data-dbwho="${esc(p.u)}">
+        <div class="db-card-h"><b>${i === 0 && p.amt ? '🥇 ' : i === 1 && p.amt ? '🥈 ' : i === 2 && p.amt ? '🥉 ' : ''}${esc(B.names[p.u] || '—')}</b><span class="db-amt2">${ar(p.amt)} ج</span></div>
+        <div class="db-card-s">🎯 ${ar(p.W.length)} يوم اتحقق${p.best ? ` · أعلى شريحة ${ar(p.best)}` : ''}${p.pend ? ` · ⏳ ${ar(p.pend)} يوم مستني التسليمات` : ''}</div></div>`).join('') || '<p style="color:var(--muted)">مفيش أوردرات الشهر ده.</p>'}</div>`;
+    } else {
+      const L = mine.slice().sort((a, b) => b.day.localeCompare(a.day));
+      const st = r => { if(r.won) return r.aw && +r.aw.amt >= r.won[1] ? `<span class="db-tag ok">✅ ${ar(r.won[1])} ج${r.aw.noPay && admin ? ' <small>(مش مربوطة بالرواتب)</small>' : ''}</span>` : `<span class="db-tag ok">🎉 ${ar(r.won[1])} ج</span>`;
+        if(r.tier && !r.rateOk) return `<span class="db-tag warn">📉 النسبة ${ar(r.rate)}% — محتاجة ${ar(r.need)} تسليم</span>`;
+        if(r.pot) return r.day >= cairoDay(Date.now() - 12 * 864e5) ? `<span class="db-tag wait">⏳ مستنية التسليمات (ممكن ${ar(r.pot[1])} ج)</span>` : `<span class="db-tag no">✕ ماوصلتش ${ar(TIERS[0][0])} تسليم</span>`;
+        return `<span class="db-tag no">— أقل من ${ar(TIERS[0][0])} أوردر</span>`; };
+      h += `<div class="sq-tablecard db-t"><table class="sq-table"><thead><tr><th>اليوم</th><th>أوردرات</th><th>✅ اتسلم</th><th>النسبة</th><th>الشريحة</th><th>البونص</th></tr></thead><tbody>
+        ${L.map((r, i) => `<tr class="${r.won ? 'win' : ''}" style="--i:${i}"><td>${esc(new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${ar(r.n)}${r.c ? ` <small style="color:#b3261e">(${ar(r.c)} ملغي)</small>` : ''}</td><td><b>${ar(r.d)}</b></td>
+          <td><span class="db-pct ${r.rateOk ? 'ok' : 'no'}">${ar(r.rate)}%</span> <small style="color:var(--muted)">/ ${ar(r.needPct)}%</small></td><td>${r.tier ? ar(r.tier[0]) : '—'}</td><td>${st(r)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">مفيش أوردرات الشهر ده.</td></tr>'}
+        </tbody></table></div>`;
+    }
+    el.innerHTML = h + '</div>';
+    wire(el);
+    if(won.length && !B.boom){ B.boom = true; confetti(el); }
+  }
+  function wire(el){
+    const w = el.querySelector('#dbWho'); if(w) w.onchange = () => { B.who = w.value; B.boom = false; draw(); };
+    const a = el.querySelector('#dbAuto'); if(a) a.onchange = toggleAuto;
+    const r = el.querySelector('#dbRe'); if(r) r.onclick = () => { B.ok = ''; load(true); };
+    const d = el.querySelector('.db-rules'); if(d) d.ontoggle = () => { B.rulesOpen = d.open; };
+    el.querySelectorAll('[data-dbwho]').forEach(c => c.onclick = () => { B.who = c.dataset.dbwho; B.boom = false; draw(); window.scrollTo({ top:0, behavior:'smooth' }); });
+  }
+  // 🎊 احتفال صغير لما يكون فيه بونص
+  function confetti(el){
+    try{ if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const box = document.createElement('div'); box.className = 'db-conf'; const C = ['#f0c14b', '#2f7d55', '#e8590c', '#6b46c1', '#2b6cb0', '#d6336c'];
+      for(let i = 0; i < 60; i++){ const s = document.createElement('i'); s.style.cssText = `left:${Math.random() * 100}%;background:${C[i % C.length]};animation-delay:${Math.random() * .6}s;animation-duration:${1.6 + Math.random() * 1.4}s;transform:rotate(${Math.random() * 360}deg)`; box.appendChild(s); }
+      (el.querySelector('.db-wrap') || el).appendChild(box); setTimeout(() => box.remove(), 3500); }catch(e){}
+  }
+  // 🕐 التلقائي في الخلفية: لما الأدمن يفتح Squad (مرة كل ساعة على الأكتر)
+  async function bg(month){
+    if(!me().is_admin || document.getElementById('sq-db')) return; const k = 'dbonus_bg_' + month, now = Date.now();
+    try{ if(now - (+localStorage.getItem(k) || 0) < 3600e3) return; localStorage.setItem(k, String(now)); }catch(e){}
+    try{ B.month = month; const [cfg, orders, pr] = await Promise.all([kvGet('dbonus_cfg'), loadOrders(month), sb().from('profiles').select('id, full_name, username')]);
+      B.cfg = cfg || {}; if(B.cfg.off) return; B.orders = orders; B.names = {}; (pr.data || []).forEach(p => B.names[p.id] = p.full_name || p.username || '—'); await autoAward(); }catch(e){}
+    B.orders = null; B.month = null; B.ok = '';
+  }
+  window.DayBonus = { mount(month){ if(B.month !== month || !B.orders){ B.month = month; B.orders = null; B.boom = false; load(); } else draw(); }, bg, TIERS };
+})();
+
 /* 🔎 Squad ← بحث برقم العميل في كل الأوردرات: Squad + EasyOrders + سجل الرفع على QP (برقم الشحنة) + البوالص الممسوحة/المؤجلة */
 (function(){
   const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
@@ -24262,6 +24427,58 @@ table.cs input{height:28px}
 })();
 </script>
 <style>
+/* 🎁 بونص التسليمات */
+.db-wrap{position:relative;overflow:hidden}
+.db-hero{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:18px 20px;border-radius:18px;color:#fff;background:linear-gradient(120deg,#1f3d36,#2f7d55 55%,#c9a227);background-size:200% 200%;animation:dbGrad 9s ease infinite;box-shadow:0 10px 30px rgba(31,61,54,.25)}
+.db-hero h2{margin:0 0 4px;font-size:22px}.db-hero p{margin:0;opacity:.9;font-size:13.5px}
+.db-hero-k{text-align:center;background:rgba(255,255,255,.14);border-radius:14px;padding:10px 18px;backdrop-filter:blur(4px)}
+.db-big{font-size:32px;font-weight:900;line-height:1.1;animation:dbPop .6s cubic-bezier(.2,1.6,.4,1)}.db-big small{font-size:15px}.db-sub{font-size:12px;opacity:.85}
+@keyframes dbGrad{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes dbPop{from{transform:scale(.4);opacity:0}}
+.db-ladder{display:flex;align-items:flex-end;gap:8px;height:190px;margin:16px 0 8px;padding:0 4px}
+.db-step{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;animation:dbRise .7s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(var(--i)*.08s)}
+.db-bar{width:100%;height:var(--h);border-radius:12px 12px 6px 6px;background:var(--chip,#f3ede0);border:1.5px solid var(--line,#e3dccb);display:flex;align-items:flex-start;justify-content:center;padding-top:8px;transition:transform .2s,box-shadow .2s}
+.db-step:hover .db-bar{transform:translateY(-4px);box-shadow:0 8px 18px rgba(0,0,0,.12)}
+.db-amt{font-weight:900;font-size:15px}.db-amt small{font-size:10px;font-weight:600}
+.db-n{font-size:12.5px;font-weight:800;margin-top:5px;white-space:nowrap}.db-n small{font-weight:500;color:var(--muted,#777)}
+.db-step.on .db-bar{background:linear-gradient(180deg,#f7d774,#e0a91b);border-color:#d39e12;color:#4a3500}
+.db-step.top .db-bar{animation:dbGlow 1.6s ease-in-out infinite}
+.db-step.nx .db-bar{border-style:dashed;border-color:#2f7d55;animation:dbPulse 1.4s ease-in-out infinite}
+.db-crown{position:absolute;top:-6px;font-size:22px;animation:dbBob 1.4s ease-in-out infinite}
+@keyframes dbRise{from{transform:translateY(40px) scaleY(.3);opacity:0}}
+@keyframes dbGlow{0%,100%{box-shadow:0 0 0 rgba(240,193,75,0)}50%{box-shadow:0 0 22px rgba(240,193,75,.9)}}
+@keyframes dbPulse{0%,100%{transform:none}50%{transform:translateY(-3px)}}
+@keyframes dbBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.db-today{border:1.5px solid var(--line,#e3dccb);border-radius:14px;padding:12px 14px;margin:6px 0 10px;background:var(--card,#fff)}
+.db-today-h{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;font-size:13.5px}.db-today-f{font-size:13px;margin-top:6px}
+.db-prog{height:12px;border-radius:20px;background:var(--chip,#f3ede0);overflow:hidden;margin-top:8px}
+.db-fill{height:100%;border-radius:20px;background:linear-gradient(90deg,#2f7d55,#7bc96f,#2f7d55);background-size:200% 100%;animation:dbFill 1.2s cubic-bezier(.2,1,.3,1) both,dbShine 2.4s linear infinite}
+@keyframes dbFill{from{width:0}}@keyframes dbShine{to{background-position:-200% 0}}
+.db-rules{border:1.5px solid var(--line,#e3dccb);border-radius:14px;padding:10px 14px;margin:8px 0;background:var(--card,#fff)}
+.db-rules summary{cursor:pointer;font-weight:800}.db-rules ol{margin:8px 0;padding-inline-start:22px;line-height:1.9;font-size:14px}
+.db-note{font-size:12.5px;color:var(--muted,#666);background:var(--chip,#f3ede0);border-radius:10px;padding:8px 10px;line-height:1.7}
+.db-msg{padding:8px 12px;border-radius:10px;margin:8px 0;font-size:13.5px}.db-msg.err{background:#fdecea;color:#b3261e}.db-msg.ok{background:#e8f5ec;color:#23784a}
+.db-bar2{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.db-bar2 select{padding:7px 10px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit;background:var(--card,#fff);color:inherit}
+.db-sw{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;cursor:pointer}
+.db-sw input{display:none}.db-sw span{width:40px;height:22px;border-radius:20px;background:#ccc;position:relative;transition:.2s}
+.db-sw span:after{content:'';position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+.db-sw input:checked+span{background:#2f7d55}.db-sw input:checked+span:after{right:21px}
+.db-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.db-card{border:1.5px solid var(--line,#e3dccb);border-radius:14px;padding:12px;cursor:pointer;background:var(--card,#fff);animation:dbIn .45s ease both;animation-delay:calc(var(--i)*.05s);transition:transform .15s,box-shadow .15s}
+.db-card:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(0,0,0,.1)}
+.db-card.win{border-color:#e0a91b;background:linear-gradient(135deg,rgba(247,215,116,.22),transparent 60%),var(--card,#fff)}
+.db-card-h{display:flex;justify-content:space-between;gap:8px;align-items:center}.db-amt2{font-weight:900;color:#2f7d55;font-size:17px}.db-card-s{font-size:12.5px;color:var(--muted,#777);margin-top:4px}
+@keyframes dbIn{from{transform:translateY(12px);opacity:0}}
+.db-t tbody tr{animation:dbIn .35s ease both;animation-delay:calc(min(var(--i),20)*.03s)}.db-t tr.win td{background:rgba(47,125,85,.07)}
+.db-tag{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.db-tag.ok{background:#e3f4e9;color:#1e6b41}.db-tag.warn{background:#fff3db;color:#8a5a00}.db-tag.wait{background:#e8f0fb;color:#2b6cb0}.db-tag.no{background:var(--chip,#f1f1f1);color:var(--muted,#777)}
+.db-pct{font-weight:800}.db-pct.ok{color:#23784a}.db-pct.no{color:#b3261e}
+.db-conf{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.db-conf i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:dbFall linear forwards}
+@keyframes dbFall{to{transform:translateY(110vh) rotate(720deg);opacity:.2}}
+@media(max-width:600px){.db-ladder{height:160px;gap:4px}.db-amt{font-size:12px}.db-n{font-size:10.5px}.db-n small{display:none}.db-hero h2{font-size:19px}.db-big{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.db-wrap *{animation:none!important}}
 .ur-box{position:fixed;left:16px;bottom:16px;z-index:9998;max-width:340px;background:#1f3d36;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 16px 40px rgba(0,0,0,.3);font-family:inherit;animation:urIn .3s ease}
 @keyframes urIn{from{transform:translateY(20px);opacity:0}}
 .ur-box b{display:block;font-size:17px;margin-bottom:4px}.ur-box p{margin:0 0 10px;font-size:13.5px;opacity:.9;line-height:1.6}
