@@ -17681,7 +17681,8 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     document.querySelectorAll('[data-hm-qp]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); H.qpAsked = true; H.at = 0; loadAll(); });
     document.querySelectorAll('[data-hm-other]').forEach(b => b.onclick = e => { e.preventDefault(); otherModal(); });
   }
-  function mount(){ H.qpAsked = false; draw(); if(!H.loading && (!H.at || Date.now() - H.at > 60000)) loadAll(); }
+  function mount(){ H.qpAsked = true;   // 🚚 الصفحة الأولى: أرقام QP (التحصيل والمحفظة وتحت التسليم) بتيجي أوتوماتيك زي الأول
+    draw(); if(!H.loading && (!H.at || Date.now() - H.at > 60000)) loadAll(); }
   let lastIb = -1;
   window.HomeDash = { inboxChanged(n){ if(n !== lastIb){ lastIb = n; if(isHome()) draw(); } } };
   const _render = render;
