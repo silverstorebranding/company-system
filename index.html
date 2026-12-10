@@ -24192,7 +24192,8 @@ table.cs input{height:28px}
   const KID_T = 0.60, ITA_T = 0.40;
   const START = '2026-12-10';   // 🚀 البونص بدأ من اليوم ده — اللي قبله مابيتحسبش
   const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
-  const isKid = o => /kidzzly|bunny|rove|socky/i.test(String(o.order_type || ''));
+  // 🧸 البراند من المصدر (page_name) — جدول orders مافيهوش عمود البراند: كيدزلي / bunny / rove / socky = أطفال · دريم وإرسال صفحة = إيطالي
+  const isKid = o => /kid|كيدز|bunny|باني|rove|socky/i.test(String(o.page_name || ''));
   const skipName = n => /جوليا|julia|jolia|peter|بيتر/i.test(n || '');
   const tierOf = d => { let t = null; TIERS.forEach(x => { if(d >= x[0]) t = x; }); return t; };
   const nextTier = d => TIERS.find(x => d < x[0]) || null;
@@ -24203,7 +24204,7 @@ table.cs input{height:28px}
     const [y, m] = month.split('-').map(Number), from = new Date(Date.UTC(y, m - 1, 1) - 4 * 3600e3).toISOString(), to = new Date(Date.UTC(y, m, 1) + 4 * 3600e3).toISOString();
     let L = [];
     for(let i = 0; i < 20; i++){
-      const { data, error } = await sb().from('orders').select('id, agent_id, status, order_type, created_at').gte('created_at', from).lt('created_at', to).order('created_at', { ascending:true }).range(i * 1000, i * 1000 + 999);
+      const { data, error } = await sb().from('orders').select('id, agent_id, status, page_name, created_at').gte('created_at', from).lt('created_at', to).order('created_at', { ascending:true }).range(i * 1000, i * 1000 + 999);
       if(error) throw error; L = L.concat(data || []); if(!data || data.length < 1000) break;
     }
     return L.filter(o => cairoDay(o.created_at).slice(0, 7) === month);
