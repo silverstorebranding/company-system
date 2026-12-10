@@ -22564,11 +22564,24 @@ table.cs input{height:28px}
       X.leads = Object.values(by).sort((x, y) => y.ts - x.ts); X.names = a.names || {};
       X.fu = {}; X.claim = {}; X.rej = {};
       (b.list || []).forEach(x => { const p = ph10(x.phone); if(x.called) X.fu[p] = 1; if(x.renew_claim) X.claim[p] = { at:x.renew_at, by:x.renew_by || '' }; if(x.rej) X.rej[p] = { at:x.rej_at, by:x.rej_by || '' }; });
-      X.ord = (c && c.data) || []; X.at = Date.now();
+      X.ord = (c && c.data) || []; X.at = Date.now(); X.found = {};
+      checkClaims();
     }catch(e){ X.err = /failed to fetch|load failed|networkerror/i.test(e.message || '') ? 'سيرفر Bunny مش بيرد دلوقتي (يا النت، يا السيرفر واقف مؤقتًا) — جرّب كمان شوية.' : (e.message || String(e)); }
     X.busy = false; draw(); badge();
   }
-  const renewed = l => X.ord.some(o => ph10(o.customer_phone) === ph10(l.phone) && new Date(o.created_at).getTime() >= l.ts - 6e4);
+  const renewed = l => X.ord.some(o => ph10(o.customer_phone) === ph10(l.phone) && new Date(o.created_at).getTime() >= l.ts - 6e4) || !!(X.found[ph10(l.phone)] && X.found[ph10(l.phone)].at >= l.ts - 6e4);
+  /* 🔎 "قالت جددت" ومش لاقيين أوردر bunny lost: بندوّر برقمها في كل Squad (أي موظفة · أي مصدر) من الدالة اللي بتشتغل لكل الحسابات
+     — عشان حساب مش أدمن مابيشوفش غير أوردراته، أو الأوردر اتسجل بمصدر تاني (واتساب/بيدج bunny) */
+  X.found = {};
+  async function checkClaims(){
+    const L = (X.leads || []).filter(l => { const p = ph10(l.phone); return X.claim[p] && !renewed(l) && !(p in X.found); }).slice(0, 40);
+    if(!L.length) return;
+    await Promise.all(L.map(async l => { const p = ph10(l.phone); X.found[p] = null;
+      try{ const r = await sb().rpc('order_edit_search', { p_tail:p.slice(-9) }); if(r.error) return;
+        const o = ((r.data && r.data.squad) || []).filter(o => new Date(o.created_at).getTime() >= l.ts - 6e4).sort((a, b) => new Date(a.created_at) - new Date(b.created_at))[0];
+        if(o) X.found[p] = { at:new Date(o.created_at).getTime(), page:o.page_name || '', agent:o.agent_id }; }catch(e){} }));
+    draw(); badge();
+  }
   const stOf = l => renewed(l) ? 'ren' : X.rej[ph10(l.phone)] ? 'rej' : X.fu[ph10(l.phone)] ? 'fu' : 'open';
   // 🚫 رفض الأوردر: بيتشال من الحسبة اللي علينا (مش بيتعد في لسه ولا في نسبة التجديد) — وممكن يرجع
   async function reject(phone, on){
@@ -22596,7 +22609,7 @@ table.cs input{height:28px}
       ${l.cart ? `<div class="bl-r">🛒 ${esc(l.cart)}</div>` : ''}
       <div class="bl-r bl-m">${Number(l.total) ? '💰 ' + Number(l.total).toLocaleString('ar-EG') + ' ج · ' : ''}🧭 ${esc(X.names[l.lp] || l.lp || '')} · 🕒 ${esc(tm(l.ts))}</div>
       <div class="bl-a"><a class="sq-btn sm ghost" href="tel:${esc(p)}" data-blfu="${esc(p)}">📞 اتصال</a><a class="sq-btn sm ghost" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener" data-blfu="${esc(p)}">💬 واتساب</a><button class="sq-btn sm" data-blnew="${esc(p)}">➕ أوردر جديد Bunny</button>
-      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' : '⚠️ مش لاقي الأوردر'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}" title="بيفتح أوردر جديد تحت مصدر bunny lost">♻️ جددت الطلب (bunny lost)</button>`}
+      ${cl ? `<span class="bl-t" style="background:${st === 'ren' ? '#2f7d55' : '#fdecea'};color:${st === 'ren' ? '#fff' : '#b3261e'}">🙋 قالت جددت${cl.by ? ' (' + esc(cl.by) + ')' : ''} · ${st === 'ren' ? '✅ موجود في Squad' + ((f => f && f.page && f.page !== 'bunny lost' ? ' (بمصدر ' + esc(f.page) + ')' : '')(X.found[p])) : X.found[p] === null ? '⏳ بيدوّر...' : '⚠️ مش لاقي أوردر بالرقم ده في Squad'}</span>` : `<button class="sq-btn sm ghost" data-blren="${esc(p)}" title="بيفتح أوردر جديد تحت مصدر bunny lost">♻️ جددت الطلب (bunny lost)</button>`}
       ${st === 'ren' ? '' : rj ? `<button class="sq-btn sm ghost" data-blunrej="${esc(p)}" title="${rj.by ? 'اترفض بواسطة ' + esc(rj.by) : ''}">↩️ رجّعها (اترفض${rj.by ? ' · ' + esc(rj.by) : ''})</button>` : `<button class="sq-btn sm ghost" data-blrej="${esc(p)}" style="color:#b3261e!important;border-color:#f1c9c4!important">🚫 رفض الأوردر</button>`}</div></div>`;
   }
   function draw(){
