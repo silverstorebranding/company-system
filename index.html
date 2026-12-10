@@ -24177,6 +24177,7 @@ table.cs input{height:28px}
   const ar = n => Number(n || 0).toLocaleString('ar-EG');
   const TIERS = [[25, 100], [30, 150], [35, 200], [40, 250], [45, 300], [50, 350], [60, 450]];
   const KID_T = 0.60, ITA_T = 0.40;
+  const START = '2026-12-10';   // 🚀 البونص بدأ من اليوم ده — اللي قبله مابيتحسبش
   const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
   const isKid = o => /kidzzly|bunny|rove|socky/i.test(String(o.order_type || ''));
   const skipName = n => /جوليا|julia|jolia|peter|بيتر/i.test(n || '');
@@ -24201,7 +24202,7 @@ table.cs input{height:28px}
       const r = by[k] = by[k] || { uid:o.agent_id, day, n:0, d:0, kn:0, kd:0, in:0, id:0, c:0 };
       const del = o.status === 'delivered'; r.n++; if(del) r.d++; if(o.status === 'cancelled') r.c++;
       if(isKid(o)){ r.kn++; if(del) r.kd++; } else { r.in++; if(del) r.id++; } });
-    return Object.values(by).map(r => {
+    return Object.values(by).filter(r => r.day >= START).map(r => {
       r.need = Math.ceil(KID_T * r.kn + ITA_T * r.in - 1e-9);   // أقل عدد تسليمات عشان النسبة تتحقق
       r.needPct = r.n ? Math.round((KID_T * r.kn + ITA_T * r.in) / r.n * 100) : 0;
       r.rate = r.n ? Math.round(r.d / r.n * 100) : 0; r.rateOk = r.n > 0 && r.d >= r.need;
@@ -24272,7 +24273,7 @@ table.cs input{height:28px}
         <li>احتساب الأوردرات التي تم استلامها <b>فعليًا فقط</b>.</li>
         <li>يُصرف بونص <b>أعلى شريحة</b> تم تحقيقها، وليس مجموع الشرائح.</li>
         <li>الالتزام بجودة المتابعة وتقليل الأوردرات الملغاة والمرتجعة.</li></ol>
-        <div class="db-note">⚙️ السيستم بيحسبها لكل يوم لوحده: أوردرات اليوم اللي اتسلمت ← الشريحة، بشرط نسبة تسليمات اليوم ده توصل <b>60% للأطفال</b> 🧸 و <b>40% للإيطالي</b> 💍 (ولو اليوم فيه الاتنين بتتحسب بالنسبة). أول ما اليوم يتحقق البونص بيتضاف في المرتب وبيوصلك رسالة 📨.</div></details>
+        <div class="db-note">🚀 البونص شغال من ${new Date(START + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' })}.<br>⚙️ السيستم بيحسبها لكل يوم لوحده: أوردرات اليوم اللي اتسلمت ← الشريحة، بشرط نسبة تسليمات اليوم ده توصل <b>60% للأطفال</b> 🧸 و <b>40% للإيطالي</b> 💍 (ولو اليوم فيه الاتنين بتتحسب بالنسبة). أول ما اليوم يتحقق البونص بيتضاف في المرتب وبيوصلك رسالة 📨.</div></details>
       ${B.err ? `<div class="db-msg err">⚠️ ${esc(B.err)}</div>` : ''}${B.ok ? `<div class="db-msg ok">${esc(B.ok)}</div>` : ''}
       ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل البنات</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
         <label class="db-sw"><input type="checkbox" id="dbAuto" ${B.cfg.off ? '' : 'checked'}><span></span> البونص التلقائي ${B.cfg.off ? 'مقفول' : 'شغال'}</label>
@@ -24292,7 +24293,7 @@ table.cs input{height:28px}
         return `<span class="db-tag no">— أقل من ${ar(TIERS[0][0])} أوردر</span>`; };
       h += `<div class="sq-tablecard db-t"><table class="sq-table"><thead><tr><th>اليوم</th><th>أوردرات</th><th>✅ اتسلم</th><th>النسبة</th><th>الشريحة</th><th>البونص</th></tr></thead><tbody>
         ${L.map((r, i) => `<tr class="${r.won ? 'win' : ''}" style="--i:${i}"><td>${esc(new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${ar(r.n)}${r.c ? ` <small style="color:#b3261e">(${ar(r.c)} ملغي)</small>` : ''}</td><td><b>${ar(r.d)}</b></td>
-          <td><span class="db-pct ${r.rateOk ? 'ok' : 'no'}">${ar(r.rate)}%</span> <small style="color:var(--muted)">/ ${ar(r.needPct)}%</small></td><td>${r.tier ? ar(r.tier[0]) : '—'}</td><td>${st(r)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">مفيش أوردرات الشهر ده.</td></tr>'}
+          <td><span class="db-pct ${r.rateOk ? 'ok' : 'no'}">${ar(r.rate)}%</span> <small style="color:var(--muted)">/ ${ar(r.needPct)}%</small></td><td>${r.tier ? ar(r.tier[0]) : '—'}</td><td>${st(r)}</td></tr>`).join('') || `<tr><td colspan="6" style="color:var(--muted)">${B.month < START.slice(0, 7) ? 'البونص بدأ من ' + START + '.' : 'مفيش أوردرات لسه.'}</td></tr>`}
         </tbody></table></div>`;
     }
     el.innerHTML = h + '</div>';
