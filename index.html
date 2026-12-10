@@ -186,6 +186,7 @@ table.sum th.g-dream{background:#5b3f7a}
 table.sum th.g-cara{background:#2f5f73}
 table.sum th.g-rs{background:#a0456e}
 table.sum th.g-bunny{background:#c0628f}
+table.sum th.g-sitra{background:#5f9e6e}
 table.sum th.g-bloom{background:#3d7a5a}
 table.sum th.act{background:#e7eeec;color:#3f5a56}
 table.sum th.exp{background:#fbf0d9;color:#5f4b28}
@@ -830,7 +831,7 @@ const SOPS = [
 const CHANNELS = "WhatsApp, Messenger, Instagram, TikTok, Phone";
 
 /* ---------------- PROFITS DATA/LOGIC ---------------- */
-const PR_BRANDS=["dream","dream msg site","dream wa","msg","lo gel nails","fastplt","cara silver","cara silver un","cara wa","ersal","kidzzly","bunny","bloom"];   // 🌸 BLOOM رجع يتحسب (بضاعته 45% من المبيعات، ومش بيشيل من المصاريف الثابتة)   // ⛔ RS KIDS اتشال — أوردراته بتتحسب على KIDZZLY
+const PR_BRANDS=["dream","dream msg site","dream wa","msg","lo gel nails","fastplt","cara silver","cara silver un","cara wa","ersal","kidzzly","bunny","sitra","bloom"];   // 🌸 BLOOM رجع يتحسب (بضاعته 45% من المبيعات، ومش بيشيل من المصاريف الثابتة)   // ⛔ RS KIDS اتشال — أوردراته بتتحسب على KIDZZLY
 //   // ⛔ SQUAD / SOCKY / BLOOM اتشالوا من الأرباح — أوردرات Squad بتتوزع على دريم / كيدزلي / إرسال صفحة
 // 🙈 RS KIDS و BLOOM: براندات موجودة بأساميها، بس أوردراتها مش بتظهر في أي حتة ولا بتتحسب (ولا بتتضاف على KIDZZLY)
 const PR_HIDDEN_BRANDS=["rs kids"];
@@ -847,6 +848,7 @@ const PR_COLS=[
  {type:"brand",key:"kidzzly",h:"KIDZZLY",sum:true}, // 🧸 براند KIDZZLY — نفس معاملة RS KIDS
  {type:"brand",key:"ersal",h:"إرسال صفحة",sum:true},
  {type:"brand",key:"bunny",h:"BUNNY",sum:true},
+ {type:"brand",key:"sitra",h:"SITRA",sum:true}, // 🌿 SITRA — نفس معاملة BUNNY بالظبط
  {type:"brand",key:"bloom",h:"🌸 BLOOM",sum:true}, // 🐰 براند BUNNY (اللاندينج) — تكلفة البضاعة بالقطعة زي KIDZZLY // 📨 إرسال صفحة — براند لوحده (أوردرات Squad بمصدر "إرسال صفحة")
 ];
 // راتب مساعد مدير المكتب: 16000 شهريًا
@@ -871,6 +873,10 @@ const EXP_ITEMS=[
   {k:'cogs_yes', g:'var',   l:'💍 بضاعة الإيطالي — أوردر فيه انسيال',   unit:'ج للأوردر'},
   {k:'piece_kidzzly', g:'var', l:'🧸 بضاعة Kidzzly — القطعة',        unit:'ج للقطعة'},
   {k:'piece_bunny',   g:'var', l:'🐰 بضاعة Bunny — القطعة',          unit:'ج للقطعة'},
+  {k:'piece_sitra',   g:'var', l:'🌿 بضاعة SITRA — القطعة',          unit:'ج للقطعة'},
+  {k:'easy_kidzzly',  g:'var', l:'🚚 شحن إيزي أوردر — Kidzzly',      unit:'ج للأوردر'},
+  {k:'easy_sitra',    g:'var', l:'🚚 شحن إيزي أوردر — SITRA',        unit:'ج للأوردر'},
+  {k:'easy_dream',    g:'var', l:'🚚 شحن إيزي أوردر — Dream',        unit:'ج للأوردر'},
   {k:'ship_del', g:'var',   l:'🚚 شحن التسليمات',                     how:'الفعلي من QP لكل أوردر'},
   {k:'undel_ship', g:'var', l:'💔 شحن البايظ (Undelivered)',          unit:'ج للأوردر'},
   {k:'ship_ret', g:'var',   l:'↩️ شحن المرتجعات',                     how:'الفعلي من QP'},
@@ -879,17 +885,22 @@ const EXP_ITEMS=[
   {k:'branch_pct',g:'var',  l:'🏬 بضاعة الفرع (مبيعات المكتب)',       unit:'% من مبيعات الفرع'},
   {k:'other',    g:'var',   l:'🧾 أخرى',                              how:'بتتكتب بالإيد في 💰 الأرباح'},
 ];
+/* 🚚 شحن إيزي أوردر لكل أوردر (Kidzzly / SITRA / Dream) — من مراجعة المصاريف، فاضي لحد ما يتكتب
+   لو اتكتب رقم: شحن إيزي أوردر للبراند = الرقم × عدد أوردرات البراند في الملف (إلا لو اتكتب رقم بإيدك في الجدول الأساسي) */
+const PR_EASY_SHIP={kidzzly:null, sitra:null, dream:null};
 const EXP_FIXED_KEYS=EXP_ITEMS.filter(x=>x.g==='fixed').map(x=>x.k);
 function expCur(k){
   if(EXP_FIXED_KEYS.includes(k)) return +PR_FIXED[k]||0;
-  switch(k){ case 'cogs_no': return PR_COGS_NO; case 'cogs_yes': return PR_COGS_YES; case 'piece_kidzzly': return +PR_PIECE_COST.kidzzly||0; case 'piece_bunny': return +PR_PIECE_COST.bunny||0;
+  switch(k){ case 'cogs_no': return PR_COGS_NO; case 'cogs_yes': return PR_COGS_YES; case 'piece_kidzzly': return +PR_PIECE_COST.kidzzly||0; case 'piece_bunny': return +PR_PIECE_COST.bunny||0; case 'piece_sitra': return +PR_PIECE_COST.sitra||0;
+    case 'easy_kidzzly': case 'easy_sitra': case 'easy_dream': return +PR_EASY_SHIP[k.slice(5)]||0;
     case 'undel_ship': return PR_UNDEL_SHIP; case 'waste_pct': return Math.round(PR_WASTE_PCT*10000)/100; case 'branch_pct': return Math.round(PR_BRANCH_PCT*10000)/100; }
   return null;
 }
 function expSetVal(k,v){
   v=+v; if(!isFinite(v)) return;
   if(EXP_FIXED_KEYS.includes(k)){ PR_FIXED[k]=v; return; }
-  switch(k){ case 'cogs_no': PR_COGS_NO=v; break; case 'cogs_yes': PR_COGS_YES=v; break; case 'piece_kidzzly': PR_PIECE_COST.kidzzly=v; break; case 'piece_bunny': PR_PIECE_COST.bunny=v; break;
+  switch(k){ case 'cogs_no': PR_COGS_NO=v; break; case 'cogs_yes': PR_COGS_YES=v; break; case 'piece_kidzzly': PR_PIECE_COST.kidzzly=v; break; case 'piece_bunny': PR_PIECE_COST.bunny=v; break; case 'piece_sitra': PR_PIECE_COST.sitra=v; break;
+    case 'easy_kidzzly': case 'easy_sitra': case 'easy_dream': PR_EASY_SHIP[k.slice(5)]=v; break;
     case 'undel_ship': PR_UNDEL_SHIP=v; break; case 'waste_pct': PR_WASTE_PCT=v/100; break; case 'branch_pct': PR_BRANCH_PCT=v/100; break; }
 }
 window.EXP={ items:EXP_ITEMS, cur:expCur, review:{} };
@@ -948,7 +959,9 @@ function prFixedViewHtml(){
       ${L.map(([l,v])=>`<tr><td class="lbl">${l}</td><td>${f(v)} ج</td><td>${days?f((+v||0)/30*days)+' ج':'÷ 30 × أيام المدة'}</td></tr>`).join('')}
       <tr class="total"><td>الإجمالي</td><td>${f(tot)} ج</td><td>${days?f(tot/30*days)+' ج':''}</td></tr>
       <tr><td class="lbl">🧸 قطعة Kidzzly</td><td>${f(PR_PIECE_COST.kidzzly)} ج للقطعة</td><td></td></tr>
-      <tr><td class="lbl">🐰 قطعة Bunny</td><td>${f(PR_PIECE_COST.bunny)} ج للقطعة</td><td></td></tr></table></div>`;
+      <tr><td class="lbl">🐰 قطعة Bunny</td><td>${f(PR_PIECE_COST.bunny)} ج للقطعة</td><td></td></tr>
+      <tr><td class="lbl">🌿 قطعة SITRA</td><td>${f(PR_PIECE_COST.sitra)} ج للقطعة</td><td></td></tr>
+      ${[['kidzzly','🧸 Kidzzly'],['sitra','🌿 SITRA'],['dream','💍 Dream']].map(([b,l])=>`<tr><td class="lbl">🚚 شحن إيزي أوردر — ${l}</td><td>${PR_EASY_SHIP[b]?f(PR_EASY_SHIP[b])+' ج للأوردر':'<span style="color:var(--muted)">فاضي — اكتبه في مراجعة المصاريف</span>'}</td><td></td></tr>`).join('')}</table></div>`;
 }
 window.prRefreshFixedView=()=>{const e=document.getElementById('prFixedView'); if(e) e.innerHTML=prFixedViewHtml();};
 const prFixedSum=()=>['rent','salaries','software','ops','power','net','mobile'].reduce((s,k)=>s+(+PR_FIXED[k]||0),0);
@@ -979,25 +992,26 @@ const PR_RATE_OVERRIDES={
   "rs kids":{ofd:0.55,hold:0.25},
   "kidzzly":{ofd:0.55,hold:0.25}, // Pending وتحت التسليم 55% — Hold 25%
   "bunny":{ofd:0.55,hold:0.25}, // 🐰 براند أطفال — نفس KIDZZLY
+  "sitra":{ofd:0.55,hold:0.25}, // 🌿 SITRA — نفس BUNNY
   "bloom":{ofd:0.60,hold:0.30}
 };
 const prRatesFor=b=>PR_RATE_OVERRIDES[b]||{ofd:PR_OFD_RATE,hold:PR_HOLD_RATE};
 // براندات تكلفة بضاعتها نسبة ثابتة من المبيعات (بدل 65.2 / 94 للقطعة)
 const PR_COGS_PCT={"bloom":0.45};
 // 🧸 KIDZZLY و 👶 RS KIDS: تكلفة البضاعة = عدد القطع في الطلب × سعر القطعة
-const PR_PIECE_DEF={"kidzzly":105,"bunny":105,"rs kids":175,"bloom":0,"socky":0};
+const PR_PIECE_DEF={"kidzzly":105,"bunny":105,"sitra":105,"rs kids":175,"bloom":0,"socky":0};
 const PR_PIECE_COST={...PR_PIECE_DEF};   // 🧾 مابقاش بيتاخد من الجهاز — Kidzzly و Bunny من مراجعة المصاريف
 // Bloom: لو تكلفة القطعة 0 بيفضل 45% من المبيعات
-function prSetPiece(b,v){PR_PIECE_COST[b]=prNum(v); if(b==='kidzzly'||b==='bunny'){ clearTimeout(window.__prPcT); const val=PR_PIECE_COST[b]; window.__prPcT=setTimeout(()=>window.EXP.save('piece_'+b,{v:val}).catch(()=>{}),800); }try{localStorage.setItem('pr_piece_cost',JSON.stringify(PR_PIECE_COST));}catch(e){}
+function prSetPiece(b,v){PR_PIECE_COST[b]=prNum(v); if(b==='kidzzly'||b==='bunny'||b==='sitra'){ clearTimeout(window.__prPcT); const val=PR_PIECE_COST[b]; window.__prPcT=setTimeout(()=>window.EXP.save('piece_'+b,{v:val}).catch(()=>{}),800); }try{localStorage.setItem('pr_piece_cost',JSON.stringify(PR_PIECE_COST));}catch(e){}
   if(window.__prLastRows&&document.getElementById('prResults')&&document.getElementById('prResults').style.display==='block')prProcess(window.__prLastRows);}
 const PR_BD_KEY={"kidzzly":"kidzzly","rs kids":"rs","bloom":"bloom","socky":"socky"};
 /* 💲➜📦 عدد القطع بالسعر: لكل براند (Kidzzly / Bunny) كل سعر جواه كام قطعة — بيتكتب من 💰 الأرباح ← "💲 القطع حسب السعر"
    app_kv: pr_price_pcs = { kidzzly:{ "1248":6, ... }, bunny:{ "1370":6, ... } } — لو السعر متسجل بيكسب على تحليل المحتوى */
 window.PR_PRICE_PCS = window.PR_PRICE_PCS || {};
-const PR_PP_BRANDS=[['kidzzly','🧸 Kidzzly'],['bunny','🐰 Bunny']];
+const PR_PP_BRANDS=[['kidzzly','🧸 Kidzzly'],['bunny','🐰 Bunny'],['sitra','🌿 SITRA']];
 // 💍 أوردر شكله إيطالي (طقم / انسيال / سلسلة ...) — بيتشال من مقارنة Kidzzly و Bunny
 const prLooksItaly=r=>/طقم|إيطال|ايطال|انسيال|إنسيال|اسور|أسور|سلسل|حلق|خاتم|silver|italy|ital/i.test(String(r[PR_contentsCol-1]||'')+' '+String(r[PR_notesCol-1]||''));
-const PR_PP_SUGG={ bunny:{270:1,540:2,760:3,999:4,1269:5,1370:6,1575:7,1760:8}, kidzzly:{279:1,728:3,1000:4,1248:6} };
+const PR_PP_SUGG={ bunny:{270:1,540:2,760:3,999:4,1269:5,1370:6,1575:7,1760:8}, sitra:{270:1,540:2,760:3,999:4,1269:5,1370:6,1575:7,1760:8}, kidzzly:{279:1,728:3,1000:4,1248:6} };
 (function ppLoad(tries){
   const sb=window.__sbClient||(window.AuthGate&&window.AuthGate.sb&&window.AuthGate.sb());
   if(!sb||!(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me().id)){ if((tries||0)<120) setTimeout(()=>ppLoad((tries||0)+1),1000); return; }
@@ -1096,7 +1110,7 @@ function prPiecesSmart(contents, price, brand){
   // ✅ تصحيح تلقائي (Kidzzly و Bunny): لو العدّ من المحتوى مش منطقي ← نعدّ من السعر
   //    مش منطقي = المحتوى فاضي، أو فيه جزء التحليل مافهموش، أو سعر القطعة (السعر ÷ العدد) برا 170–300 ج
   //    العدّ من السعر = أسعار اللاندينج المعروفة (PR_PP_SUGG) وإلا السعر ÷ 240 · الماب اليدوي (💲 القطع حسب السعر) بيكسب على ده كله
-  if(!window.__ppRaw&&(brand==='kidzzly'||brand==='bunny')){
+  if(!window.__ppRaw&&(brand==='kidzzly'||brand==='bunny'||brand==='sitra')){
     const p=Math.round(prNum(price)); if(p>0){
       let unk=0; const OB=window.OrderBreakdown; if(brand==='kidzzly'&&OB&&OB.countPieces&&PR_BD_KEY[brand]){ try{ unk=OB.countPieces(contents, price, PR_BD_KEY[brand]).unknown||0; }catch(e){} }
       const ppp=p/Math.max(1,raw), sane=String(contents||'').trim()&&!unk&&ppp>=PR_KB_LO&&ppp<=PR_KB_HI;
@@ -1108,7 +1122,7 @@ function prPiecesSmart(contents, price, brand){
 // العدّ من المحتوى بس (من غير ماب السعر ولا التصحيح التلقائي)
 function prPiecesRaw(contents, price, brand){
   {const t=window.piecesTag(contents); if(t>0) return t;}
-  if(brand==="bunny") return prBunnyPieces(contents, price);
+  if(brand==="bunny"||brand==="sitra") return prBunnyPieces(contents, price);
   const OB=window.OrderBreakdown;
   // ⚠️ لو المحتوى فاضي التحليل بيرجّع 0 قطع (يعني بضاعة ببلاش) — ساعتها بنعدّ من السعر بالطريقة القديمة
   if(OB&&OB.countPieces&&PR_BD_KEY[brand]){ try{ const n=OB.countPieces(contents, price, PR_BD_KEY[brand]).n; if(n>0) return n; }catch(e){} }
@@ -1238,7 +1252,10 @@ const PR_MANUAL=[
   {id:"other",lbl:"🧾 أخرى (يدوي)"}
 ];
 let prManualVals={}; // prManualVals[id][brand]
-const prMan=(id,b)=>(prManualVals[id]&&prManualVals[id][b])||0;
+const prMan=(id,b)=>{ const v=prManualVals[id]&&prManualVals[id][b]; if(v) return v;
+  // 🚚 شحن إيزي أوردر: لو مفيش رقم بإيدك ← سعر الأوردر من مراجعة المصاريف × عدد أوردرات البراند
+  if(id==='easy'&&typeof PR_EASY_SHIP!=='undefined'&&+PR_EASY_SHIP[b]>0){ const C=window.__prCtx; return C&&C.byBrand&&C.byBrand[b]?Math.round(+PR_EASY_SHIP[b]*C.byBrand[b].length):0; }
+  return 0; };
 
 let prBrandCalc={}, prPendingTotal=0, prRealCols=[], prExpCols=[], prUnbranded=[], prHiddenRows=[], prTotalRows=0, prSquadN={};
 
@@ -1250,6 +1267,7 @@ const CB_LIKE={
   "cara silver":{l:"💎 Cara (إيطالي)",grp:"italy",target:0.40},
   "kidzzly":{l:"🧸 Kidzzly",grp:"kidzzly",target:0.60},
   "bunny":{l:"🐰 Bunny",grp:"bunny",target:0.60},
+  "sitra":{l:"🌿 SITRA",grp:"bunny",target:0.60},
   "ersal":{l:"📨 إرسال صفحة",grp:"ersal",target:0.40}
 };
 window.__customBrands=[];
@@ -1286,6 +1304,7 @@ function prGetBrand(note){
   if(n.startsWith("squad"))return"squad"; // 🏆 SQUAD
   if(n.startsWith("ersal")||n.startsWith("إرسال")||n.startsWith("ارسال"))return"ersal"; // 📨 إرسال صفحة
   if(n.startsWith("sock")||n.startsWith("سوك"))return"socky"; // 🧦 SOCKY
+  if(n.startsWith("sitra")||n.startsWith("سيترا")||n.startsWith("ستيرا"))return"sitra"; // 🌿 SITRA
   if(n.startsWith("bunny")||n.startsWith("باني"))return"bunny"; // 🐰 BUNNY (أوردرات اللاندينج — notes المصدر في رفع الأوردرات)
   if(n.startsWith("kidzzly")||n.startsWith("kidzly")||n.startsWith("kidz"))return"kidzzly"; // 🧸 براند KIDZZLY (kidzzly / kidzzly msg ...)
   if(n.startsWith("rs kids")||n.startsWith("rskids")||n.startsWith("rs-kids")||n.startsWith("rs_kids"))return"rs kids"; // 👶 RS KIDS — براند لوحده (مخفي: أوردراته مش بتظهر ولا بتتحسب)
@@ -1327,8 +1346,8 @@ async function prOBSave(key,brand){
 //   last   = إعلانات آخر يوم في الشهر اللي فات اللي تتحسب على المدة دي (بدل الرقم التلقائي من الشيت)
 //   notout = أوردرات لسه مخرجتش (مش على QP) بس إعلاناتها محسوبة ← بتدخل في التوقع بمتوسط سعر وبضاعة البراند
 window.__prAdj={last:{},notout:{}}; window.__prAdjKey='';
-const PR_ADJ_ADS=[['dream','💍 DREAM'],['kidzzly','🧸 KIDZZLY'],['bunny','🐰 BUNNY'],['cara silver','💎 CARA'],['fastplt','FASTPLT'],['msg','MSG']];
-const PR_ADJ_NOT=[['g_dream','💍 DREAM'],['g_kid','🧸 KIDZZLY'],['g_bunny','🐰 BUNNY'],['g_cara','💎 CARA'],['g_ersal','📨 إرسال صفحة'],['g_bloom','🌸 BLOOM']];
+const PR_ADJ_ADS=[['dream','💍 DREAM'],['kidzzly','🧸 KIDZZLY'],['bunny','🐰 BUNNY'],['sitra','🌿 SITRA'],['cara silver','💎 CARA'],['fastplt','FASTPLT'],['msg','MSG']];
+const PR_ADJ_NOT=[['g_dream','💍 DREAM'],['g_kid','🧸 KIDZZLY'],['g_bunny','🐰 BUNNY'],['g_sitra','🌿 SITRA'],['g_cara','💎 CARA'],['g_ersal','📨 إرسال صفحة'],['g_bloom','🌸 BLOOM']];
 window.prAdjLoad=async function(from){ const key='pr_adj_'+String(from||'').slice(0,7); window.__prAdjKey=key;
   let v=null; try{ v=JSON.parse(localStorage.getItem(key)||'null'); }catch(e){}
   const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb);
@@ -1694,6 +1713,7 @@ function prBuildSummaryTable(){
 const PR_GUIDE_GROUPS=[
   {k:'g_kid',   l:'🧸 KIDZZLY', m:['kidzzly']},
   {k:'g_bunny', l:'🐰 BUNNY', m:['bunny']},
+  {k:'g_sitra', l:'🌿 SITRA', m:['sitra']},
   {k:'g_dream', l:'💍 DREAM', m:['dream','dream msg site','dream wa']},
   {k:'g_cara',  l:'💎 CARA', m:['cara silver','cara silver un','cara wa']},
   {k:'g_ersal', l:'📨 إرسال صفحة', m:['ersal']},
@@ -1761,7 +1781,7 @@ function prGuideHow(G,k,c,C){
     case 'comm': return inFx.length?`إجمالي عمولة خدمة العملاء في الفترة ${f(C.COMM)} ج × نصيب ${pct}`+(prCommTotal==null?' (⏳ لسه بتتجاب)':''):'Bloom مش بيشيل من العمولة';
     case 'waste': return `0.25% × المبيعات ${f(c.revenue)}`;
     case 'other': return 'اللي اتكتب يدوي في الجدول الأساسي';
-    case 'easy': return 'اللي اتكتب في صف 🚚 شحن إيزي أوردر في الجدول الأساسي';
+    case 'easy': return m.some(b=>+PR_EASY_SHIP[b]>0)?'سعر شحن إيزي أوردر للأوردر (من مراجعة المصاريف) × عدد الأوردرات — أو اللي اتكتب بإيدك في الجدول الأساسي':'اللي اتكتب في صف 🚚 شحن إيزي أوردر في الجدول الأساسي'+(m.some(b=>b in PR_EASY_SHIP)?' (سعره للأوردر لسه فاضي في مراجعة المصاريف)':'');
   }
   return '';
 }
@@ -1769,7 +1789,7 @@ function prGuideHow(G,k,c,C){
 window.__prExp={}; window.__prExpData={};
 const PR_MIN_DEL=0.5;
 // 🎯 نسبة تسليم ثابتة بعد التوقع لبراندات معيّنة (اللي اتسلم + المتوقع ÷ كل الأوردرات) — بتكسب على الـ 50%
-const PR_DEL_TARGET={g_dream:0.35, g_cara:0.35, g_kid:0.50, g_bunny:0.50};   // 💍 الإيطالي 35% · 🧸 Kidzzly 50% · 🐰 Bunny 50%   // ⚖️ أقل نسبة تسليم بعد التوقع (اللي اتسلم + المتوقع ÷ كل الأوردرات)
+const PR_DEL_TARGET={g_dream:0.35, g_cara:0.35, g_kid:0.50, g_bunny:0.50, g_sitra:0.50};   // 💍 الإيطالي 35% · 🧸 Kidzzly 50% · 🐰 Bunny 50%   // ⚖️ أقل نسبة تسليم بعد التوقع (اللي اتسلم + المتوقع ÷ كل الأوردرات)
 const prQPRates=()=>{try{return JSON.parse(localStorage.getItem('pr_qp_rates')||'{}');}catch(e){return {};}};
 function prGuideAtQP(G){
   const C=window.__prCtx; if(!C) return '';
@@ -1924,7 +1944,7 @@ function prCompareKB(){
   const C=window.__prCtx; if(!C) return;
   const OB=window.OrderBreakdown, esc2=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const f=n=>prFmt(Math.round(n)), pc=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
-  const BR=[['bunny','🐰 Bunny'],['kidzzly','🧸 Kidzzly']];
+  const BR=[['bunny','🐰 Bunny'],['sitra','🌿 SITRA'],['kidzzly','🧸 Kidzzly']].filter(([b])=>b!=='sitra'||(C.byBrand.sitra||[]).length);
   const D={}; BR.forEach(([b])=>{
     const rows=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered"&&!prLooksItaly(r));
     const cost=+PR_PIECE_COST[b]||105;
@@ -2011,7 +2031,7 @@ function prBuildGuide(){
       </table></div><div data-gexpt="${G.k}"></div></details>`;
   });
   // 🔮 Kidzzly و Bunny بعد التوقع جنب بعض
-  const kbOk=['g_kid','g_bunny'].every(k=>(window.__gCalc[k]||{}).n);
+  const kbOk=['g_kid','g_bunny'].some(k=>(window.__gCalc[k]||{}).n);
   if(kbOk) h+=`<details class="gBrand" data-gsec="kbExp" open><summary><b>🔮 Kidzzly و Bunny والإيطالي — التكلفة بعد التوقع جنب بعض</b></summary><div id="gKBExp" class="gKB"></div></details>`;
   // ❔ مبيعات مش معروفة تبع أنهي براند
   const inG=new Set(PR_GUIDE_GROUPS.filter(G=>!G.all).flatMap(G=>G.m)), outB=PR_BRANDS.filter(b=>!inG.has(b)&&prBrandCalc[b]&&prBrandCalc[b].n);
@@ -2025,7 +2045,7 @@ function prBuildGuide(){
   else if(Object.keys(window.__prOrderBrand||{}).length) h+=`<p style="margin:8px 0;font-size:12.5px"><button type="button" class="mockbtn" onclick="prUnbrandedModal()">📌 الأوردرات اللي حددتلها براند بإيدك</button></p>`;
   // 🔘 البراندات زراير جنب بعض فوق — اللي تدوس عليه بيفتح تفاصيله بس
   const tabs=PR_GUIDE_GROUPS.map(G=>{const m=G.m.filter(b=>prBrandCalc[b]), n=m.reduce((s0,b)=>s0+prBrandCalc[b].n,0); return {k:G.k,l:G.l,n};}).filter(x=>x.n);
-  if(kbOk) tabs.push({k:'kbExp',l:'🔮 Kidzzly × Bunny × الإيطالي بعد التوقع',n:''});
+  if(kbOk) tabs.push({k:'kbExp',l:'🔮 Kidzzly × Bunny × SITRA × الإيطالي بعد التوقع',n:''});
   let sel=''; try{ sel=localStorage.getItem('pr_guide_tab')||''; }catch(e){}
   if(!tabs.some(x=>x.k===sel)) sel=(tabs[0]||{}).k||'';
   const bar=tabs.length?`<div class="gTabs">${tabs.map(x=>`<button type="button" class="gTab${x.k===sel?' on':''}" data-gtab="${x.k}">${x.l} <small>${x.n}</small></button>`).join('')}</div>`:'';
@@ -2042,7 +2062,7 @@ function prBuildGuide(){
 }
 // ⭐ الخلاصة بتاخد أرقامها من التفاصيل اللي تحت (لو عدّلت أي رقم تحت، الخلاصة بتتعدّل معاه)
 window.__gSum={};
-const PR_SUM_FROM_GUIDE={dream_group:'g_dream', kidzzly:'g_kid', bunny:'g_bunny', cara_group:'g_cara', ersal:'g_ersal', bloom:'g_bloom'};
+const PR_SUM_FROM_GUIDE={dream_group:'g_dream', kidzzly:'g_kid', bunny:'g_bunny', sitra:'g_sitra', cara_group:'g_cara', ersal:'g_ersal', bloom:'g_bloom'};
 function prSummaryFromGuide(){
   const setT=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
   const pct=(a,b)=>b?((a/b)*100).toFixed(1)+'%':'—';
@@ -2112,7 +2132,7 @@ async function prKBTax(gk,nm){
   const cur=Math.round(prKBTaxOf(gk)*1000)/10, v=prompt('ضرايب الإعلانات لـ '+(nm||gk)+' كام % من صرف الإعلانات؟ (اكتب 0 عشان تشيلها)', cur||14);
   if(v===null) return; const pct=Math.max(0,Math.min(100,+String(v).replace(/[^\d.]/g,'')||0));
   const T=window.__kbTax||{}, by={...(T.by||{})};
-  if(T.pct!=null&&!T.by) ['g_kid','g_bunny','italy'].forEach(k=>{ if(by[k]==null) by[k]=+T.pct||0; });   // من النسبة القديمة الموحّدة
+  if(T.pct!=null&&!T.by) ['g_kid','g_bunny','g_sitra','italy'].forEach(k=>{ if(by[k]==null) by[k]=+T.pct||0; });   // من النسبة القديمة الموحّدة
   by[gk]=pct; window.__kbTax={by}; try{localStorage.setItem('pr_kb_adstax',JSON.stringify(window.__kbTax));}catch(e){} prKBExp();
   const c=window.__sbClient||(window.AuthGate&&window.AuthGate.sb); if(!c) return;
   const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{};
@@ -2167,7 +2187,7 @@ function prKBExp(){
       +tr('💰 AOV اللي اتطلب',I(aovAll)+' ج','')
       +tr('💰 AOV اللي اتسلم',I(aovDel)+' ج','')
       +tr('🏆 مساهمة Squad',I(sq)+' أوردر',P(sq,N)); };
-  el.innerHTML=one('g_kid','🧸 Kidzzly')+one('g_bunny','🐰 Bunny')+one('italy','💍 الإيطالي (DREAM + CARA)');
+  el.innerHTML=one('g_kid','🧸 Kidzzly')+one('g_bunny','🐰 Bunny')+(R.g_sitra?one('g_sitra','🌿 SITRA'):'')+one('italy','💍 الإيطالي (DREAM + CARA)');
   el.querySelectorAll('.kbIn').forEach(inp=>inp.onchange=()=>{ const gk=inp.dataset.kb, lb=decodeURIComponent(inp.dataset.kbl), raw=String(inp.value).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d.\-]/g,'');
     const E=KE[gk]=KE[gk]||{}; if(raw===''){ delete E[lb]; prKBExp(); return; } let v=+raw;
     if(inp.dataset.kbt==='p'){ const d0=R[gk]||{}, r2=E.__r2!=null?E.__r2:d0.r2; v=v/100*(r2||0); }
@@ -2179,12 +2199,12 @@ function prGuideReset(){ document.querySelectorAll('#prGuide .gIn').forEach(i=>{
 function prBuildTotalCard(){
   const box=document.getElementById('prTotalCard'); if(!box) return;
   const n=b=>(prBrandCalc[b]||{}).n||0, used=new Set();
-  const G=[['💍 DREAM (دريم + MSG SITE + واتساب دريم)',['dream','dream msg site','dream wa'],'#b08d57'],['🧸 KIDZZLY',['kidzzly'],'#4f8fd8'],['🐰 BUNNY',['bunny'],'#d4789c'],
+  const G=[['💍 DREAM (دريم + MSG SITE + واتساب دريم)',['dream','dream msg site','dream wa'],'#b08d57'],['🧸 KIDZZLY',['kidzzly'],'#4f8fd8'],['🐰 BUNNY',['bunny'],'#d4789c'],['🌿 SITRA',['sitra'],'#5f9e6e'],
     ['💬 MSG',['msg'],'#6b7a3a'],['⚡ FASTPLT',['fastplt'],'#8a6d3b'],['💅 LO GEL NAILS',['lo gel nails'],'#c96b4f'],['💎 CARA (الثلاثة)',['cara silver','cara silver un','cara wa'],'#7a8fa6'],['📨 إرسال صفحة',['ersal'],'#8a4fb0'],['🌸 BLOOM',['bloom'],'#3d7a5a']];
   const sqOf=bs=>bs.reduce((a,b)=>a+(prSquadN[b]||0),0);
   const rows=G.map(([l,bs,c])=>{bs.forEach(b=>used.add(b)); const v=bs.reduce((a,b)=>a+n(b),0), q=sqOf(bs); return [l,v,c,q?`🏆 منهم ${q.toLocaleString('ar-EG')} من Squad (${v?Math.round(q/v*100):0}%)`:''];});
   // 🏆 في جدول الخلاصة تحت اسم DREAM و KIDZZLY
-  [['S_sq_dream',['dream','dream msg site','dream wa']],['S_sq_kidzzly',['kidzzly']],['S_sq_bunny',['bunny']]].forEach(([id,bs])=>{const e=document.getElementById(id); if(!e)return; const v=bs.reduce((a,b)=>a+n(b),0), q=sqOf(bs);
+  [['S_sq_dream',['dream','dream msg site','dream wa']],['S_sq_kidzzly',['kidzzly']],['S_sq_bunny',['bunny']],['S_sq_sitra',['sitra']]].forEach(([id,bs])=>{const e=document.getElementById(id); if(!e)return; const v=bs.reduce((a,b)=>a+n(b),0), q=sqOf(bs);
     e.textContent=`${v.toLocaleString('ar-EG')} أوردر · 🏆 منهم ${q.toLocaleString('ar-EG')} من Squad`;});
   PR_BRANDS.filter(b=>!used.has(b)).forEach(b=>rows.push(['🏷️ '+b.toUpperCase(),n(b),'#5aa9a0']));   // براندات جديدة
   const hidN={}; prHiddenRows.forEach(r=>{const b=r.__ob==='none'?'🚫 بإيدك':(prGetBrand(r[PR_notesCol-1])||'—'); hidN[b]=(hidN[b]||0)+1;});
@@ -2617,16 +2637,17 @@ function viewProfits(){
   <div class="card" id="prFixedView">${prFixedViewHtml()}</div>
   <div id="prResults" style="display:none">
     <div class="card" id="prTotalCard"></div>
-    <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">⭐ الخلاصة — DREAM و KIDZZLY و BUNNY و CARA و إرسال صفحة و BLOOM
+    <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">⭐ الخلاصة — DREAM و KIDZZLY و BUNNY و SITRA و CARA و إرسال صفحة و BLOOM
         <span class="sumView">${[['all','👁 الاتنين'],['A','✔️ الفعلي بس'],['F','🔮 التوقع بس']].map(([k,l])=>`<button type="button" class="mockbtn" data-sumv="${k}" onclick="prSumView('${k}')">${l}</button>`).join(' ')}</span></h3>
       <div class="tablewrap"><table class="sum" id="prSumTbl">
-        <tr><th rowspan="2">البند</th><th colspan="2" class="grp g-dream">DREAM المجمع<div id="S_sq_dream" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-rs sep">KIDZZLY<div id="S_sq_kidzzly" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-bunny sep">🐰 BUNNY<div id="S_sq_bunny" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-cara sep">CARA المجمع</th><th colspan="2" class="grp g-cara sep">إرسال صفحة</th><th colspan="2" class="grp g-bloom sep">🌸 BLOOM</th></tr>
-        <tr><th class="act">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th></tr>
+        <tr><th rowspan="2">البند</th><th colspan="2" class="grp g-dream">DREAM المجمع<div id="S_sq_dream" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-rs sep">KIDZZLY<div id="S_sq_kidzzly" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-bunny sep">🐰 BUNNY<div id="S_sq_bunny" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-sitra sep">🌿 SITRA<div id="S_sq_sitra" style="font-size:11.5px;font-weight:500;opacity:.9"></div></th><th colspan="2" class="grp g-cara sep">CARA المجمع</th><th colspan="2" class="grp g-cara sep">إرسال صفحة</th><th colspan="2" class="grp g-bloom sep">🌸 BLOOM</th></tr>
+        <tr><th class="act">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th><th class="act sep">✔️ فعلي</th><th class="exp">🔮 بعد التوقع</th></tr>
         ${[['rev','📥 المبيعات',''],['cost','🔴 التكاليف',''],['prof','✅ الأرباح','big'],['pct','📊 نسبة الأرباح','big'],['ads','📢 نسبة الإعلانات','']].map(([k,l,cls])=>`
         <tr class="${cls}"><td class="lbl">${l}</td>
           <td class="act" id="S_${k}_dream_group_A">—</td><td class="exp" id="S_${k}_dream_group_F">—</td>
           <td class="act sep" id="S_${k}_kidzzly_A">—</td><td class="exp" id="S_${k}_kidzzly_F">—</td>
           <td class="act sep" id="S_${k}_bunny_A">—</td><td class="exp" id="S_${k}_bunny_F">—</td>
+          <td class="act sep" id="S_${k}_sitra_A">—</td><td class="exp" id="S_${k}_sitra_F">—</td>
           <td class="act sep" id="S_${k}_cara_group_A">—</td><td class="exp" id="S_${k}_cara_group_F">—</td>
           <td class="act sep" id="S_${k}_ersal_A">—</td><td class="exp" id="S_${k}_ersal_F">—</td>
           <td class="act sep" id="S_${k}_bloom_A">—</td><td class="exp" id="S_${k}_bloom_F">—</td></tr>`).join('')}
@@ -13850,17 +13871,23 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(RQD.gone) parts.push(`❓ ${RQD.gone} مش موجودين في Squad (اتمسحوا)`);
     return ` ‖ 🔁 إعادة الرفع: ${RQD.req} أوردر مطلوب — ${parts.join(' · ')}`;
   }
+  /* 🔓 أوردرات Squad للرفع من دالة up_orders (up_orders.sql) — عشان الحساب اللي مش أدمن يشوف كل الأوردرات مش أوردراته بس
+     لو الدالة لسه مااتعملتش في Supabase ← بيرجع null والكود بيقرا من الجدول زي الأول */
+  async function upRpc(fn, args){ if(SQ.noRpc) return null;
+    try{ const r = await sbc().rpc(fn, args); if(!r.error) return r.data; if(/function|schema cache|does not exist|404/i.test(String(r.error.message || r.error.code || ''))) SQ.noRpc = true; }catch(e){} return null; }
+  async function sqAtOrder(at){ const d = await upRpc('up_orders', { p_at:at }); if(d) return d; return (await sbc().from('orders').select('*').eq('created_at', at).limit(1)).data; }
   async function squadRows(fromOverride){
     if(!SQ.loaded) await loadSquadPtr();
     if(!Object.keys(SQ.names).length){
-      const { data: pr } = await sbc().from('profiles').select('id, username, full_name');
+      const pr = (await upRpc('up_profiles', {})) || (await sbc().from('profiles').select('id, username, full_name')).data;
       (pr || []).forEach(p => SQ.names[p.id] = p.full_name || p.username || 'موظف');
     }
     await loadCutoff();
     let from = fromOverride || (E.showOld ? dayStartIso() : (SQ.at || dayStartIso()));
     if(!fromOverride && E.showOld && new Date(from) < new Date(cutIso())) from = cutIso();   // "هات القديم": آخر 45 يوم بس
     let data = [], off = 0;
-    for(;;){ const r = await sbc().from('orders').select('*').gt('created_at', from).order('created_at', { ascending:true }).range(off, off + 999);
+    for(;;){ const rd = await upRpc('up_orders', { p_from:from, p_off:off, p_lim:1000 });
+      const r = rd ? { data:rd } : await sbc().from('orders').select('*').gt('created_at', from).order('created_at', { ascending:true }).range(off, off + 999);
       if(r.error) throw r.error; data = data.concat(r.data || []); if(!r.data || r.data.length < 1000 || data.length >= 20000) break; off += 1000; }
     // 🔁 أوردرات اتطلب إعادة رفعها من رسالة "مترفعتش على QP" — بتيجي حتى لو أقدم من آخر أوردر اتاخد
     let REQ = [];
@@ -13869,7 +13896,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       REQ = ((rq && rq.value && rq.value.list) || []).filter(r => r.kind !== 'easy');
       const have = new Set(data.map(o => String(o.id))), ids = REQ.map(r => r.id).filter(id => !have.has(String(id)));
       RQD.req = REQ.length; RQD.notPend = []; RQD.gone = 0;
-      if(ids.length){ const { data: all } = await sbc().from('orders').select('*').in('id', ids);
+      if(ids.length){ const all = (await upRpc('up_orders', { p_ids:ids.map(String) })) || (await sbc().from('orders').select('*').in('id', ids)).data;
         const isP = o => !o.status || o.status === 'pending';
         RQD.notPend = (all || []).filter(o => !isP(o)).map(o => (o.customer_name || o.customer_phone || '') + ' (' + ({ delivered:'اتسلم', undelivered:'اندلفرد', cancelled:'ملغي' }[o.status] || o.status) + ')');
         RQD.gone = ids.length - (all || []).length;
@@ -14060,8 +14087,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
           up, removed: !up && DONE.has(skipKey(r)), cancel:isCancel(r.estatus), qp: up && up.serial ? await qpSt(up.serial) : '', ...extra }); };
       // 📍 Squad: المؤشر = وقت آخر أوردر اتاخد
       try{ if(!SQ.at) last.push({ label:'🏆 Squad', none:true, noPtr:true });
-        else { const { data } = await sbc().from('orders').select('*').eq('created_at', SQ.at).limit(1);
-          const { count } = await sbc().from('orders').select('id', { count:'exact', head:true }).gt('created_at', SQ.at);
+        else { const data = await sqAtOrder(SQ.at);
+          let count = await upRpc('up_orders_count', { p_from:SQ.at }); if(count == null) ({ count } = await sbc().from('orders').select('id', { count:'exact', head:true }).gt('created_at', SQ.at));
           const o = data && data[0];
           if(o) await lastOne('🏆 Squad', { name:o.customer_name, phone:o.customer_phone, amount:o.amount, sqAt:o.created_at, srcKey:'squad', estatus:o.status === 'pending' ? '' : o.status }, { after:count || 0, movedAt:SQ.updated, movedBy:SQ.by });
           else last.push({ label:'🏆 Squad', at:SQ.at, missing:true, after:count || 0, movedAt:SQ.updated, movedBy:SQ.by }); } }catch(e){}
@@ -14138,7 +14165,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(!force && PTR.data && Date.now() - PTR.at < 120000) return PTR.data;
     await loadDone(); if(!SQ.loaded) await loadSquadPtr(); if(!E.srcLoaded) await loadSources(); if(!E.ptrLoaded) await loadPtr();
     const out = [];
-    try{ const r = SQ.at ? (await sbc().from('orders').select('*').eq('created_at', SQ.at).limit(1)).data : null, o = r && r[0];
+    try{ const r = SQ.at ? await sqAtOrder(SQ.at) : null, o = r && r[0];
       const W = notDone(await squadRows()).filter(x => !isCancel(x.estatus)).sort((a, b) => new Date(a.sqAt) - new Date(b.sqAt));
       out.push({ label:'🏆 Squad', at:SQ.at, name:o && o.customer_name, amount:o && o.amount, moved:SQ.updated, by:SQ.by, waiting:W.length, oldest:W[0] ? { at:W[0].sqAt, name:W[0].name } : null, none:!SQ.at }); }catch(e){}
     for(const src of SOURCES){ try{ const p = P(src.key);
@@ -17591,7 +17618,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
       h += `<div class="card hm-card hm-ads"><h3>📢 إعلانات امبارح ${H.ads && !H.ads.err && H.ads.date ? `<small style="font-weight:500;color:var(--muted);font-size:12px">${H.ads.date.toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' })}</small>` : ''}<a class="hm-btn" href="#/ads">الإعلانات</a></h3>`;
       if(!H.ads) h += '<p class="hm-wait">⏳</p>';
       else if(H.ads.err) h += '<p class="hm-wait">مقدرناش نجيب أرقام الإعلانات.</p>';
-      else { const L = H.ads.list.filter(x => x.brands.length), ts = L.reduce((a, x) => a + x.spend, 0), to = L.reduce((a, x) => a + x.orders, 0);
+      else { const L = H.ads.list.filter(x => x.brands.length || x.key === 'joseph' || /جوزيف|joseph/i.test(x.name || '')), ts = L.reduce((a, x) => a + x.spend, 0), to = L.reduce((a, x) => a + x.orders, 0);
         h += `<div class="hm-row" style="font-size:11.5px;color:var(--muted)"><span>الميديا باير</span><span class="hm-ac"><span>صرف</span><span>أوردر</span><span>CPA</span></span></div>`
           + L.map(x => `<div class="hm-row"><span>👤 ${esc(x.name)} <small style="color:var(--muted)">${x.brands.map(B => `<span style="color:${esc(B.color)}">●</span>`).join('')}</small></span><span class="hm-ac"><span>${fmt(x.spend)}</span><span>${fmt(x.orders)}</span><b>${cpa(x.spend, x.orders)}</b></span></div>`).join('')
           + `<div class="hm-row" style="background:#fdf3d7"><span><b>الإجمالي</b></span><span class="hm-ac"><b>${fmt(ts)}</b><b>${fmt(to)}</b><b>${cpa(ts, to)}</b></span></div>`; }
