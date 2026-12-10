@@ -24273,7 +24273,7 @@ table.cs input{height:28px}
         <li>احتساب الأوردرات التي تم استلامها <b>فعليًا فقط</b>.</li>
         <li>يُصرف بونص <b>أعلى شريحة</b> تم تحقيقها، وليس مجموع الشرائح.</li>
         <li>الالتزام بجودة المتابعة وتقليل الأوردرات الملغاة والمرتجعة.</li></ol>
-        <div class="db-note">🚀 البونص شغال من ${new Date(START + 'T12:00:00').toLocaleDateString('ar-EG', { day:'numeric', month:'long', year:'numeric' })}.<br>⚙️ السيستم بيحسبها لكل يوم لوحده: أوردرات اليوم اللي اتسلمت ← الشريحة، بشرط نسبة تسليمات اليوم ده توصل <b>60% للأطفال</b> 🧸 و <b>40% للإيطالي</b> 💍 (ولو اليوم فيه الاتنين بتتحسب بالنسبة). أول ما اليوم يتحقق البونص بيتضاف في المرتب وبيوصلك رسالة 📨.</div></details>
+        </details>
       ${B.err ? `<div class="db-msg err">⚠️ ${esc(B.err)}</div>` : ''}${B.ok ? `<div class="db-msg ok">${esc(B.ok)}</div>` : ''}
       ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل خدمة العملاء</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
         <label class="db-sw"><input type="checkbox" id="dbAuto" ${B.cfg.off ? '' : 'checked'}><span></span> البونص التلقائي ${B.cfg.off ? 'مقفول' : 'شغال'}</label>
