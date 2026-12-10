@@ -15155,6 +15155,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const h = cells[0], hm = {};
     h.forEach((c, i) => { if(!c || /^\d[\d\s.,]*$/.test(c)) return; const k = (PASTE_COLS.find(([k, re]) => re.test(c) && !(k in hm)) || [])[0]; if(k) hm[k] = i; });
     if(Object.keys(hm).length >= 2 && ('phone' in hm || 'name' in hm)){ map = hm; cells.shift(); }
+    else if(cells.length > 1 && !/\d/.test(h.join('')) && ('serial' in hm || h.filter(Boolean).length === 1)) cells.shift();   // عنوان عمود لوحده (زي "رقم البوليصة")
     const isPh = v => /^(\+?20|0)?1[0125]\d{8}$/.test(String(v).replace(/\D/g, '').replace(/^0020/, ''));
     return cells.map((r, i) => {
       let o = {};
@@ -15162,7 +15163,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       else {   // 🔮 مفيش عناوين: نخمّن
         const used = new Set(), pick = f => { const j = r.findIndex((c, k) => !used.has(k) && c && f(c)); if(j >= 0){ used.add(j); return r[j]; } return ''; };
         o.phone = pick(isPh);
-        o.serial = pick(c => /^[A-Za-z]{0,4}\d{6,}$/.test(c.replace(/\s/g, '')) && !isPh(c));
+        o.serial = pick(c => /^[A-Za-z]{0,4}\d{6,}$/.test(c.replace(/\s/g, '')) && !isPh(c)) || (r.filter(Boolean).length === 1 && /^\d{5,}$/.test(r.filter(Boolean)[0]) ? pick(c => true) : '');
         o.amount = pick(c => /^\d{2,6}([.,]\d+)?$/.test(c.replace(/[ ,ج]/g, '')));
         const txt = r.map((c, k) => [c, k]).filter(([c, k]) => !used.has(k) && c && /[\u0600-\u06FFa-z]/i.test(c));
         o.contents = (txt.find(([c]) => /×|x\s*\d|مقاس|قطع|طقم|بيجامة|سلسلة|خاتم/i.test(c)) || [''])[0];
@@ -15175,15 +15176,15 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       if(!(map && 'address' in map)) o.address = '';   // 📍 من غير عمود "العنوان" في الشيت: بنجيبه من السيستم (التخمين كان بيحط المحتوى أو الملاحظة مكانه)
       o.serial = String(o.serial || '').trim() || ('ورقة-' + Date.now().toString(36) + '-' + (i + 1));
       return o;
-    }).filter(o => o.phone || o.name);
+    }).filter(o => o.phone || o.name || !/^ورقة-/.test(o.serial));   // 🧾 بوليصة لوحدها (رقم الشحنة بس) كمان بتتقبل وبنجيب تفاصيلها
   }
   /* 📍 العنوان مش في الشيت؟ بندوّر عليه بالموبايل أو رقم الشحنة في: سجل البوالص الممسوحة ← سجل الرفع على QP ← Squad ← EasyOrders
      (ولو لقيناه بنكمّل كمان الاسم / المحتوى / السعر / المحافظة اللي ناقصين) */
   async function fillPasteAddr(L){
-    const need = L.filter(x => !String(x.address || '').trim()); S.deferPasteErr = ''; if(!need.length){ S.deferPasteNeed = 0; return; }
+    const need = L.filter(x => !String(x.address || '').trim() || !x.phone || !x.name); S.deferPasteErr = ''; if(!need.length){ S.deferPasteNeed = 0; return; }
     S.deferPasteBusy = true; draw();
     const bySer = {}, byPh = {}, put = (o, src) => { if(!o || !String(o.address || '').trim()) return; const k = phoneOf(o.phone), sr = String(o.serial || '');
-      const v = { address:o.address, name:o.name, contents:o.contents, amount:o.amount, city:o.city, src };
+      const v = { address:o.address, name:o.name, phone:o.phone, contents:o.contents, amount:o.amount, city:o.city, notes:o.notes, src };
       if(sr && !bySer[sr]) bySer[sr] = v; if(k && !byPh[k]) byPh[k] = v; };
     try{
       if(X.log === null) await loadDelLog();
@@ -15197,7 +15198,11 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       (sq.data || []).forEach(o => put({ phone:o.customer_phone, address:o.customer_address, name:o.customer_name, contents:o.order_details, amount:o.amount }, 'Squad'));
       (eo.data || []).forEach(o => { const p = o.payload || {}; put({ phone:p.phone, address:[p.address, p.government].filter(Boolean).join(' - '), name:p.full_name || p.name, city:p.government }, 'EasyOrders'); });
       // 🚚 لسه ناقص؟ أوردرات العميلة التانية على QP (آخر 60 يوم)
-      const still = need.filter(x => !bySer[String(x.serial)] && !byPh[phoneOf(x.phone)]);
+      let still = need.filter(x => !bySer[String(x.serial)] && !byPh[phoneOf(x.phone)]);
+      // 🧾 رقم البوليصة القديمة: نسأل QP عنها مباشرة (لو لسه بيرجّع بياناتها بعد المسح)
+      for(const x of still.filter(x => !/^ورقة-/.test(x.serial)).slice(0, 60)){ try{ let q = await qpCall('order/' + encodeURIComponent(x.serial)); if(q && q.data && !q.serial) q = q.data;
+        if(q && (q.full_name || q.phone)) put({ serial:x.serial, phone:q.phone, address:q.address, name:q.full_name, contents:q.shipment_contents, amount:q.total_amount ?? q.price, city:q.city, notes:q.notes }, 'QP (البوليصة نفسها)'); }catch(e){} }
+      still = need.filter(x => !bySer[String(x.serial)] && !byPh[phoneOf(x.phone)]);
       const A = window.QP && window.QP.api;
       if(still.length && A && A.hasCreds()){ try{ const f = new Date(); f.setDate(f.getDate() - 60);
         const Q = await (A.fetchRangeAll || A.fetchRange)(ymd(f), ymd(new Date()));
@@ -15205,8 +15210,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     }catch(e){ S.deferPasteErr = e.message || String(e); }
     S.deferPasteNeed = need.length;
     need.forEach(x => { const v = bySer[String(x.serial)] || byPh[phoneOf(x.phone)]; if(!v) return;
-      x.address = v.address; x.addrFrom = v.src;
-      ['name', 'contents', 'amount', 'city'].forEach(k => { if(!String(x[k] || '').trim() && v[k]) x[k] = String(v[k]); }); });
+      if(!String(x.address || '').trim()) x.address = v.address; x.addrFrom = v.src;
+      ['name', 'phone', 'contents', 'amount', 'city', 'notes'].forEach(k => { if(!String(x[k] || '').trim() && v[k]) x[k] = String(v[k]); });
+      if(x.phone) x.phone = String(x.phone).replace(/\D/g, '').replace(/^20(?=1)/, '').replace(/^(?=1[0125]\d{8}$)/, '0'); });
     S.deferPasteBusy = false; draw();
   }
   async function deferPasteAdd(){
@@ -15230,7 +15236,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return `<details ${S.deferPasteOpen ? 'open' : ''} id="upDeferPasteBox" style="margin:0 0 12px;border:1.5px dashed var(--line);border-radius:10px;padding:8px 12px">
       <summary style="cursor:pointer;font-weight:800">📋 الصق أوردرات مؤجلة من شيت عندك</summary>
       <p style="margin:8px 0;font-size:13px;color:var(--muted)">من Excel أو Google Sheets: علّم على الصفوف (ومعاهم صف العناوين لو عندك) ← Copy ← والصق هنا. السيستم بيعرف الاسم والموبايل والعنوان والسعر والمحتوى لوحده، وتشوفهم في جدول قبل ما يتضافوا.</p>
-      <textarea id="upDeferPaste" rows="5" placeholder="الصق هنا (Ctrl+V)..." style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px;direction:rtl"></textarea>
+      <textarea id="upDeferPaste" rows="5" placeholder="الصق هنا (Ctrl+V)... — ينفع تلصق عمود أرقام البوالص القديمة لوحده وهو يجيب باقي التفاصيل" style="width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;font-size:13px;direction:rtl"></textarea>
       ${P ? (P.length ? `<div class="up-sheet" style="margin-top:8px"><table><thead><tr><th>#</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>المحافظة</th><th>المحتوى</th><th>السعر</th><th>notes</th><th>رقم الشحنة</th></tr></thead><tbody>
           ${P.map((x, i) => `<tr${!/^01[0125]\d{8}$/.test(x.phone) || !x.address ? ' style="background:#fff4e5"' : ''}><td style="${td}">${i + 1}</td><td style="${td}">${esc(x.name)}</td><td style="${td};direction:ltr">${esc(x.phone) || '<b style="color:#b3261e">ناقص</b>'}</td>
             <td style="${td};max-width:240px;white-space:normal">${x.address ? esc(x.address) + (x.addrFrom ? `<br><small style="color:#2f7d55">📍 من ${esc(x.addrFrom)}</small>` : '') : S.deferPasteBusy ? '<small>⏳ بيدوّر...</small>' : '<small style="color:#b3261e">مش لاقيه — اكتبه في شيت الرفع</small>'}</td><td style="${td}">${esc(x.city || '')}</td><td style="${td};max-width:220px;white-space:normal">${esc(x.contents)}</td>
