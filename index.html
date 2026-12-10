@@ -24159,49 +24159,78 @@ table.cs input{height:28px}
 })();
 </script>
 <script>
-/* 🔎 Squad ← بحث برقم العميل في كل أوردرات Squad (أي بنت · أي تاريخ) وتفاصيل كل أوردر */
+/* 🔎 Squad ← بحث برقم العميل في كل الأوردرات: Squad + EasyOrders + سجل الرفع على QP (برقم الشحنة) + البوالص الممسوحة/المؤجلة */
 (function(){
   const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const dig = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
   const ST = { pending:'⏳ قيد التنفيذ', delivered:'✅ اتسلم', undelivered:'↩️ ماتسلمش', cancelled:'🚫 ملغي' };
-  const R = { q:'', busy:false, list:null, err:'', names:null, open:{} };
+  const R = { q:'', busy:false, list:null, err:'', names:null, open:{}, f:'all' };
   async function names(){ if(R.names) return R.names; const { data } = await sb().from('profiles').select('id, full_name, username'); R.names = {}; (data || []).forEach(p => R.names[p.id] = p.full_name || p.username || '—'); return R.names; }
+  const hit = (v, k) => dig(v).includes(k);
   async function search(){
     const d = dig(R.q); if(d.length < 6){ R.err = 'اكتب 6 أرقام على الأقل من رقم العميل.'; R.list = null; return draw(); }
-    const k = d.slice(-10); R.busy = true; R.err = ''; draw();
+    const k = d.length >= 9 ? d.slice(-9) : d; R.busy = true; R.err = ''; draw();
+    const L = [];
     try{
-      const [N, r] = await Promise.all([names(), sb().from('orders').select('*').ilike('customer_phone', '%' + k + '%').order('created_at', { ascending:false }).limit(100)]);
-      if(r.error) throw r.error; R.list = r.data || []; R.open = {}; if(R.list.length === 1) R.open[R.list[0].id] = true;
+      const N = await names();
+      // 1) Squad + EasyOrders — من الدالة اللي بتشتغل لكل الحسابات، ولو مش موجودة من الجداول على طول
+      let RR = null; if(k.length >= 9) try{ const r = await sb().rpc('order_edit_search', { p_tail:k }); if(!r.error) RR = r.data; }catch(e){}
+      let sq = RR ? (RR.squad || []) : null, eo = RR ? (RR.easy || []) : null;
+      if(!sq){ const r = await sb().from('orders').select('*').ilike('customer_phone', '%' + k + '%').order('created_at', { ascending:false }).limit(100); sq = r.data || []; }
+      if(!eo){ try{ const r = await sb().from('easy_orders').select('*').ilike('payload->>phone', '%' + k + '%').order('seq', { ascending:false }).limit(100); eo = r.data || []; }catch(e){ eo = []; } }
+      sq.forEach(o => L.push({ id:'s' + o.id, src:'🏆 Squad', at:o.created_at, name:o.customer_name, phone:o.customer_phone, address:o.customer_address, city:o.city, contents:[o.order_type, o.order_details, o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' — '),
+        amount:o.amount, status:ST[o.status] || o.status || '⏳ قيد التنفيذ', by:N[o.agent_id] || '', page:o.page_name, notes:o.notes }));
+      eo.forEach(x => { const o = x.payload || {}, e = o.__edit || {};
+        const items = (o.cart_items || o.items || []).map(it => { const p = it.product || {}, q = Number(it.quantity) || 1; return (p.name || it.name || '') + (q > 1 ? ' × ' + q : ''); }).filter(Boolean).join(' + ');
+        L.push({ id:'e' + x.seq, src:'🌐 EasyOrders' + (x.source ? ' · ' + x.source : ''), at:o.created_at || x.received_at, name:e.name || o.full_name || o.name, phone:e.phone || o.phone, address:e.address || o.address, city:e.city || o.government,
+          contents:e.contents || items, amount:e.amount || o.total_cost || o.cost, status:x.status === 'cancelled' ? '🚫 ملغي' : '' }); });
+      // 2) سجل الرفع على QP + البوالص الممسوحة والمؤجلة (فيهم رقم الشحنة)
+      const { data:kv } = await sb().from('app_kv').select('key, value').in('key', ['up_history', 'qp_deleted_log']);
+      const K = {}; (kv || []).forEach(r => K[r.key] = r.value || {});
+      ((K.up_history || {}).list || []).forEach(h => (h.orders || []).forEach(o => { if(hit(o.phone, k) || hit(o.phone2, k))
+        L.push({ id:'u' + o.serial + h.at, src:'🚚 اترفع على QP', at:h.at, serial:o.serial, name:o.name, phone:o.phone, address:o.address, city:o.city, contents:o.contents, amount:o.amount, notes:o.notes, by:h.by || '' }); }));
+      ((K.qp_deleted_log || {}).list || []).forEach(o => { if(hit(o.phone, k))
+        L.push({ id:'d' + o.serial + o.at, src:o.restored ? '♻️ اتمسح ورجع' : /مؤجل|يترفع تاني/.test(o.reason || '') ? '⏸️ مؤجل' : '🗑️ اتمسح من QP', at:o.at, serial:o.serial, name:o.name, phone:o.phone, address:o.address, city:o.city,
+          contents:o.contents, amount:o.amount, notes:o.notes, status:o.reason, by:o.by || '' }); });
+      L.sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0));
+      R.list = L; R.open = {}; if(L.length === 1) R.open[L[0].id] = true;
     }catch(e){ R.err = e.message; R.list = null; }
     R.busy = false; draw();
   }
   function draw(){
     const el = document.getElementById('sq-search'); if(!el) return;
-    const N = R.names || {}, L = R.list;
+    const all = R.list, grp = x => x.src.split(' ')[0];
+    const L = all && (R.f === 'all' ? all : all.filter(x => grp(x) === R.f));
+    const cnt = {}; (all || []).forEach(x => cnt[grp(x)] = (cnt[grp(x)] || 0) + 1);
+    const TAB = { '🏆':'Squad', '🌐':'EasyOrders', '🚚':'اترفع على QP', '🗑️':'اتمسح', '⏸️':'مؤجل', '♻️':'رجع' };
     const dt = v => v ? new Date(v).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit' }) : '—';
-    const f = (l, v) => v != null && v !== '' ? `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line,#ddd)"><span style="min-width:110px;color:var(--muted,#777)">${l}</span><b style="white-space:pre-wrap;word-break:break-word">${v}</b></div>` : '';
+    const money = v => v != null && v !== '' && !isNaN(Number(v)) ? Number(v).toLocaleString('ar-EG') + ' ج' : (v || '');
+    const f = (l, v) => v != null && v !== '' ? `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line,#ddd)"><span style="min-width:110px;color:var(--muted,#777)">${l}</span><b style="white-space:pre-wrap;font-weight:600">${v}</b></div>` : '';
     el.innerHTML = `<div class="sq-tablecard" style="margin:0 0 12px;padding:10px 12px">
-      <form id="sqsF" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:15px">🔎 دوّر برقم العميل</b>
-        <input id="sqsQ" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(R.q)}" style="flex:1;min-width:180px;padding:9px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit;direction:ltr;text-align:right">
-        <button type="submit" class="sq-btn pri" style="padding:8px 16px" ${R.busy ? 'disabled' : ''}>${R.busy ? '⏳' : 'دوّر'}</button>${L ? '<button type="button" class="sq-btn" id="sqsX" style="padding:8px 12px">✕</button>' : ''}</form>
+      <form id="sqsF" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><b style="font-size:15px">🔎 دوّر برقم العميل في كل الأوردرات</b>
+        <input id="sqsQ" type="tel" inputmode="numeric" placeholder="01xxxxxxxxx" value="${esc(R.q)}" style="flex:1;min-width:180px;padding:9px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px;font:inherit;direction:ltr;text-align:left">
+        <button type="submit" class="sq-btn pri" style="padding:8px 16px" ${R.busy ? 'disabled' : ''}>${R.busy ? '⏳' : 'دوّر'}</button>${all ? '<button type="button" class="sq-btn" id="sqsX" style="padding:8px 12px">✕</button>' : ''}</form>
+      <div style="font-size:12px;color:var(--muted,#777);margin-top:4px">بيدوّر في: Squad · EasyOrders · سجل الرفع على QP (برقم الشحنة) · البوالص الممسوحة والمؤجلة</div>
       ${R.err ? `<div style="color:#b3261e;font-size:13px;margin-top:6px">⚠️ ${esc(R.err)}</div>` : ''}
-      ${L ? (L.length ? `<div style="font-size:13px;color:var(--muted,#777);margin:8px 0 4px">${L.length} أوردر بالرقم ده${L.length >= 100 ? ' (أحدث 100)' : ''} — دوس على الأوردر تشوف تفاصيله</div>` + L.map(o => {
+      ${all ? (all.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px">${[['all', `الكل (${all.length})`]].concat(Object.keys(cnt).map(g => [g, `${g} ${TAB[g] || ''} (${cnt[g]})`])).map(([g, t]) =>
+          `<button type="button" class="sq-btn${R.f === g ? ' pri' : ''}" data-sqf="${esc(g)}" style="padding:5px 11px;font-size:12.5px">${esc(t)}</button>`).join('')}</div>` + L.map(o => {
         const op = R.open[o.id];
         return `<div style="border:1px solid var(--line,#ddd);border-radius:10px;margin-top:6px;overflow:hidden">
-          <div data-sqs="${o.id}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 10px;cursor:pointer;background:${op ? 'var(--chip,#f3ede0)' : 'transparent'}">
-            <b>${op ? '🔽' : '◀️'} ${esc(o.customer_name || '—')}</b><span dir="ltr">${esc(o.customer_phone || '')}</span><span>💰 ${Number(o.amount || 0).toLocaleString('ar-EG')} ج</span>
-            <span>${esc(ST[o.status] || o.status || '⏳ قيد التنفيذ')}</span><span style="color:var(--muted,#777);font-size:12.5px;margin-inline-start:auto">${esc(dt(o.created_at))} · 👩‍💼 ${esc(N[o.agent_id] || '—')}</span></div>
+          <div data-sqs="${esc(o.id)}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 10px;cursor:pointer;background:${op ? 'var(--chip,#f3ede0)' : 'transparent'}">
+            <b>${op ? '🔽' : '◀️'} ${esc(o.name || '—')}</b><span style="font-size:12.5px;padding:1px 8px;border-radius:20px;background:var(--chip,#f3ede0)">${esc(o.src)}</span>
+            ${o.serial ? `<span dir="ltr" style="font-weight:700">📦 ${esc(o.serial)}</span>` : ''}<span>💰 ${esc(money(o.amount))}</span>
+            <span style="color:var(--muted,#777);font-size:12.5px;margin-inline-start:auto">${esc(dt(o.at))}${o.by ? ' · 👩‍💼 ' + esc(o.by) : ''}</span></div>
           ${op ? `<div style="padding:6px 12px 10px;font-size:14px">
-            ${f('👤 العميل', esc(o.customer_name))}${f('📞 الموبايل', `<span dir="ltr">${esc(o.customer_phone)}</span>`)}${f('📍 العنوان', esc(o.customer_address))}
-            ${f('🏷️ البراند', esc(o.order_type))}${f('🧭 المصدر', esc(o.page_name))}${f('🛒 الطلب', esc(o.order_details))}${f('📏 المقاس', esc(o.size))}
-            ${f('💰 السعر', Number(o.amount || 0).toLocaleString('ar-EG') + ' ج')}${f('📌 الحالة', esc(ST[o.status] || o.status || 'قيد التنفيذ'))}
-            ${f('👩‍💼 سجّلته', esc(N[o.agent_id] || '—'))}${f('🕒 اتسجل', esc(dt(o.created_at)))}${o.notes ? f('📝 ملاحظات', esc(o.notes)) : ''}</div>` : ''}</div>`; }).join('')
-        : '<div style="margin-top:8px;color:var(--muted,#777)">مفيش أوردرات في Squad بالرقم ده.</div>') : ''}
+            ${f('👤 العميل', esc(o.name))}${f('📞 الموبايل', `<span dir="ltr">${esc(o.phone)}</span>`)}${f('📍 العنوان', esc(o.address))}${f('🏙️ المحافظة', esc(o.city))}
+            ${f('📦 رقم الشحنة', o.serial ? `<span dir="ltr">${esc(o.serial)}</span>` : '')}${f('🧭 الصفحة', esc(o.page))}${f('🛒 الطلب', esc(o.contents))}${f('💰 السعر', esc(money(o.amount)))}
+            ${f('📌 الحالة', esc(o.status))}${f('📝 ملاحظات', esc(o.notes))}${f('👩‍💼 بواسطة', esc(o.by))}${f('🕒 الوقت', esc(dt(o.at)))}</div>` : ''}</div>`; }).join('')
+        : '<div style="margin-top:8px;color:var(--muted,#777)">مفيش أوردرات بالرقم ده في أي مكان في السيستم.</div>') : ''}
     </div>`;
-    el.querySelector('#sqsF').onsubmit = e => { e.preventDefault(); R.q = el.querySelector('#sqsQ').value; search(); };
+    el.querySelector('#sqsF').onsubmit = e => { e.preventDefault(); R.q = el.querySelector('#sqsQ').value; R.f = 'all'; search(); };
     const x = el.querySelector('#sqsX'); if(x) x.onclick = () => { R.q = ''; R.list = null; R.err = ''; draw(); };
     el.querySelectorAll('[data-sqs]').forEach(b => b.onclick = () => { R.open[b.dataset.sqs] = !R.open[b.dataset.sqs]; draw(); });
+    el.querySelectorAll('[data-sqf]').forEach(b => b.onclick = () => { R.f = b.dataset.sqf; draw(); });
   }
   window.SqSearch = { mount: draw };
 })();
