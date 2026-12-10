@@ -24190,7 +24190,9 @@ table.cs input{height:28px}
   const ar = n => Number(n || 0).toLocaleString('ar-EG');
   const TIERS = [[25, 100], [30, 150], [35, 200], [40, 250], [45, 300], [50, 350], [60, 450]];
   const KID_T = 0.60, ITA_T = 0.40;
-  const START = '2026-12-10';   // 🚀 البونص بدأ من اليوم ده — اللي قبله مابيتحسبش
+  const START = '2026-12-09';   // 🚀 البونص بدأ من اليوم ده — اللي قبله مابيتحسبش
+  // ✍️ بونص اتسجل يدوي في الرواتب قبل التلقائي — بيظهر بس (مابيتضافش تاني ومافيش رسالة)
+  const MANUAL = [{ who:/نوران|nouran/i, day:'2026-12-09', amt:100 }];
   const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
   // 🧸 البراند من المصدر (page_name) — جدول orders مافيهوش عمود البراند: كيدزلي / bunny / rove / socky = أطفال · دريم وإرسال صفحة = إيطالي
   const isKid = o => /kid|كيدز|bunny|باني|rove|socky/i.test(String(o.page_name || ''));
@@ -24204,7 +24206,7 @@ table.cs input{height:28px}
     const [y, m] = month.split('-').map(Number), from = new Date(Date.UTC(y, m - 1, 1) - 4 * 3600e3).toISOString(), to = new Date(Date.UTC(y, m, 1) + 4 * 3600e3).toISOString();
     let L = [];
     for(let i = 0; i < 20; i++){
-      const { data, error } = await sb().from('orders').select('id, agent_id, status, page_name, created_at').gte('created_at', from).lt('created_at', to).order('created_at', { ascending:true }).range(i * 1000, i * 1000 + 999);
+      const { data, error } = await sb().from('orders').select('id, agent_id, status, page_name, amount, created_at').gte('created_at', from).lt('created_at', to).order('created_at', { ascending:true }).range(i * 1000, i * 1000 + 999);
       if(error) throw error; L = L.concat(data || []); if(!data || data.length < 1000) break;
     }
     return L.filter(o => cairoDay(o.created_at).slice(0, 7) === month);
@@ -24213,15 +24215,18 @@ table.cs input{height:28px}
   function days(){
     const by = {};
     (B.orders || []).forEach(o => { if(!o.agent_id) return; const day = cairoDay(o.created_at), k = o.agent_id + '|' + day;
-      const r = by[k] = by[k] || { uid:o.agent_id, day, n:0, d:0, kn:0, kd:0, in:0, id:0, c:0 };
-      const del = o.status === 'delivered'; r.n++; if(del) r.d++; if(o.status === 'cancelled') r.c++;
+      const r = by[k] = by[k] || { uid:o.agent_id, day, n:0, d:0, kn:0, kd:0, in:0, id:0, c:0, v:0 };
+      const del = o.status === 'delivered'; r.n++; if(del){ r.d++; r.v += Number(o.amount) || 0; } if(o.status === 'cancelled') r.c++;
       if(isKid(o)){ r.kn++; if(del) r.kd++; } else { r.in++; if(del) r.id++; } });
     return Object.values(by).filter(r => r.day >= START).map(r => {
       r.need = Math.ceil(KID_T * r.kn + ITA_T * r.in - 1e-9);   // أقل عدد تسليمات عشان النسبة تتحقق
       r.needPct = r.n ? Math.round((KID_T * r.kn + ITA_T * r.in) / r.n * 100) : 0;
       r.rate = r.n ? Math.round(r.d / r.n * 100) : 0; r.rateOk = r.n > 0 && r.d >= r.need;
       r.tier = tierOf(r.d); r.pot = tierOf(r.n);   // pot = لو كله اتسلم
-      r.won = r.tier && r.rateOk ? r.tier : null; r.aw = B.aw[r.uid + '|' + r.day] || null; return r; });
+      r.won = r.tier && r.rateOk ? r.tier : null; r.aw = B.aw[r.uid + '|' + r.day] || null;
+      const man = MANUAL.find(m => m.day === r.day && m.who.test(B.names[r.uid] || ''));
+      if(man){ r.won = TIERS.find(t => t[1] === man.amt) || [r.d, man.amt]; r.aw = { amt:man.amt, manual:true }; }
+      return r; });
   }
   async function empOf(uid){ const { data } = await sb().from('payroll_employees').select('id, name').eq('profile_id', uid).maybeSingle(); return data || null; }
   // ⚙️ التلقائي: أي يوم اتحقق ولسه بونصه ماتسجلش (أو وصل لشريحة أعلى) → الرواتب + رسالة
@@ -24229,7 +24234,7 @@ table.cs input{height:28px}
     if(!me().is_admin || B.cfg.off || B.auto) return 0; B.auto = true; let n = 0;
     try{
       const fresh = (await kvGet('dbonus_' + B.month)) || {}; B.aw = fresh;
-      const todo = days().filter(r => r.won && !skipName(B.names[r.uid]) && (!r.aw || r.won[1] > (+r.aw.amt || 0)));
+      const todo = days().filter(r => r.won && !skipName(B.names[r.uid]) && !(r.aw && r.aw.manual) && (!r.aw || r.won[1] > (+r.aw.amt || 0)));
       for(const r of todo){
         const prev = r.aw ? +r.aw.amt || 0 : 0, add = r.won[1] - prev, nm = B.names[r.uid] || '', dTxt = new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
         let entry = null;
@@ -24301,13 +24306,13 @@ table.cs input{height:28px}
         <div class="db-card-s">🎯 ${ar(p.W.length)} يوم اتحقق${p.best ? ` · أعلى شريحة ${ar(p.best)}` : ''}${p.pend ? ` · ⏳ ${ar(p.pend)} يوم مستني التسليمات` : ''}</div></div>`).join('') || '<p style="color:var(--muted)">مفيش أوردرات الشهر ده.</p>'}</div>`;
     } else {
       const L = mine.slice().sort((a, b) => b.day.localeCompare(a.day));
-      const st = r => { if(r.won) return r.aw && +r.aw.amt >= r.won[1] ? `<span class="db-tag ok">✅ ${ar(r.won[1])} ج${r.aw.noPay && admin ? ' <small>(مش مربوطة بالرواتب)</small>' : ''}</span>` : `<span class="db-tag ok">🎉 ${ar(r.won[1])} ج</span>`;
+      const st = r => { if(r.aw && r.aw.manual) return `<span class="db-tag ok">✅ ${ar(r.aw.amt)} ج <small>(يدوي)</small></span>`; if(r.won) return r.aw && +r.aw.amt >= r.won[1] ? `<span class="db-tag ok">✅ ${ar(r.won[1])} ج${r.aw.noPay && admin ? ' <small>(مش مربوطة بالرواتب)</small>' : ''}</span>` : `<span class="db-tag ok">🎉 ${ar(r.won[1])} ج</span>`;
         if(r.tier && !r.rateOk) return `<span class="db-tag warn">📉 النسبة ${ar(r.rate)}% — محتاجة ${ar(r.need)} تسليم</span>`;
         if(r.pot) return r.day >= cairoDay(Date.now() - 12 * 864e5) ? `<span class="db-tag wait">⏳ مستنية التسليمات (ممكن ${ar(r.pot[1])} ج)</span>` : `<span class="db-tag no">✕ ماوصلتش ${ar(TIERS[0][0])} تسليم</span>`;
         return `<span class="db-tag no">— أقل من ${ar(TIERS[0][0])} أوردر</span>`; };
-      h += `<div class="sq-tablecard db-t"><table class="sq-table"><thead><tr><th>اليوم</th><th>أوردرات</th><th>✅ اتسلم</th><th>النسبة</th><th>الشريحة</th><th>البونص</th></tr></thead><tbody>
-        ${L.map((r, i) => `<tr class="${r.won ? 'win' : ''}" style="--i:${i}"><td>${esc(new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${ar(r.n)}${r.c ? ` <small style="color:#b3261e">(${ar(r.c)} ملغي)</small>` : ''}</td><td><b>${ar(r.d)}</b></td>
-          <td><span class="db-pct ${r.rateOk ? 'ok' : 'no'}">${ar(r.rate)}%</span> <small style="color:var(--muted)">/ ${ar(r.needPct)}%</small></td><td>${r.tier ? ar(r.tier[0]) : '—'}</td><td>${st(r)}</td></tr>`).join('') || `<tr><td colspan="6" style="color:var(--muted)">${B.month < START.slice(0, 7) ? 'البونص بدأ من ' + START + '.' : 'مفيش أوردرات لسه.'}</td></tr>`}
+      h += `<div class="sq-tablecard db-t"><table class="sq-table"><thead><tr><th>اليوم</th><th>أوردرات</th><th>✅ اتسلم</th><th>💰 قيمة اللي اتسلم</th><th>النسبة</th><th>الشريحة</th><th>البونص</th></tr></thead><tbody>
+        ${L.map((r, i) => `<tr class="${r.won ? 'win' : ''}" style="--i:${i}"><td>${esc(new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric', month:'short' }))}</td><td>${ar(r.n)}${r.c ? ` <small style="color:#b3261e">(${ar(r.c)} ملغي)</small>` : ''}</td><td><b>${ar(r.d)}</b></td><td>${ar(Math.round(r.v))} ج</td>
+          <td><span class="db-pct ${r.rateOk ? 'ok' : 'no'}">${ar(r.rate)}%</span> <small style="color:var(--muted)">/ ${ar(r.needPct)}%</small></td><td>${r.tier ? ar(r.tier[0]) : '—'}</td><td>${st(r)}</td></tr>`).join('') || `<tr><td colspan="7" style="color:var(--muted)">${B.month < START.slice(0, 7) ? 'البونص بدأ من ' + START + '.' : 'مفيش أوردرات لسه.'}</td></tr>`}
         </tbody></table></div>`;
     }
     el.innerHTML = h + '</div>';
