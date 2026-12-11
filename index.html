@@ -24253,7 +24253,7 @@ table.cs input{height:28px}
       r.tier = tierOf(r.d); r.pot = tierOf(r.n);   // pot = لو كله اتسلم
       r.won = r.tier && r.rateOk ? r.tier : null; r.aw = B.aw[r.uid + '|' + r.day] || null;
       const man = MANUAL.find(m => m.day === r.day && m.who.test(B.names[r.uid] || ''));
-      if(man){ r.won = TIERS.find(t => t[1] === man.amt) || [r.d, man.amt]; r.aw = { amt:man.amt, manual:true }; }
+      if(man){ const sv = r.aw; r.won = TIERS.find(t => t[1] === man.amt) || [r.d, man.amt]; r.aw = { amt:man.amt, manual:true, paid:!!(sv && sv.paid), payPct:man.pay || 50 }; r.payOk = r.rate >= r.aw.payPct; r.needPct = r.aw.payPct; }
       return r; });
   }
   async function empOf(uid){ const { data } = await sb().from('payroll_employees').select('id, name').eq('profile_id', uid).maybeSingle(); return data || null; }
@@ -24263,6 +24263,17 @@ table.cs input{height:28px}
     try{
       const fresh = (await kvGet('dbonus_' + B.month)) || {}; B.aw = fresh;
       const todo = days().filter(r => r.won && !skipName(B.names[r.uid]) && !(r.aw && r.aw.manual) && (!r.aw || r.won[1] > (+r.aw.amt || 0)));
+      // ✍️ البونص اليدوي: بيتضاف في المرتب بس لما نسبة تسليم اليوم تعدّي payPct (50%) — من غير رسالة
+      for(const r of days().filter(r => r.aw && r.aw.manual && !r.aw.paid && r.payOk)){
+        const dTxt = new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }); let entry = null;
+        try{ const emp = await empOf(r.uid);
+          if(emp){ const { data:ins, error } = await sb().from('payroll_entries').insert({ employee_id:emp.id, employee_name:emp.name, month:B.month, kind:'bonus', amount:r.aw.amt, reason:'حافز',
+            note:`🎁 بونص التسليمات — ${dTxt}: ${r.d} أوردر اتسلم من ${r.n} (${r.rate}%) — بونص يدوي اتضاف بعد ما التسليم عدّى ${r.aw.payPct}%`, entry_date:r.day, created_by_name:'🎁 البونص التلقائي' }).select('id').maybeSingle();
+            if(!error) entry = ins && ins.id; } }catch(e){}
+        if(!entry) continue;
+        fresh[r.uid + '|' + r.day] = { amt:r.aw.amt, manual:true, paid:true, entry_id:entry, d:r.d, n:r.n, rate:r.rate, at:new Date().toISOString() };
+        const { error:e3 } = await kvSet('dbonus_' + B.month, fresh); if(e3) throw e3; n++;
+      }
       for(const r of todo){
         const prev = r.aw ? +r.aw.amt || 0 : 0, add = r.won[1] - prev, nm = B.names[r.uid] || '', dTxt = new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
         let entry = null;
@@ -24330,7 +24341,7 @@ table.cs input{height:28px}
         <div class="db-card-s">🎯 ${ar(p.W.length)} يوم اتحقق${p.best ? ` · أعلى شريحة ${ar(p.best)}` : ''}${p.pend ? ` · ⏳ ${ar(p.pend)} يوم مستني التسليمات` : ''}</div></div>`).join('') || '<p style="color:var(--muted)">مفيش أوردرات الشهر ده.</p>'}</div>`;
     } else {
       const L = mine.slice().sort((a, b) => b.day.localeCompare(a.day));
-      const st = r => { if(r.aw && r.aw.manual) return `<span class="db-tag ok">✅ ${ar(r.aw.amt)} ج <small>(يدوي)</small></span>`; if(r.won) return r.aw && +r.aw.amt >= r.won[1] ? `<span class="db-tag ok">✅ ${ar(r.won[1])} ج${r.aw.noPay && admin ? ' <small>(مش مربوطة بالرواتب)</small>' : ''}</span>` : `<span class="db-tag ok">🎉 ${ar(r.won[1])} ج</span>`;
+      const st = r => { if(r.aw && r.aw.manual) return `<span class="db-tag ok">✅ خدت ${ar(r.aw.amt)} ج${r.aw.paid ? '' : ' <small>(المرتب بعد ' + ar(r.aw.payPct) + '% تسليم)</small>'}</span>`; if(r.won) return r.aw && +r.aw.amt >= r.won[1] ? `<span class="db-tag ok">✅ ${ar(r.won[1])} ج${r.aw.noPay && admin ? ' <small>(مش مربوطة بالرواتب)</small>' : ''}</span>` : `<span class="db-tag ok">🎉 ${ar(r.won[1])} ج</span>`;
         if(r.tier && !r.rateOk) return `<span class="db-tag warn">📉 النسبة ${ar(r.rate)}% — محتاجة ${ar(r.need)} تسليم</span>`;
         if(r.pot) return r.day >= cairoDay(Date.now() - 12 * 864e5) ? `<span class="db-tag wait">⏳ مستنية التسليمات (ممكن ${ar(r.pot[1])} ج)</span>` : `<span class="db-tag no">✕ ماوصلتش ${ar(TIERS[0][0])} تسليم</span>`;
         return `<span class="db-tag no">— أقل من ${ar(TIERS[0][0])} أوردر</span>`; };
@@ -24338,7 +24349,7 @@ table.cs input{height:28px}
       const card = (r, i) => {
         const nx = nextTier(r.d), dTxt = new Date(r.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
         const pct = x => Math.min(100, x / MAXT * 100), done = !!(r.won && (r.aw && (r.aw.manual || +r.aw.amt >= r.won[1])));
-        const foot = r.aw && r.aw.manual ? `✅ اتضاف <b>${ar(r.aw.amt)} ج</b> بونص (يدوي)`
+        const foot = r.aw && r.aw.manual ? `✅ خدت <b>${ar(r.aw.amt)} ج</b> بونص · ${r.aw.paid ? '💰 اتضاف في المرتب' : `💰 هيتضاف في المرتب لما تسليمات اليوم تعدّي <b>${ar(r.aw.payPct)}%</b> (دلوقتي ${ar(r.rate)}% · محتاجة ${ar(Math.max(0, Math.ceil(r.aw.payPct / 100 * r.n - 1e-9) - r.d))} تسليم كمان)`}`
           : r.won ? `🎉 ${done ? 'اتضاف' : 'هيتضاف'} <b>${ar(r.won[1])} ج</b> بونص — شريحة ${ar(r.won[0])}${nx ? ` · فاضل ${ar(nx[0] - r.d)} تسليم لشريحة ${ar(nx[0])} (${ar(nx[1])} ج)` : ' · 🏆 أعلى شريحة'}`
           : r.tier && !r.rateOk ? `📉 التسليمات وصلت شريحة ${ar(r.tier[0])} بس النسبة ${ar(r.rate)}% — محتاجة ${ar(r.need)} تسليم (${ar(r.needPct)}%) عشان البونص يتضاف`
           : nx ? `فاضل <b>${ar(nx[0] - r.d)}</b> تسليم عشان شريحة ${ar(nx[0])} (<b>${ar(nx[1])} ج</b>)${r.pot ? ` · لو كل أوردرات اليوم اتسلمت = ${ar(r.pot[1])} ج` : ` · أوردرات اليوم ${ar(r.n)} بس (أقل من ${ar(TIERS[0][0])})`}` : '';
