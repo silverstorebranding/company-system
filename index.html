@@ -24307,7 +24307,7 @@ table.cs input{height:28px}
       if(await autoAward()) draw();
     }catch(e){ B.err = e.message || String(e); B.busy = false; draw(); }
   }
-  async function toggleAuto(){ B.cfg.off = !B.cfg.off; draw(); const { error } = await kvSet('dbonus_cfg', B.cfg); if(error){ B.err = error.message; draw(); } else if(!B.cfg.off) load(); }
+  async function toggleAuto(){ if(!me().is_admin) return; B.cfg.off = !B.cfg.off; draw(); const { error } = await kvSet('dbonus_cfg', B.cfg); if(error){ B.err = error.message; draw(); } else if(!B.cfg.off) load(); }
   function ladder(best, cur){
     return `<div class="db-ladder">${TIERS.map((t, i) => { const on = best && t[0] <= best[0], top = best && t[0] === best[0], nx = !top && cur != null && nextTier(cur) && nextTier(cur)[0] === t[0];
       return `<div class="db-step${on ? ' on' : ''}${top ? ' top' : ''}${nx ? ' nx' : ''}" style="--i:${i};--h:${38 + i * 9}%">
