@@ -5331,6 +5331,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     { key:'kidzzly', name:'KIDZZLY', color:'#4f8fd8', spend:12, orders:null, msgs:null, pr:'kidzzly',   prBrands:['kidzzly'] },
     { key:'msg',     name:'MSG',     color:'#6b7a3a', spend:null, orders:null, msgs:null, pr:'msg',     prBrands:['msg'] },
     { key:'bunny',   name:'BUNNY',   color:'#c0628f', spend:null, orders:null, msgs:null, pr:'bunny',   prBrands:['bunny'] },
+    { key:'setra',   name:'SETRA',   color:'#5f9e6e', spend:null, orders:null, msgs:null, pr:'setra',   prBrands:['setra'], alias:['sitra','سيترا','ستيرا'] },   // 🌿 في شيت جوزيف اسمه Sitra
   ];
   const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
 
@@ -5474,7 +5475,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   function brandGroup(B){
     const n = String(B.name || '').trim().toLowerCase(); if(!n) return null;
     const first = n.split(/\s+/)[0];
-    const G = ADS_GROUPS.find(G => n === G.key || n === G.name.toLowerCase() || (G.prBrands || []).includes(n) || first === G.key || first === G.name.toLowerCase().split(/\s+/)[0]);
+    const G = ADS_GROUPS.find(G => n === G.key || n === G.name.toLowerCase() || (G.prBrands || []).includes(n) || first === G.key || first === G.name.toLowerCase().split(/\s+/)[0] || (G.alias || []).some(a => n === a || first === a));
     return G ? G.key : null;
   }
   const manHas = x => x && ['spend', 'orders', 'msgs'].some(f => x[f] !== '' && x[f] != null);
