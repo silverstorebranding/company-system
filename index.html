@@ -1297,6 +1297,7 @@ window.cbReady=new Promise(res=>{ let i=0; const t=setInterval(async()=>{
 function prGetBrand(note){
   const n=String(note||"").toLowerCase().trim().split("\n")[0].trim().replace(/\s+/g," "); // المسافات الزيادة بتتوحّد لمسافة واح
   // 📌 notes اتحددلها براند بإيدك من "❔ غيره" (app_kv: wallet_note_map) — 'none' = مش محسوب
+  if(/sitra|سيترا|ستيرا|سترا/.test(n))return"sitra"; // 🌿 SITRA — أي notes فيها sitra (حتى لو مش في الأول: lp-sitra / bunny-sitra / kids sitra) — قبل أي حاجة تانية
   if(window.__noteMap&&window.__noteMap[n]){const m=window.__noteMap[n]; return m==='none'?null:m;}
   {const cb=cbMatch(n); if(cb) return cb;} // 🏷️ براند جديد متضاف من "أيام تحت هدف التسليم"
   if(/^(suq|squ|sqd|sqau)/.test(n))return"squad"; // 🏆 أخطاء إملائية لـ squad (suqud ...)دة
@@ -1304,7 +1305,6 @@ function prGetBrand(note){
   if(n.startsWith("squad"))return"squad"; // 🏆 SQUAD
   if(n.startsWith("ersal")||n.startsWith("إرسال")||n.startsWith("ارسال"))return"ersal"; // 📨 إرسال صفحة
   if(n.startsWith("sock")||n.startsWith("سوك"))return"socky"; // 🧦 SOCKY
-  if(n.startsWith("sitra")||n.startsWith("سيترا")||n.startsWith("ستيرا"))return"sitra"; // 🌿 SITRA
   if(n.startsWith("bunny")||n.startsWith("باني"))return"bunny"; // 🐰 BUNNY (أوردرات اللاندينج — notes المصدر في رفع الأوردرات)
   if(n.startsWith("kidzzly")||n.startsWith("kidzly")||n.startsWith("kidz"))return"kidzzly"; // 🧸 براند KIDZZLY (kidzzly / kidzzly msg ...)
   if(n.startsWith("rs kids")||n.startsWith("rskids")||n.startsWith("rs-kids")||n.startsWith("rs_kids"))return"rs kids"; // 👶 RS KIDS — براند لوحده (مخفي: أوردراته مش بتظهر ولا بتتحسب)
@@ -13838,7 +13838,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   // 🐰 أوردرات Bunny (مصدر EasyOrders أو صفحة Squad اسمها فيه bunny / باني) → الـ notes = bunny لوحدها لو مفيش notes متكتبة
   const BUNNY_RE = /bunny|باني/i;
   // 📨 أوردرات قسم إرسال (page_name = "إرسال صفحة - الامل") ← الـ notes بتتكتب لوحدها "ارسال صفحة الامل"
-  const pageNote = pg => SQ.pageNotes[pg] || (/^إرسال صفحة - ./.test(String(pg || '')) ? 'ارسال صفحة ' + String(pg).replace(/^إرسال صفحة - /, '').trim() : '') || (BUNNY_RE.test(String(pg || '')) ? 'bunny' : '') || (/rove|روف/i.test(String(pg || '')) ? 'rove' : '');   // 🟣 Rove → notes = rove
+  const pageNote = pg => SQ.pageNotes[pg] || (/^إرسال صفحة - ./.test(String(pg || '')) ? 'ارسال صفحة ' + String(pg).replace(/^إرسال صفحة - /, '').trim() : '') || (/sitra|سيترا|ستيرا/i.test(String(pg || '')) ? 'sitra' : '') || (BUNNY_RE.test(String(pg || '')) ? 'bunny' : '') || (/rove|روف/i.test(String(pg || '')) ? 'rove' : '');   // 🟣 Rove → notes = rove
   async function loadSquadPtr(){
     const { data } = await sbc().from('app_kv').select('*').in('key', [SQ_KV, PN_KV]);
     (data || []).forEach(r => {
@@ -16071,7 +16071,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   // notes: اللي متكتب في الصف نفسه، وإلا notes المصدر (في 📦 الكل)، وإلا اللي اتكتب في خطوة 2
   const srcNote = k => { if(k === 'squad') return (S.store.squad || {}).note || ''; const x = srcOf(k) || {};
-    return x.note || (BUNNY_RE.test(String(k || '') + ' ' + String(x.label || '')) ? 'bunny' : ''); };
+    const t = String(k || '') + ' ' + String(x.label || '');
+    if(/sitra|سيترا|ستيرا/i.test(t) && !/sitra|سيترا|ستيرا/i.test(String(x.note || ''))) return 'sitra';   // 🌿 لاندينج SITRA ← notes = sitra دايمًا (عشان تتحسب SITRA في الأرباح)
+    return x.note || (BUNNY_RE.test(t) ? 'bunny' : ''); };
   const finalNote = r => (r.note || (r.srcKey === 'squad' ? pageNote(r.page) : S.src === 'all' ? (S.allNotes[r.srcKey] ?? srcNote(r.srcKey)) : S.note) || '').trim();
   const notesOk = () => (S.rows || []).every(r => finalNote(r));
   // ✅ جاهز للرفع = مفيهوش مشاكل + الـ notes مكتوبة + مش متكرر في QP (أو إنت قلت ارفعه برضه)
