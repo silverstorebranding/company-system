@@ -24129,7 +24129,8 @@ table.cs input{height:28px}
   }
   function draw(){
     const el = document.getElementById('att-ded'); if(!el || !allowed()) return;
-    el.innerHTML = view();
+    el.innerHTML = (window.AttRemind ? window.AttRemind.card() : '') + view();
+    if(window.AttRemind){ window.AttRemind.wire(); if(!D.remAsked){ D.remAsked = true; window.AttRemind.refresh(); } }
     const al = document.getElementById('adAll'); if(al) al.onclick = () => { D.all = !D.all; if(D.all && !D.allAtt) loadAll(); else draw(); };
     const mm = document.getElementById('adMonth'); if(mm) mm.onchange = () => { if(mm.value){ D.month = mm.value; D.att = null; load(); } };
     el.querySelectorAll('[data-adsh]').forEach(i => i.onchange = () => saveShift(i.dataset.adsh, i.dataset.k, i.value));
@@ -24139,6 +24140,100 @@ table.cs input{height:28px}
   }
   let first = true;
   window.AttDed = { allowed, mount(){ if(!allowed()) return; if(first || !D.att){ first = false; load(); } else draw(); } };
+})();
+</script>
+<script>
+/* 🔔 تذكير الحضور والانصراف — رسالة في 📨 الرسايل
+   - بعد ميعاد الحضور بنص ساعة (الشيفت العادي ٩ ← ٩:٣٠) واللي لسه ماسجلش حضور → "⏰ تذكير بتسجيل الحضور"
+   - بعد ميعاد الانصراف بنص ساعة (٦ ← ٦:٣٠) واللي سجّل حضور وماسجلش انصراف → "🏁 تذكير بتسجيل الانصراف"
+   - الموظفين = اللي في الرواتب ومربوطين بحساب (مش الأدمن) · الجمعة مفيش · كل واحد مرة واحدة في اليوم
+   - بيشتغل من جهاز أي أدمن فاتح السيستم (كل ٥ دقايق) · الإعدادات: app_kv att_remind_cfg = { off } · السجل: att_remind_<يوم> = { in:{uid:at}, out:{uid:at} } */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const realMe = () => { const A = window.AuthGate; return (A && A.realMe && A.realMe()) || me(); };
+  const isAdmin = () => !!realMe().is_admin;
+  const cairoDay = d => new Date(d || Date.now()).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  const cairoMin = v => { const p = new Date(v || Date.now()).toLocaleTimeString('en-GB', { timeZone:'Africa/Cairo', hour12:false, hour:'2-digit', minute:'2-digit' }).split(':'); return (+p[0] % 24) * 60 + (+p[1]); };
+  const hm2min = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim()); return m ? +m[1] * 60 + +m[2] : null; };
+  const isFri = d => new Date(d + 'T12:00:00').getDay() === 5;
+  const kvGet = async k => { const { data } = await sb().from('app_kv').select('value').eq('key', k).maybeSingle(); return data && data.value; };
+  const kvSet = (k, v) => sb().from('app_kv').upsert({ key:k, value:v, updated_at:new Date().toISOString(), updated_by_name: realMe().full_name || realMe().username || '' });
+  const AFTER = 30;   // ⏱️ نص ساعة بعد الميعاد
+  const R = { cfg:{}, log:null, busy:false, msg:'' };
+  const dTxt = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
+  const MSG = {
+    in: (nm, d) => ({ title:'⏰ تذكير بتسجيل الحضور', body:`صباح الخير يا ${nm} 👋\nلسه ماسجلتش حضورك النهارده (${dTxt(d)}).\nسجّل حضورك دلوقتي من 🕘 الحضور والانصراف.\nلو عندك إجازة أو إذن، بلّغ الإدارة.` }),
+    out:(nm, d) => ({ title:'🏁 تذكير بتسجيل الانصراف', body:`يا ${nm}، لسه ماسجلتش انصرافك النهارده (${dTxt(d)}).\nقبل ما تمشي سجّل انصرافك من 🕘 الحضور والانصراف.` }) };
+  // 👥 مين لازم يسجّل + حالته النهارده
+  async function status(){
+    const day = cairoDay();
+    const [emps, prof, sh, att] = await Promise.all([
+      sb().from('payroll_employees').select('id, name, profile_id'),
+      sb().from('profiles').select('id, full_name, username, is_admin'),
+      kvGet('att_shift'), sb().from('attendance').select('user_id, kind, at').eq('day', day) ]);
+    if(att.error) throw att.error;
+    const P = {}; (prof.data || []).forEach(p => P[p.id] = p);
+    const S = sh || {}, def = S.def || {}, per = S.per || {};
+    const A = {}; (att.data || []).forEach(a => { const x = A[a.user_id] = A[a.user_id] || {}; x[a.kind] = true; });
+    const seen = new Set();
+    return { day, list:(emps.data || []).filter(e => e.profile_id && P[e.profile_id] && !P[e.profile_id].is_admin && !seen.has(e.profile_id) && seen.add(e.profile_id)).map(e => {
+      const p = per[e.profile_id] || {}, inM = hm2min(p.in) ?? hm2min(def.in) ?? 540, outM = hm2min(p.out) ?? hm2min(def.out) ?? 1080;
+      return { uid:e.profile_id, name:e.name || P[e.profile_id].full_name || P[e.profile_id].username || '', inM, outM, hasIn:!!(A[e.profile_id] || {}).in, hasOut:!!(A[e.profile_id] || {}).out }; }) };
+  }
+  async function send(kind, x, day){
+    const m = MSG[kind](String(x.name).split(' ')[0] || x.name, day), from = realMe();
+    const { error } = await sb().from('inbox').insert({ kind:'message', from_id:from.id, from_name:from.full_name || from.username || 'الإدارة', to_id:x.uid, to_name:x.name, title:m.title, body:m.body });
+    return !error;
+  }
+  // ⚙️ force = الأدمن داس "ابعت دلوقتي" (من غير ما يستنى الميعاد)
+  async function run(force){
+    if(!isAdmin() || !sb() || R.busy) return 0; R.busy = true; let n = 0;
+    try{
+      R.cfg = (await kvGet('att_remind_cfg')) || {};
+      const day = cairoDay(); if(isFri(day) || (R.cfg.off && !force)){ R.busy = false; return 0; }
+      const st = await status(), now = cairoMin();
+      const log = (await kvGet('att_remind_' + day)) || { in:{}, out:{} }; log.in = log.in || {}; log.out = log.out || {};
+      for(const x of st.list){
+        let kind = null;
+        if(!x.hasIn && !log.in[x.uid] && (force === 'in' || (!force && now >= x.inM + AFTER && now < x.outM))) kind = 'in';
+        else if(x.hasIn && !x.hasOut && !log.out[x.uid] && (force === 'out' || (!force && now >= x.outM + AFTER))) kind = 'out';
+        if(!kind) continue;
+        if(await send(kind, x, day)){ log[kind][x.uid] = new Date().toISOString(); n++; await kvSet('att_remind_' + day, log); }
+      }
+      R.log = log; R.st = st;
+    }catch(e){ R.msg = '⚠️ ' + (e.message || e); }
+    R.busy = false; return n;
+  }
+  // ⏲️ كل ٥ دقايق من جهاز الأدمن
+  (async () => { for(let i = 0; i < 60 && !(sb() && realMe().id); i++) await new Promise(r => setTimeout(r, 1000));
+    const tick = () => { if(isAdmin()) run(false).catch(() => {}); }; tick(); setInterval(tick, 5 * 60 * 1000); })();
+  // 🧾 كارت في صفحة الحضور (للأدمن)
+  const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  async function refresh(){ try{ R.cfg = (await kvGet('att_remind_cfg')) || {}; R.st = await status(); R.log = (await kvGet('att_remind_' + R.st.day)) || { in:{}, out:{} }; }catch(e){ R.msg = '⚠️ ' + (e.message || e); } paint(); }
+  function card(){
+    if(!isAdmin()) return '';
+    const st = R.st, L = (st && st.list) || [], lg = R.log || { in:{}, out:{} };
+    const noIn = L.filter(x => !x.hasIn), noOut = L.filter(x => x.hasIn && !x.hasOut);
+    const who = (a, k) => a.map(x => esc(x.name) + ((lg[k] || {})[x.uid] ? ' ✉️' : '')).join('، ') || '—';
+    return `<div class="card" id="att-rem" style="border-inline-start:4px solid #2b6cb0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>🔔 تذكير الحضور والانصراف</b>
+        <label style="display:flex;gap:6px;align-items:center;font-size:13.5px"><input type="checkbox" id="arOn" ${R.cfg.off ? '' : 'checked'}> ${R.cfg.off ? 'مقفول' : 'شغال'} (بعد الميعاد بنص ساعة)</label></div>
+      ${st ? `<div style="font-size:13.5px;margin-top:8px">⏰ <b>ماسجلوش حضور النهارده (${noIn.length}):</b> ${who(noIn, 'in')}</div>
+      <div style="font-size:13.5px;margin-top:4px">🏁 <b>ماسجلوش انصراف (${noOut.length}):</b> ${who(noOut, 'out')}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">✉️ = اتبعتله تذكير النهارده · الشيفت العادي ${hm(540)}–${hm(1080)} (أو شيفت الموظف لو متحدد)</div>` : '<div style="font-size:13px;color:var(--muted)">⏳ بيجيب...</div>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <button class="mockbtn" id="arIn" ${noIn.some(x => !(lg.in || {})[x.uid]) ? '' : 'disabled'}>📨 ابعت تذكير الحضور دلوقتي</button>
+        <button class="mockbtn" id="arOut" ${noOut.some(x => !(lg.out || {})[x.uid]) ? '' : 'disabled'}>📨 ابعت تذكير الانصراف دلوقتي</button></div>
+      ${R.msg ? `<div style="font-size:13px;margin-top:6px">${esc(R.msg)}</div>` : ''}</div>`;
+  }
+  function paint(){ const el = document.getElementById('att-rem'); if(!el) return; el.outerHTML = card(); wire(); }
+  function wire(){
+    const on = document.getElementById('arOn'); if(on) on.onchange = async () => { R.cfg.off = !on.checked; await kvSet('att_remind_cfg', R.cfg); R.msg = R.cfg.off ? 'اتقفل.' : 'اشتغل.'; if(!R.cfg.off) await run(false); refresh(); };
+    [['arIn', 'in'], ['arOut', 'out']].forEach(([id, k]) => { const b = document.getElementById(id); if(b) b.onclick = async () => { b.disabled = true; const n = await run(k); R.msg = n ? `✅ اتبعت ${n} رسالة.` : 'مفيش حد محتاج تذكير.'; refresh(); }; });
+  }
+  window.AttRemind = { card, wire, refresh, run };
 })();
 </script>
 <style>
