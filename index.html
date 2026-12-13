@@ -16310,13 +16310,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     let h = `
     <div class="pagehead"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div><div class="up-wrap">`;
     // 👀 البراندات (Squad + مصادر EasyOrders) مستخبية تحت "شوف انت" — ظاهر بس الكل والبوالص عشان الزحمة
-    const inMore = S.src === 'squad' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
+    const inMore = S.src === 'squad' || S.src === 'defer' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
     h += `<div class="up-tabs"><button class="${S.src === 'all' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="all">📦 الكل</button>
       <button class="${inMore ? 'on' : ''}" style="--bc:#5b4a7a" data-upmore="1">🏷️ كل البراندات ${moreOpen ? '▲' : '▼'}</button>
       ${moreOpen ? `<button class="${S.src === 'squad' ? 'on' : ''}" style="--bc:#8a6a3a" data-upsrc="squad">🏆 Squad</button>
-      ${SOURCES.map(x => `<button class="${S.src === x.key ? 'on' : ''}" style="--bc:${esc(x.color || '#2b6cb0')}" data-upsrc="${esc(x.key)}">🌐 ${esc(x.label)}</button>`).join('')}` : ''}
+      ${SOURCES.map(x => `<button class="${S.src === x.key ? 'on' : ''}" style="--bc:${esc(x.color || '#2b6cb0')}" data-upsrc="${esc(x.key)}">🌐 ${esc(x.label)}</button>`).join('')}
+      ${canUpload() ? `<button class="${S.src === 'defer' ? 'on' : ''}" style="--bc:#6b46c1" data-upsrc="defer">⏸️ أوردرات مؤجلة${(deferWaiting() || []).length ? ' (' + deferWaiting().length + ')' : ''}</button>` : ''}` : ''}
       ${S.src === 'restore' || (S.store.restore && S.store.restore.rows && S.store.restore.rows.length) ? `<button class="${S.src === 'restore' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="restore">♻️ اتمسحت</button>` : ''}
-      ${canUpload() ? `<button class="${S.src === 'defer' ? 'on' : ''}" style="--bc:#6b46c1" data-upsrc="defer">⏸️ أوردرات مؤجلة${(deferWaiting() || []).length ? ' (' + deferWaiting().length + ')' : ''}</button>` : ''}
       ${canScan() ? `<button class="${S.src === 'delete' ? 'on' : ''}" style="--bc:#b3261e" data-upsrc="delete">📷 بوالص</button>` : ''}
       ${me().is_admin ? `<button class="${S.src === 'settings' ? 'on' : ''}" style="--bc:#555" data-upsrc="settings" title="إدارة المصادر">⚙️</button>` : ''}</div>`;
     if(E.newLabels && E.newLabels.length && S.src !== 'delete') h += `<div class="up-msg" style="background:#fbf3e4;border:1px solid #e2c99b;color:#5c4320">🏷️ وصل أوردرات بليبل لاندينج جديد واتضاف كمصدر لوحده: ${E.newLabels.map(k => '<b dir="ltr">' + esc(k) + '</b>').join('، ')} — الـ notes بتاعته = الليبل نفسه (اللي بيبدأ بـ bunny بيتحسب Bunny في الأرباح).${me().is_admin ? ' عايز تغيّر البراند؟ ادخل ⚙️ وغيّر الـ notes.' : ''}</div>`;
