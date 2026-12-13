@@ -13521,6 +13521,10 @@ grant select, insert, update on public.meta_ads_settings to authenticated;`;
 .pp-li input{margin-top:4px;width:17px;height:17px;flex:none}
 .pp-li small{color:var(--muted)}
 .up-btn:disabled{opacity:.45;cursor:not-allowed}
+.ex-bar{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px -4px 0;padding:10px 4px calc(10px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+.ex-bar #upExDel,.ex-bar #upExFull{font-size:16px;padding:12px 20px;white-space:normal;line-height:1.4}
+.ex-why{flex-basis:100%;margin:0;font-size:13.5px;color:#b7791f;font-weight:600}
+@media (max-width:640px){.ex-bar #upExDel,.ex-bar #upExFull{flex:1 1 100%;width:100%;font-size:15px}}
 .up-quick{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
 .up-stack{display:flex;flex-direction:column;gap:8px;max-width:620px;margin:0 0 14px}
 .up-stk{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 16px;border:1.5px solid #cfe3d6;border-inline-start:5px solid #2f7d55;border-radius:10px;background:#f3faf5;color:#1f3d36;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;text-align:start}
@@ -14759,11 +14763,18 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
             <td class="x">${x.res === 'ok' ? '' : `<button data-delx="${i}" title="شيلها من الليستة">✕</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : ''}
       ${EXD.msg ? `<div class="up-msg ${EXD.msgErr ? 'err' : 'ok'}">${esc(EXD.msg)}</div>` : ''}
-      <div class="up-row" style="margin-top:14px">
-        ${canDelete() ? `<button class="up-btn" id="upExDel" style="background:#b7791f;border-color:#b7791f;color:#fff;font-size:16px;padding:12px 22px" ${T.length && !EXD.busy ? '' : 'disabled'}>${EXD.busy ? '⏳ بيمسح...' : `⏸️ شيلها من QP ووديها للمؤجلة — بكرة تنزل بسريال جديد (${T.length})`}</button>
-        <button class="up-btn" id="upExFull" style="background:#b3261e;border-color:#b3261e;color:#fff;font-size:16px;padding:12px 22px" ${T.length && !EXD.busy ? '' : 'disabled'}>${EXD.busy ? '⏳ بيمسح...' : `❌ شيلها من QP وامسحها من السيستم (${T.length})`}</button>` : '<p style="margin:0;font-size:13.5px;color:#b7791f">🔐 المسح من QP محتاج صلاحية "🗑️ مسح بوالص من QP" — كلّم الأدمن.</p>'}
-        ${X.list.length && !EXD.busy ? '<button class="up-btn" id="upDelClear">🧹 فضّي</button>' : ''}
-      </div>
+      ${(() => { const can = canDelete(), dis = !can || !T.length || EXD.busy;
+        const loading = X.list.filter(x => x.loading).length, notP = X.list.filter(x => x.res !== 'ok' && !x.loading && !T.includes(x)).length;
+        const why = !can ? '🔐 الزرارين دول محتاجين صلاحية "🗑️ مسح بوالص من QP" على الأكونت ده — الأدمن يديهالك من صلاحيات الموظفين.'
+          : EXD.busy ? '' : !X.list.length ? '📷 صوّر البوالص الأول وهتلاقي الزرارين شغالين.'
+          : loading ? `⏳ لسه بيجيب بيانات ${loading} بوليصة من QP...`
+          : !T.length ? `مافيش بوليصة Pending تتشال${notP ? ` (${notP} مش Pending أو مالقيتهاش على QP)` : ''}.` : '';
+        return `<div class="ex-bar">
+        <button class="up-btn" id="upExDel" style="background:#b7791f;border-color:#b7791f;color:#fff" ${dis ? 'disabled' : ''}>${EXD.busy ? '⏳ بيمسح...' : `⏸️ شيلها من QP ووديها للمؤجلة — بكرة تنزل بسريال جديد (${T.length})`}</button>
+        <button class="up-btn" id="upExFull" style="background:#b3261e;border-color:#b3261e;color:#fff" ${dis ? 'disabled' : ''}>${EXD.busy ? '⏳ بيمسح...' : `❌ شيلها من QP وامسحها من السيستم (${T.length})`}</button>
+        ${why ? `<p class="ex-why">${why}</p>` : ''}
+        ${X.list.length && !EXD.busy ? '<button class="up-btn" id="upDelClear" style="padding:8px 14px;font-size:13px">🧹 فضّي</button>' : ''}
+      </div>`; })()}
       ${sent ? `<p style="margin:10px 0 0;font-size:14px;color:#2f7d55">✅ ${sent} اتمسحوا من QP وراحوا لـ ⏸️ الأوردرات المؤجلة في صفحة الرفع.</p>` : ''}
       ${kept ? `<p style="margin:6px 0 0;font-size:14px;color:#2b6cb0">🔁 ${kept} اتضافوا للمؤجلة من غير مسح — ضمهم من ⏸️ أوردرات مؤجلة في صفحة الرفع.</p>` : ''}
     </div>
