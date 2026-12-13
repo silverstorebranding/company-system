@@ -16656,7 +16656,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(histShared === null) return `<div class="upt"><div class="upt-ic">⏳</div><div><div class="upt-l">اترفع النهارده</div><div class="upt-s">بيحسب...</div></div></div>`;
     const L = todayUploads(), tot = L.reduce((a, o) => a + (numOf(o.amount) || 0), 0), last = L.reduce((m, o) => !m || o.at > m ? o.at : m, '');
     const g = {}; L.forEach(o => { const k = brandOf(o.notes); if(k !== 'hidden') g[k] = (g[k] || 0) + 1; });
-    const chips = BR.filter(([k]) => g[k]).map(([k, l, , c]) => `<span class="upt-c" style="--c:${c}">${l} <b>${g[k].toLocaleString('ar-EG')}</b></span>`).join('');
+    // ❔ اللي مش معروف بيتكتب باسم الـ notes بتاعته (بدل "أخرى")
+    const og = {}; L.forEach(o => { if(brandOf(o.notes) !== 'other') return; const nm = String(o.notes || '').trim().split(/\s+/)[0] || 'من غير notes'; og[nm] = (og[nm] || 0) + 1; });
+    const chips = BR.filter(([k]) => k !== 'other' && g[k]).map(([k, l, , c]) => `<span class="upt-c" style="--c:${c}">${l} <b>${g[k].toLocaleString('ar-EG')}</b></span>`).join('')
+      + Object.entries(og).sort((a, b) => b[1] - a[1]).map(([nm, n]) => `<span class="upt-c" style="--c:#9a9a9a" title="notes مش متعرّفة لأي براند">❔ ${esc(nm)} <b>${n.toLocaleString('ar-EG')}</b></span>`).join('');
     return `<div class="upt"><div class="upt-ic">📤</div><div class="upt-b">
       <div class="upt-l">اترفع النهارده على QP</div>
       <div class="upt-n">${L.length.toLocaleString('ar-EG')} <span>أوردر</span><em>${Math.round(tot).toLocaleString('ar-EG')} ج</em></div>
@@ -16664,11 +16667,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${last ? `<div class="upt-s">🕒 آخر رفعة ${new Date(last).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })}</div>` : '<div class="upt-s">لسه مفيش رفع النهارده</div>'}</div></div>`;
   }
   /* 📊 تقسيمة الأوردرات اللي اترفعت حسب البراند (من الـ notes) */
-  const BR = [ ['italy', '💍 Italy', 'دريم + كارا + واتساتهم', '#b08d57'], ['kidzzly', '🧸 Kidzzly', 'كيدزلي', '#4f8fd8'], ['bunny', '🐰 Bunny', 'اللاندينج', '#d4789c'], ['other', '❔ أخرى', '', '#9a9a9a'] ];
+  const BR = [ ['italy', '💍 Italy', 'دريم + كارا + واتساتهم', '#b08d57'], ['kidzzly', '🧸 Kidzzly', 'كيدزلي', '#4f8fd8'], ['bunny', '🐰 Bunny', 'اللاندينج', '#d4789c'], ['setra', '🌿 SETRA', '', '#5f9e6e'], ['ersal', '📨 إرسال صفحة', '', '#8a4fb0'], ['socky', '🧦 Socky', '', '#3f9b74'], ['other', '❔ أخرى', '', '#9a9a9a'] ];
   function brandOf(note){
     const n = String(note || '').toLowerCase();
     if(/^\s*(rs\b|rs kids|bloom|بلوم)|رويال|royal/.test(n)) return 'hidden';   // 🙈 RS و Bloom مخفيين
+    if(/setra|sitra|سيترا|ستيرا/.test(n)) return 'setra';
     if(/kid|كيدز/.test(n)) return 'kidzzly';
+    if(/ersal|ارسال|إرسال/.test(n)) return 'ersal';
     if(/sock|سوك|شراب/.test(n)) return 'socky';
     if(/bunny|باني/.test(n)) return 'bunny';
     if(/dream|دريم|cara|كارا|msg|fastplt|silver|ايطال|إيطال|italy/.test(n)) return 'italy';
