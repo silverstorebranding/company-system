@@ -14699,18 +14699,22 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const T = exTargets(), sent = X.list.filter(x => x.res === 'ok' && !x.kept).length, kept = X.list.filter(x => x.kept).length, AT = exAddTargets();
     const after = EXD.pend ? EXD.total - T.length : null;
     const td = 'padding:7px 10px';
-    return `<div class="card"><h3>⏸️ مسح البوالص المؤجلة</h3>
+    // 📷 وإنت بتصوّر: الكاميرا فوق خالص وفوقيها عدّاد "بوليصة ١ ← ٢ ← ..." وآخر رقم اتقرا
+    const lastX = X.list[X.list.length - 1];
+    const camTop = X.scanning ? `<div class="scan-cnt" style="margin-top:0"><span class="n">${X.list.length}</span><span>📦 وصلت لبوليصة رقم <b>${X.list.length}</b></span>${lastX ? `<span class="pill" style="direction:ltr">${esc(lastX.serial)}</span>` : ''}${X.msg ? `<span class="last ${X.msgErr ? 'err' : ''}">${esc(X.msg)}</span>` : ''}</div>
+      <div id="upScanBox" style="display:block;margin:10px 0 12px;width:100%;max-width:460px;min-height:240px;border-radius:12px;overflow:hidden;background:#000"></div>` : '';
+    return `<div class="card"><h3>⏸️ مسح البوالص المؤجلة</h3>${camTop}
       <div class="up-row">
         ${X.scanning ? '<button class="up-btn" id="upScanStop">⏹️ وقّف الكاميرا</button>' : '<button class="up-btn pri" id="upScanStart" style="font-size:16px;padding:12px 22px">📷 امسح البوالص بالكاميرا</button>'}
         <input id="upSerial" placeholder="أو اكتب رقم الشحنة" style="max-width:220px;padding:10px 12px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;direction:ltr">
         <button class="up-btn" id="upSerialAdd">➕ ضيف</button>
       </div>
-      <div id="upScanBox" style="${X.scanning ? 'display:block;margin-top:12px;width:100%;max-width:460px;min-height:240px;border-radius:12px;overflow:hidden;background:#000' : 'display:none'}"></div>
-      ${X.msg ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
-      ${X.list.length ? `<div class="up-sheet" style="margin-top:12px"><table><thead><tr><th>رقم البوليصة</th><th>العميل</th><th>الحالة</th><th></th></tr></thead><tbody>
+      ${X.scanning ? '' : '<div id="upScanBox" style="display:none"></div>'}
+      ${X.msg && !X.scanning ? `<div class="up-msg ${X.msgErr ? 'err' : 'ok'}">${esc(X.msg)}</div>` : ''}
+      ${X.list.length ? `<div class="up-sheet" style="margin-top:12px"><table><thead><tr><th>#</th><th>رقم البوليصة</th><th>العميل</th><th>الحالة</th><th></th></tr></thead><tbody>
         ${X.list.map((x, i) => { const q = x.q || {};
           const st = x.res === 'ok' && x.kept ? '<b style="color:#2b6cb0">🔁 اتضافت للمؤجلة (لسه على QP)</b>' : x.res === 'ok' ? '<b style="color:#2f7d55">✅ اتمسحت وراحت للمؤجلة</b>' : x.res === 'err' ? '❌ ' + esc(x.err) : x.loading ? '⏳' : x.err && !x.q ? '❌ ' + esc(x.err) : x.q && !isPendingQ(q) ? '<span style="color:#b3261e">مش Pending</span>' : 'Pending';
-          return `<tr><td style="${td};direction:ltr;font-weight:800;font-size:16px">${esc(x.serial)}</td><td style="${td}">${esc(q.full_name || '')}</td><td style="${td}">${st}</td>
+          return `<tr><td style="${td};font-weight:800;color:var(--muted)">${i + 1}</td><td style="${td};direction:ltr;font-weight:800;font-size:16px">${esc(x.serial)}</td><td style="${td}">${esc(q.full_name || '')}</td><td style="${td}">${st}</td>
             <td class="x">${x.res === 'ok' ? '' : `<button data-delx="${i}" title="شيلها من الليستة">✕</button>`}</td></tr>`; }).join('')}
       </tbody></table></div>` : ''}
       ${EXD.msg ? `<div class="up-msg ${EXD.msgErr ? 'err' : 'ok'}">${esc(EXD.msg)}</div>` : ''}
