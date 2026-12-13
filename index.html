@@ -13535,6 +13535,10 @@ grant select, insert, update on public.meta_ads_settings to authenticated;`;
 .up-float b{font-size:19px}
 .up-float small{font-size:12px;font-weight:400;opacity:.9}
 .up-float.off{background:#8a8a8a}
+.up-today{min-width:180px;padding:12px 18px;border-radius:16px;background:linear-gradient(135deg,#2f7d55,#3f9b74);color:#fff;box-shadow:0 8px 20px rgba(47,125,85,.25);text-align:center}
+.up-today-l{font-size:13.5px;font-weight:700;opacity:.92}
+.up-today-n{font-size:38px;font-weight:900;line-height:1.1}.up-today-n small{font-size:14px;font-weight:700;opacity:.9}
+.up-today-s{font-size:12.5px;opacity:.9;margin-top:2px}
 .up-float.lock{top:auto;bottom:132px;transform:none;padding:6px 12px;font-size:12.5px;font-weight:600;border-radius:18px;box-shadow:0 4px 12px rgba(0,0,0,.18)}
 .up-force{background:#2f7d55!important;color:#fff!important;border-radius:6px;padding:3px 8px!important;font-size:12px!important;white-space:nowrap}
 .up-ask{border:2px solid #e0a020;background:#fff8e6;border-radius:12px;padding:16px 18px;margin:16px 0}
@@ -16308,7 +16312,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     }
     const urOff = (() => { try{ return localStorage.getItem('up_remind_off') === '1'; }catch(e){ return false; } })();
     let h = `
-    <div class="pagehead"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div><div class="up-wrap">`;
+    <div class="pagehead" style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h1>📤 رفع الأوردرات</h1><p>هات الأوردرات من Squad أو EasyOrders، راجعها في شيت QP، اتأكد من الـ notes، ووافق عشان تترفع على QP مباشرة وتظهر في Orders List.</p></div>${upTodayBox()}</div><div class="up-wrap">`;
     // 👀 البراندات (Squad + مصادر EasyOrders) مستخبية تحت "شوف انت" — ظاهر بس الكل والبوالص عشان الزحمة
     const inMore = S.src === 'squad' || S.src === 'defer' || SOURCES.some(x => x.key === S.src), moreOpen = S.moreOpen || inMore;
     h += `<div class="up-tabs"><button class="${S.src === 'all' ? 'on' : ''}" style="--bc:#2f7d55" data-upsrc="all">📦 الكل</button>
@@ -16641,6 +16645,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     (histShared || []).concat(S.hist || []).forEach(x => { if(!x.qp || ymd(new Date(x.at)) !== t || !x.orders) return;
       x.orders.forEach(o => { if(seen.has(String(o.serial))) return; seen.add(String(o.serial)); out.push({ ...o, at:x.at, by:x.by }); }); });
     return out;
+  }
+  // 📦 مربع فوق جنب "رفع الأوردرات": اترفع النهارده كام أوردر وبكام
+  function upTodayBox(){
+    if(histShared === null && sbc() && !upTodayBox.asked){ upTodayBox.asked = true; loadHist().then(draw).catch(() => {}); }
+    const L = todayUploads(), tot = L.reduce((a, o) => a + (numOf(o.amount) || 0), 0), last = L.reduce((m, o) => !m || o.at > m ? o.at : m, '');
+    return `<div class="up-today"><div class="up-today-l">📦 اترفع النهارده</div><div class="up-today-n">${L.length.toLocaleString('ar-EG')}<small> أوردر</small></div>
+      <div class="up-today-s">${histShared === null ? '⏳ بيحسب...' : `💰 ${Math.round(tot).toLocaleString('ar-EG')} ج${last ? ' · آخر رفعة ' + new Date(last).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) : ''}`}</div></div>`;
   }
   /* 📊 تقسيمة الأوردرات اللي اترفعت حسب البراند (من الـ notes) */
   const BR = [ ['italy', '💍 Italy', 'دريم + كارا + واتساتهم', '#b08d57'], ['kidzzly', '🧸 Kidzzly', 'كيدزلي', '#4f8fd8'], ['bunny', '🐰 Bunny', 'اللاندينج', '#d4789c'], ['other', '❔ أخرى', '', '#9a9a9a'] ];
