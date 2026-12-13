@@ -7532,6 +7532,7 @@ async function exportToSheet(btn) {
       { key:'ersal_focus', label:'📨 إرسال فوكس', routes:['ersal-focus'] },
       { key:'kidzzly_days', label:'🎯 أيام تحت هدف التسليم', routes:['kidzzly-days'] },
       { key:'attendance', label:'🕘 الحضور والانصراف', routes:['attendance'] },
+      { key:'office_live', label:'🏢 المكتب لايف (مين في المكتب دلوقتي)', routes:['office-live'] },
       { key:'refusals', label:'🚫 أسباب الرفض', routes:['refusals'] },
       { key:'prepaid', label:'🛵 أوردراتي (مندوب دفع مقدم)', routes:['prepaid'] },
       { key:'prepaid_admin', label:'🛵 مناديب الدفع المقدم (متابعة كل المناديب)', routes:['prepaid'] } ]},
@@ -24851,6 +24852,9 @@ table.cs input{height:28px}
         sb().from('order_issues').select('created_by, created_at').gte('created_at', start),
       ]);
       if(pr.error) throw pr.error;
+      // 🔓 حساب مش أدمن: الجداول بتوريه نفسه بس ← البيانات من office_live_data (office_live.sql) لو اتعملت
+      if(!(window.AuthGate && window.AuthGate.me && (window.AuthGate.me() || {}).is_admin)){ try{ const rr = await sb().rpc('office_live_data'); if(!rr.error && rr.data){ const X = rr.data;
+        at.data = X.att || []; at.error = null; od.data = X.ord || []; rc.data = (X.sellers || []).map(a => ({ agent_id:a })); is.data = X.iss || []; } }catch(e){} }
       S.people = (pr.data || []).filter(p => !/^admin$/i.test(String(p.full_name || p.username || '').trim()) && !/^admin$/i.test(String(p.username || '').trim())).map(p => ({ id:p.id, name:p.full_name || p.username || '—', admin:!!p.is_admin }));
       S.att = {}; (at.data || []).forEach(a => { const x = S.att[a.user_id] = S.att[a.user_id] || {}; if(a.kind === 'in'){ if(!x.in) x.in = a.at; x.state = 'in'; } else { x.out = a.at; x.state = 'out'; } });
       S.ord = {}; (od.data || []).forEach(o => { if(o.status === 'cancelled') return; const x = S.ord[o.agent_id] = S.ord[o.agent_id] || { n:0, last:null }; x.n++; x.last = o.created_at; });
