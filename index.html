@@ -23921,9 +23921,18 @@ table.cs input{height:28px}
   function locate(cb){
     if(!navigator.geolocation){ S.posErr = 'الجهاز ده مش بيدعم تحديد المكان.'; draw(); return; }
     S.locating = true; S.posErr = ''; draw();
-    navigator.geolocation.getCurrentPosition(p => {
-      S.locating = false; S.pos = { lat:p.coords.latitude, lng:p.coords.longitude, acc:p.coords.accuracy, at:Date.now() }; draw(); if(cb) cb();
+    // 🎯 بنفضل نسمع للـ GPS لحد 15 ثانية وناخد أدق قراءة (أول قراءة غالبًا من الواي فاي/الشبكة وبتبقى بعيدة مئات الأمتار)
+    let best = null, wid = null, fin = false;
+    const done = () => { if(fin) return; fin = true; try{ navigator.geolocation.clearWatch(wid); }catch(e){} clearTimeout(tmr); S.locating = false; draw(); if(cb && best) cb(); };
+    const tmr = setTimeout(done, 15000);
+    wid = navigator.geolocation.watchPosition(p => {
+      const c = p.coords; if(!best || c.accuracy < best.acc) best = { lat:c.latitude, lng:c.longitude, acc:c.accuracy, at:Date.now() };
+      S.pos = best; const w = where();
+      if(best.acc <= 25 || (w && w.ok && best.acc <= 60)) return done();   // دقيقة كفاية
+      draw();
     }, e => {
+      if(best) return done();
+      fin = true; try{ navigator.geolocation.clearWatch(wid); }catch(x){} clearTimeout(tmr);
       S.locating = false;
       S.posErr = e.code === 1 ? 'اللوكيشن مقفول للموقع ده. افتح إعدادات المتصفح ← الموقع (Location) ← اسمح، أو دوس على 🔒 جنب اللينك فوق واختار Allow، وبعدين دوس "فعّل اللوكيشن" تاني.'
         : e.code === 3 ? 'تحديد المكان أخد وقت طويل — اتأكد إن الـ GPS شغال وجرب تاني.' : 'مقدرناش نحدد مكانك — اتأكد إن الـ GPS شغال وجرب تاني.';
@@ -24057,7 +24066,12 @@ table.cs input{height:28px}
         <div style="margin-top:12px"><button class="att-loc" data-att="loc" ${S.locating ? 'disabled' : ''}>${S.locating ? '⏳ بيحدد مكانك...' : '📍 فعّل اللوكيشن'}</button></div>
         ${S.posErr ? `<p style="color:#b3261e;margin-top:10px;font-weight:700">⚠️ ${esc(S.posErr)}</p>` : ''}</div>`;
     else if(w && w.ok) h += `<div class="att-hero ok"><h2>✅ انت في نطاق العمل — حمد الله على السلامة 👋</h2><p>على بُعد ${Math.round(w.d)} متر من المكتب · دقة الموقع ±${Math.round(S.pos.acc || 0)} متر</p></div>`;
-    else h += `<div class="att-hero bad"><h2>❌ انت برا نطاق المكتب</h2><p>انت على بُعد <b>${w ? Math.round(w.d).toLocaleString('ar-EG') : '?'} متر</b> من المكتب (المسموح ${Number(S.cfg.radius) || 150} متر) · دقة الموقع ±${Math.round(S.pos.acc || 0)} متر</p>
+    else h += `<div class="att-hero bad"><h2>${S.locating ? '⏳ بيدقّق مكانك من الـ GPS...' : '❌ انت برا نطاق المكتب'}</h2><p>انت على بُعد <b>${w ? Math.round(w.d).toLocaleString('ar-EG') : '?'} متر</b> من المكتب (المسموح ${Number(S.cfg.radius) || 150} متر) · دقة الموقع ±${Math.round(S.pos.acc || 0)} متر</p>
+        ${!S.locating && (S.pos.acc || 0) > Math.max(80, (Number(S.cfg.radius) || 150) / 2) ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e6;color:#7a4b00;font-size:13.5px;line-height:1.7;text-align:start">
+          📡 <b>الموبايل مدّي مكان تقريبي مش دقيق (±${Math.round(S.pos.acc).toLocaleString('ar-EG')} متر)</b> — عشان كده باين إنك بعيد وانت في المكتب.<br>
+          🍏 <b>آيفون:</b> الإعدادات ← الخصوصية والأمان ← خدمات الموقع ← Safari (أو Chrome) ← اختار "أثناء استخدام التطبيق" وفعّل <b>الموقع الدقيق (Precise Location)</b>.<br>
+          🤖 <b>أندرويد:</b> اسحب من فوق وفعّل الـ Location، وفي الإعدادات ← الموقع ← فعّل <b>دقة الموقع من Google</b> (Location Accuracy).<br>
+          وبعدين اقف جنب الشباك ودوس "حدّد مكاني تاني".</div>` : ''}
         <div style="margin-top:10px"><button class="att-loc" data-att="loc" style="font-size:15px;padding:10px">${S.locating ? '⏳...' : '🔄 حدّد مكاني تاني'}</button></div></div>`;
     // 🟢🔴 الزراير
     const canIn = w && w.ok && (!L || L.kind === 'out'), canOut = w && w.ok && L && L.kind === 'in';
