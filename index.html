@@ -15586,8 +15586,13 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const { data, error } = await sbc().from('urgent_orders').select('*').in('status', ['open', 'done']).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).order('created_at', { ascending:false }).limit(500);
     if(error){ U.list = []; U.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); return; }
     U.list = data || []; U.missing = false;
+    // 🧹 لو نفس الأوردر اتبعت أكتر من مرة (دوسة مرتين) — بنسيب أقدمهم ونقفل التكرار
+    const seen = new Map(), extra = [];
+    U.list.filter(u => u.status === 'open').slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+      .forEach(u => { const k = u.row_key + '|' + (u.assigned_to || ''); if(seen.has(k)) extra.push(u.id); else seen.set(k, u); });
+    if(extra.length){ try{ const { error:e3 } = await sbc().from('urgent_orders').update({ status:'merged' }).in('id', extra); if(!e3) U.list = U.list.filter(u => !extra.includes(u.id)); }catch(e){} }
     const m = new Map(U.list.filter(u => u.status === 'open').map(u => [u.row_key, u]));
-    (S.rows || []).forEach(r => { r.urgent = m.get(urgKey(r)) || null; });
+    (S.rows || []).forEach(r => { r.urgent = m.get(urgKey(r)) || (r.urgent && r.urgent.local && r.urgent.status === 'open' ? r.urgent : null); });
     applyUrgentFixes();
   }
   /* ✅ اللي اتصلّح بيظهر لوحده في الشيت (في الجاهزين) ومكتوب جنبه اتعدّل إمتى ومين، واتطلب إمتى
@@ -15626,10 +15631,14 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   // اختيار الشخص + إرسال
   // 🚨 بيتبعتوا على طول لـ Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) — من غير اختيار شخص — وكل خدمة العملاء بيجيلهم إشعار
   async function sendUrgent(rows){
-    rows = rows.filter(r => !r.serial && !(r.urgent && r.urgent.status === 'open'));
-    if(!rows.length) return flash('الأوردرات دي اتبعتت قبل كده أو اترفعت.', true);
-    if(!confirm(`هيتبعت ${rows.length} أوردر لـ 🚨 مشاكل بيانات الأوردر في Squad، وكل خدمة العملاء هيجيلهم إشعار. تكمل؟`)) return;
+    if(U.sending) return;   // 🔒 دوسة واحدة بس — لحد ما الإرسال يخلص
     U.sending = true; draw();
+    try{ await loadUrgent(); }catch(e){}   // 🔁 هات اللي اتبعت قبل كده (حتى من جهاز تاني) عشان مايتبعتش تاني
+    const sentK = new Set((U.list || []).filter(u => u.status === 'open' || u.status === 'done').map(u => u.row_key));
+    const before = rows.length;
+    rows = rows.filter(r => r && !r.serial && !(r.urgent && r.urgent.status === 'open') && !sentK.has(urgKey(r)));
+    if(!rows.length){ U.sending = false; draw(); return flash(before ? '✅ الأوردرات دي اتبعتت لخدمة العملاء قبل كده — مستنيين يتصلّحوا.' : 'مفيش أوردرات تتبعت.', !before); }
+    if(!confirm(`هيتبعت ${rows.length} أوردر لـ 🚨 مشاكل بيانات الأوردر في Squad، وكل خدمة العملاء هيجيلهم إشعار.${before - rows.length ? `\n(${before - rows.length} اتبعتوا قبل كده ومش هيتبعتوا تاني)` : ''} تكمل؟`)){ U.sending = false; draw(); return; }
     const by = me().full_name || me().username || '', batch = Date.now().toString(36);
     // 👥 خدمة العملاء = اللي معاهم صلاحية 🏆 Squad
     let cs = [];
@@ -15643,6 +15652,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // لو الجدول مش بيقبل من غير شخص → بنحطها باسم أول واحدة في خدمة العملاء (وبرضه كلهم بيشوفوها)
     if(error && /null|not-null|violates/i.test(error.message) && cs.length){ recs = mk(cs[0].id, 'خدمة العملاء'); ({ error } = await sbc().from('urgent_orders').insert(recs)); }
     if(error){ U.sending = false; draw(); return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true); }
+    const at0 = new Date().toISOString(); rows.forEach(r => { r.urgent = { status:'open', local:true, created_at:at0, row_key:urgKey(r) }; });   // ✅ تبان إنها راحت على طول
+    U.lastSent = { n:rows.length, at:at0 };
     const n = rows.length, title = `🚨 اتضاف ${n} ${n === 1 ? 'أوردر' : 'أوردر'} في مشاكل بيانات الأوردر — يرجى المتابعة اللحظية`;
     const body = `اتضاف ${n} أوردر في 🏆 Squad ← 🚨 مشاكل بيانات الأوردر (عاجل). يرجى المتابعة اللحظية وتصليحهم.\n\n${rows.slice(0, 30).map(r => `• ${r.name || '—'} — ${problemsOf(r).join('، ') || 'محتاج مراجعة'}`).join('\n')}${n > 30 ? '\n...' : ''}`;
     let notified = 0;
@@ -15655,6 +15666,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   }
   // 📨 غلطات سكواد ← كل أوردر يروح للي خدته (من Squad) تعدّل الرقم، وأول ما تخلّص يجيلك إشعار
   async function sendToOwners(rows){
+    if(U.sending) return;
     rows = rows.filter(r => !r.serial && !(r.urgent && r.urgent.status === 'open'));
     if(!rows.length) return flash('الأوردرات دي اتبعتت قبل كده.', true);
     const noOwner = rows.filter(r => !r.agentId); rows = rows.filter(r => r.agentId);
@@ -15678,7 +15690,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(window.Inbox && window.Inbox.reload) window.Inbox.reload();
   }
   async function confirmUrgent(){
-    const P = S.urgPick; if(!P) return;
+    const P = S.urgPick; if(!P || U.sending) return;
     const to = (U.people || []).find(p => p.id === P.to); if(!to) return flash('اختار هتبعتهم لمين.', true);
     U.sending = true; draw();
     const batch = Date.now().toString(36), by = me().full_name || me().username || '';
@@ -16789,7 +16801,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     if(S.src !== 'all' && !(S.rows && S.rows.length)) return '';
     const lock = upLocked(), rows = S.rows || [];
     const probs = rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r));
-    const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length;
+    const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length, waitN = probs.filter(r => r.urgent && r.urgent.status === 'open').length;
     const fixN = probs.filter(r => urgWait(r)).length;
     // كام أرخص هيتمسح: كل رقم متكرر بيفضل منه الأغلى بس
     const grp = {}; rows.filter(r => !r.serial && !r.dupLoserOf).forEach(r => { const p = phoneOf(r.phone); if(p) grp[p] = (grp[p] || 0) + 1; });
@@ -16801,7 +16813,9 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
       ${b('urgOkAll', '🏆', 'ضم أوردرات Squad (اللي اتعدّلت)', fixN)}
       ${b('upDupKeepMax', '🔀', 'ضم الأغلى من الأرقام المتكررة — والأرخص يتمسح', dupN)}
       ${canUpload() ? b('upDeferMerge', '⏸️', S.deferBusy ? 'بيجهّز المؤجلة...' : 'ضم الأوردرات المؤجلة', deferN, S.deferBusy) : ''}
-      <button class="up-stk bad" id="urgAll" ${!urgN || lock ? 'disabled' : ''}><span>🚨 ابعت الأوردرات البايظة لخدمة العملاء</span><b>${urgN}</b></button>
+      ${U.sending ? `<button class="up-stk bad" disabled><span>⏳ بيبعت الأوردرات البايظة لخدمة العملاء...</span><b>…</b></button>`
+        : !urgN && waitN ? `<button class="up-stk" disabled style="opacity:1;background:#eef8f1;border-color:#9fd3b4;color:#1f5f3a"><span>✅ الأوردرات البايظة راحت لخدمة العملاء — مستنيين يتصلّحوا</span><b>${waitN}</b></button>`
+        : `<button class="up-stk bad" id="urgAll" ${!urgN || lock ? 'disabled' : ''}><span>🚨 ابعت الأوردرات البايظة لخدمة العملاء</span><b>${urgN}</b></button>${waitN ? `<div style="font-size:12.5px;color:#2f7d55;font-weight:700;margin-top:-2px">✅ ${waitN} اتبعتوا قبل كده ومستنيين يتصلّحوا (مش هيتبعتوا تاني)</div>` : ''}`}
     </div>`;
   }
   function todayUpBtn(){
