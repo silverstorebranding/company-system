@@ -23157,7 +23157,7 @@ table.cs input{height:28px}
     const C = calc(); if(!C || !W.cash || W.cash.balance == null || !W.debts || !W.cfg) return null;
     const CF = W.cfg, sheet = W.cash.balance, man = CF.cash != null && CF.cash !== '' ? num(CF.cash) : null;
     const T = W.cash, bk = T.back || { peter:0, fady:0 }, dP = num(T.peter) - num(bk.peter), dF = num(T.fady) - num(bk.fady);
-    const b = { C, sheet, man, safe: man != null ? man : sheet, wallet: W.sum && W.sum.wallet != null ? Number(W.sum.wallet) : 0, walletOk: !!(W.sum && W.sum.wallet != null),
+    const b = { C, sheet, man, safe: man != null ? man : sheet, wallet: CF.coll != null && CF.coll !== '' ? num(CF.coll) : (W.sum && W.sum.wallet != null ? Number(W.sum.wallet) : 0), walletOk: (CF.coll != null && CF.coll !== '') || !!(W.sum && W.sum.wallet != null), collMan: CF.coll != null && CF.coll !== '', qpWallet: W.sum && W.sum.wallet != null ? Number(W.sum.wallet) : null,
       way: C.wayNet, ret: C.out.rc, stock: num(CF.stock), debts: W.debts.reduce((a, x) => a + num(x.amount), 0), dP, dF, drawn: dP + dF };
     b.money = b.safe + b.wallet + b.way;          // فلوس (موجودة + جاية)
     b.goods = b.stock + b.ret;                    // بضاعة (موجودة + راجعة)
@@ -23209,6 +23209,9 @@ table.cs input{height:28px}
         <div><div style="font-weight:700;margin-bottom:4px">🏦 الخزنة فعلًا (لو مختلفة عن الشيت)</div>
           ${ed ? `<input id="wfCs" inputmode="decimal" placeholder="فاضي = رصيد شيت الحسابات" value="${cashMan != null ? cashMan : ''}" style="width:200px;${inp}"> <button class="mockbtn" id="wfCsSave" style="background:${Dk};border-color:${Dk};color:#fff">💾 احفظ</button>` : `<b>${cashMan != null ? fmt(cashMan) + ' ج' : 'من الشيت'}</b>`}
           <div style="font-size:12px;color:var(--muted);margin-top:3px">رصيد شيت 💼 الحسابات: <b>${W.cash && W.cash.balance != null ? fmt(W.cash.balance) + ' ج' : '…'}</b></div></div>
+        <div><div style="font-weight:700;margin-bottom:4px">👛 تحصيلات اتحصلت ولسه جاية</div>
+          ${ed ? `<input id="wfCo" inputmode="decimal" placeholder="مثلاً 136000 — فاضي = محفظة QP" value="${CF.coll != null && CF.coll !== '' ? num(CF.coll) : ''}" style="width:200px;${inp}"> <button class="mockbtn" id="wfCoSave" style="background:${Dk};border-color:${Dk};color:#fff">💾 احفظ</button>` : `<b>${CF.coll != null && CF.coll !== '' ? fmt(num(CF.coll)) + ' ج' : 'من QP'}</b>`}
+          <div style="font-size:12px;color:var(--muted);margin-top:3px">${CF.coll_at ? 'آخر تحديث ' + esc(dShort(CF.coll_at)) + (CF.coll_by ? ' — ' + esc(CF.coll_by) : '') + ' · ' : ''}محفظة QP: <b>${W.sum && W.sum.wallet != null ? fmt(W.sum.wallet) + ' ج' : '…'}</b></div></div>
         <div style="font-size:13px;color:var(--muted)">🧾 الديون بتتكتب في آخر الصفحة.</div>
       </div></div>`;
 
@@ -23230,7 +23233,7 @@ table.cs input{height:28px}
             <div class="fd fd-br" style="--c:${G}"><div class="fd-bt">💵 فلوس</div>
               <div class="fd-row">
                 ${nd('🏦', 'الخزنة', J(B.safe), G, B.man != null ? `مكتوبة بالإيد فوق. شيت 💼 الحسابات بيقول ${J(B.sheet)} (الفرق ${J(B.man - B.sheet)}).` : 'رصيد شيت 💼 الحسابات = أول الشهر + الداخل − المصاريف − سحب الشركا.')}
-                ${nd('👛', 'اتحصّلت ولسه مجتش', J(B.wallet), G, B.walletOk ? 'محفظة QP: أوردرات اتسلمت والشحن اتخصم، ولسه ماتحولتش.' : '⚠️ مقدرناش نجيب المحفظة من QP — محسوبة 0.')}
+                ${nd('👛', 'تحصيلات اتحصلت ولسه جاية', J(B.wallet), G, B.collMan ? `مكتوبة بالإيد فوق.${B.qpWallet != null ? ` محفظة QP بتقول ${J(B.qpWallet)}.` : ''}` : B.walletOk ? 'محفظة QP: أوردرات اتسلمت والشحن اتخصم، ولسه ماتحولتش. (تقدر تكتبها بالإيد فوق)' : '⚠️ مقدرناش نجيب المحفظة من QP — اكتبها بالإيد فوق.')}
                 ${nd('🛵', 'هيتسلم وفلوسه جاية', J(B.way), G, `اللي برا Pending ومع المندوب × ${P1}% وهولد × ${P2}% = ${J(C.wayExp)} − الشحن ${J(C.wayExp - C.wayNet)}`)}
               </div>
               ${brk(G)}${arr('', G)}
@@ -23406,7 +23409,7 @@ table.cs input{height:28px}
   function draw(){
     if(!isWF()) return;
     const main = document.getElementById('main'); if(!main) return;
-    const keep = {}; ['wfN', 'wfA', 'wfT', 'wfOpN', 'wfOpA'].forEach(id => { const e = document.getElementById(id); if(e) keep[id] = e.value; });
+    const keep = {}; ['wfN', 'wfA', 'wfT', 'wfOpN', 'wfOpA', 'wfCo'].forEach(id => { const e = document.getElementById(id); if(e) keep[id] = e.value; });
     main.innerHTML = view();
     Object.entries(keep).forEach(([id, v]) => { const e = document.getElementById(id); if(e) e.value = v; });
     const $ = id => document.getElementById(id);
@@ -23415,6 +23418,7 @@ table.cs input{height:28px}
       if(!name || !amount) return alert('اكتب لمين والمبلغ.');
       try{ await debtSave(L => L.push({ id:Date.now().toString(36), name, amount, note:$('wfT').value.trim(), at:new Date().toISOString(), by:me().full_name || me().username || '' }));
         ['wfN', 'wfA', 'wfT'].forEach(id => { const e = $(id); if(e) e.value = ''; }); }catch(e){ alert('مااتحفظش: ' + e.message); } };
+    if($('wfCoSave')) $('wfCoSave').onclick = async () => { const v = $('wfCo').value.trim(); try{ await cfgSave(c => { c.coll = v === '' ? null : num(v); c.coll_at = new Date().toISOString(); c.coll_by = me().full_name || me().username || ''; }); }catch(e){ alert('مااتحفظش: ' + e.message); } };
     if($('wfCsSave')) $('wfCsSave').onclick = async () => { const v = $('wfCs').value.trim(); try{ await cfgSave(c => { c.cash = v === '' ? null : num(v); }); }catch(e){ alert('مااتحفظش: ' + e.message); } };
     if($('wfStSave')) $('wfStSave').onclick = async () => { try{ await cfgSave(c => { c.stock = num($('wfSt').value); c.stock_at = new Date().toISOString(); c.stock_by = me().full_name || me().username || ''; }); }catch(e){ alert('مااتحفظش: ' + e.message); } };
     // 🧾 مراجعة المصاريف: بيتحفظ أول ما تخرج من الخانة
