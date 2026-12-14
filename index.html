@@ -7159,6 +7159,8 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     api: {
       hasCreds: () => !!creds,
       fetchRange: (from, to, onProg) => qpFetchCached(from, to, onProg, false),
+      // 🔴 لايف من QP (من غير الكاش) — نفس اللي تقرير الأرباح بيستخدمه
+      fetchLive: (from, to, onProg) => qpFetchRange(from, to, onProg),
       // 💾 مسح أوردرات QP المحفوظة على الجهاز (لو حصل لخبطة)
       clearCache: () => qpcClear(),
       // 📦 الـ Pending بس (status=1) — ولو QP تجاهل الفلتر بنفلتر إحنا بعدها
@@ -7236,7 +7238,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       if(qpFeedProfits(msg)) msg.textContent = '✅ اتحسبت الأرباح من ' + qpOrders.length + ' أوردر QP.';
     },
     // 🔽 الحساب التلقائي من صفحة الأرباح: يجيب أوردرات المدة من QP + إعلانات نفس المدة
-    async calcProfitsRange(){
+    async calcProfitsRange(pre){   // pre = { from, to, list } — لو الأوردرات اتجابت قبل كده (من 📍 احنا فين) مانجيبهاش تاني
       try{ if(window.prFixedReady) await window.prFixedReady; }catch(e){}   // 🔗 الإيجار والرواتب والتشغيل المشتركين مع احنا فين
       const st = document.getElementById('prAutoStatus');
       const from = document.getElementById('prAutoFrom') && document.getElementById('prAutoFrom').value;
@@ -7247,7 +7249,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       if(typeof prProcess !== 'function'){ if(st) st.textContent = 'تقرير الأرباح مش متاح.'; return; }
       try{
         if(st) st.textContent = '⏳ بيجيب أوردرات QP من ' + from + ' لـ ' + to + '...';
-        const list = await qpFetchRange(from, to, n => { if(st) st.textContent = '⏳ بيجيب أوردرات QP... ' + n + ' أوردر'; });
+        const list = pre && pre.from === from && pre.to === to && Array.isArray(pre.list) ? pre.list : await qpFetchRange(from, to, n => { if(st) st.textContent = '⏳ بيجيب أوردرات QP... ' + n + ' أوردر'; });
         if(!list.length){ if(st) st.textContent = 'مفيش أوردرات في المدة دي على QP.'; return; }
         qpOrders = list; qpFrom = from; qpTo = to; qpFetchedAt = new Date(); qpDetectNames(list);
         await loadSquadPages();
@@ -23085,9 +23087,9 @@ table.cs input{height:28px}
         jobs.push((async () => {
           const now = new Date(), from = ymd(now).slice(0, 8) + '01';   // الشهر اللي احنا فيه بس (من يوم 1 لحد النهارده)
           if(A().loadSquadPages) await A().loadSquadPages();
-          W.list = await A().fetchRange(from, ymd(now), n => { W.prog = n + ' أوردر'; const e = document.getElementById('wfProg'); if(e) e.textContent = W.prog; });
+          W.list = await (A().fetchLive || A().fetchRange)(from, ymd(now), n => { W.prog = n + ' أوردر'; const e = document.getElementById('wfProg'); if(e) e.textContent = W.prog; });
           W.from = from; draw();
-          await calcProfits();
+          await calcProfits({ from, to:ymd(now), list:W.list });   // ⚡ نفس الأوردرات — مش بيجيبها من QP مرة تانية
         })());
       }
       await Promise.all(jobs);
@@ -23098,7 +23100,7 @@ table.cs input{height:28px}
   }
   /* 💰 الأرباح بنفس حسبة قسم الأرباح بالظبط: بنشغّل تقرير الأرباح نفسه (من أول الشهر لحد النهارده — زرار "حتى النهارده")
      في صفحة مخفية، ونقرا "إجمالي الأرباح (فعلي)" و"بعد التوقع" من نفس الخانات اللي بتظهر في قسم الأرباح */
-  async function calcProfits(){
+  async function calcProfits(pre){
     try{ if(window.prFixedReady) await window.prFixedReady; if(window.EXP && window.EXP.load) await window.EXP.load(); }catch(e){}
     if(typeof viewProfits !== 'function' || !window.QP || !window.QP.calcProfitsRange) return;
     W.pr = { busy:true }; draw();
@@ -23107,7 +23109,7 @@ table.cs input{height:28px}
       host.innerHTML = viewProfits();
       const now = new Date(), from = ymd(now).slice(0, 8) + '01', to = ymd(now);
       host.querySelector('#prAutoFrom').value = from; host.querySelector('#prAutoTo').value = to;
-      await window.QP.calcProfitsRange();
+      await window.QP.calcProfitsRange(pre && pre.from === from && pre.to === to ? pre : null);
       const st = (host.querySelector('#prAutoStatus') || {}).textContent || '';
       if(!host.querySelector('#prResults') || host.querySelector('#prResults').style.display !== 'block') throw new Error(st || 'مقدرناش نحسب الأرباح.');
       // نستنى عمولة البنات (بتيجي متأخر وبتعيد الحسبة) والإعلانات تتملى
