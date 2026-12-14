@@ -13960,7 +13960,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const kidQ = isKidSrc(src) && items.length && !items.some(t => /^عدد القطع/.test(t)) ? (o.cart_items || []).reduce((t, it) => t + (Number(it.quantity) || 1), 0) : 0;
     const gov = String(o.government || '').trim(), addr = String(o.address || '').trim();
     const r = { name:o.full_name || '', phone:o.phone || '', phone2:o.phone2 || o.second_phone || o.alt_phone || o.other_phone || '', address: gov && !addr.includes(gov) ? `${addr} - ${gov}` : addr, amount:String(o.total_cost ?? o.cost ?? ''),
-      agent:'', contents: kidQ > 0 ? window.piecesLine(kidQ, items.join(' + ')) : items.join(' + '), source:'', size:'', note:'', city:'', easy:true, seq, srcKey:src, ref: String(o.id || '').slice(0, 8), estatus: o.status || '' };
+      agent:'', contents: kidQ > 0 ? window.piecesLine(kidQ, items.join(' + ')) : items.join(' + '), source:'', size:'', note:'', city:'', easy:true, seq, srcKey:src, ref: String(o.id || '').slice(0, 8), estatus: o.status || '', ourCancel: o.__cancel ? (o.__cancel.by || 'خدمة العملا') : '', stLog: Array.isArray(o.__status_log) ? o.__status_log : null };
     r.city = guessCity(gov + ' ' + addr);
     // ✏️ لو خدمة العملاء عدّلت الأوردر من "تعديل أوردر موجود" بيتاخد التعديل
     if(o.__edit){ ['name', 'phone', 'address', 'city', 'contents', 'amount'].forEach(k => { if(o.__edit[k] !== undefined && o.__edit[k] !== '') r[k] = String(o.__edit[k]); }); r.edited = o.__edit; }
@@ -15874,6 +15874,26 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
         <td style="padding:5px 8px;font-weight:700;color:${A.c || 'inherit'}">${esc(A.t || '—')}</td><td style="padding:5px 8px;font-size:12.5px;color:${A.c || 'inherit'}">${esc(A.a)}</td>
         <td style="padding:5px 8px"><button class="up-btn" data-undrop="${i}" style="padding:3px 9px;font-size:12px">↩️ رجّعه</button></td></tr>`; }).join('')}</tbody></table></div></details>`;
   }
+  // 🚫 الأوردرات الملغية (العميل لغى من الواتساب / EasyOrders، أو اتلغت من عندنا) — مش هتترفع إلا لو دوست "ارفعهم برضه"
+  const cxWho = r => r.ourCancel ? '🙋 اتلغى من عندنا — ' + r.ourCancel : r.srcKey === 'squad' ? '🏆 اتلغى من Squad' : '📱 العميل لغى (واتساب / EasyOrders)';
+  const cxAt = r => { const L = r.stLog || [], x = L[L.length - 1]; if(!x || !x.at) return ''; const d = new Date(x.at); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
+  function cancelledCard(){
+    const L = S.cancelled || []; if(!L.length || !S.rows) return '';
+    const cust = L.filter(r => !r.ourCancel && r.srcKey !== 'squad').length;
+    return `<div class="card" style="border:2px solid #b3261e;background:#fff8f7"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;color:#b3261e">🚫 أوردرات اتكنسلت ومش هتترفع (${L.length})
+        <button class="up-btn" id="upCxAll" style="background:#b3261e;border-color:#b3261e;color:#fff">⬆️ ارفعهم كلهم برضه (${L.length})</button></h3>
+      <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">${cust ? `📱 <b>${cust}</b> منهم العميل لغاهم من الواتساب / EasyOrders. ` : ''}دول اتشالوا من الشيت فوق. لو عايز ترفع حد منهم دوس "ارفعه" جنبه، أو "ارفعهم كلهم برضه".</p>
+      <div class="up-sheet" style="max-height:320px;overflow:auto"><table><thead><tr><th>المصدر</th><th>العميل</th><th>الموبايل</th><th>السعر</th><th>مين لغى</th><th></th></tr></thead><tbody>
+      ${L.map((r, i) => `<tr><td style="padding:5px 8px">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}</td><td style="padding:5px 8px">${esc(r.name)}</td><td style="padding:5px 8px;direction:ltr">${esc(r.phone)}</td><td style="padding:5px 8px">${esc(r.amount)}</td>
+        <td style="padding:5px 8px;font-size:12.5px;font-weight:700;color:${r.ourCancel ? '#8a5a00' : '#b3261e'}">${esc(cxWho(r))}${cxAt(r) ? `<br><small style="font-weight:400;color:var(--muted)">${esc(cxAt(r))}</small>` : ''}</td>
+        <td style="padding:5px 8px"><button class="up-btn" data-uncx="${i}" style="padding:3px 9px;font-size:12px">⬆️ ارفعه</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  function uncancel(list){
+    if(!list.length) return;
+    list.forEach(r => { S.skipped.delete(skipKey(r)); r.dupOk = true; r.cxOk = true; });
+    S.cancelled = (S.cancelled || []).filter(r => !list.includes(r));
+    S.rows = (S.rows || []).concat(list); dupCheck(); draw();
+  }
   /* 📅 هات أوردرات فترة وقارنها بـ QP في نفس الفترة (للمراجعة — مش بيحرّك "آخر أوردر اتاخد") */
   const PR = { open:false, from:'', to:'', busy:false, res:null, msg:'' };
   (() => { const d = new Date(), f = new Date(d.getFullYear(), d.getMonth(), 1), iso = x => new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); PR.from = iso(f); PR.to = iso(d); })();
@@ -15956,6 +15976,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     const cancelled = rows.filter(r => isCancel(r.estatus));
     S.rows = rows.filter(r => !isCancel(r.estatus));
     S.skipped = new Set(cancelled.map(skipKey)); // الملغي بيتعدّى عادي
+    S.cancelled = cancelled;   // 🚫 بيظهروا تحت في "اتكنسلت ومش هتترفع" مع زرار "ارفعهم برضه"
     dupCheck();
     S.msg = !rows.length ? `مفيش أوردرات جديدة ${label} بعد آخر أوردر اتاخد 👌`
       : `جالك ${S.rows.length} أوردر جديد ${label}${cancelled.length ? ` (واتشال ${cancelled.length} ملغي)` : ''}.`;
@@ -16300,8 +16321,8 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   function switchSrc(k){
     if(k === S.src) return;
     if(S.src === 'delete' && X.scanning) stopScan();
-    S.store[S.src] = { raw:S.raw, rows:S.rows, note:S.note, skipped:S.skipped };
-    const n = S.store[k] || {}; S.src = k; S.raw = n.raw || ''; S.rows = n.rows || null; S.skipped = n.skipped || new Set(); S.msg = ''; S.sum = null; E.err = ''; E.hiddenOld = 0;
+    S.store[S.src] = { raw:S.raw, rows:S.rows, note:S.note, skipped:S.skipped, cancelled:S.cancelled };
+    const n = S.store[k] || {}; S.src = k; S.raw = n.raw || ''; S.rows = n.rows || null; S.skipped = n.skipped || new Set(); S.cancelled = n.cancelled || []; S.msg = ''; S.sum = null; E.err = ''; E.hiddenOld = 0;
     S.note = n.note || (isEasy(k) ? srcNote(k) : '');
     if(k === 'settings') E.srcDraft = JSON.parse(JSON.stringify(SOURCES));
     draw();
@@ -16481,6 +16502,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     // 4) الموافقة
     const R = readyRows(), probN = S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r)).length;
     const canSend = R.length && qpCities && !S.sending && !S.qpChk && !upLocked();
+    h += cancelledCard();   // 🚫 تحت الأوردرات الجاهزة: اللي اتكنسلت ومش هتترفع
     h += `<div class="card"><h3>4️⃣ الموافقة والرفع على QP</h3>
       ${probN ? `<p style="color:#b7791f;margin:0 0 10px;font-size:14px">⚠️ فيه ${probN} أوردر فيهم مشاكل — مش هيترفعوا دلوقتي. هيترفع الجاهزين بس (${R.length}).</p>` : ''}
       ${S.sending ? `<div class="up-msg ok">⏳ ${esc(S.prog)}</div>` : ''}
@@ -17190,6 +17212,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     });
     if($('upDup')) $('upDup').onclick = dupQP;
     if($('qpcmpGo')) $('qpcmpGo').onclick = dupQP;
+    document.querySelectorAll('[data-uncx]').forEach(b => b.onclick = () => { const r = (S.cancelled || [])[+b.dataset.uncx]; if(r) uncancel([r]); });
+    if($('upCxAll')) $('upCxAll').onclick = () => { const L = (S.cancelled || []).slice(); if(L.length && confirm(`هيترفع ${L.length} أوردر ملغي مع الباقي. متأكد؟`)) uncancel(L); };
     document.querySelectorAll('[data-undrop]').forEach(b => b.onclick = () => { const r = S.dropped.splice(+b.dataset.undrop, 1)[0]; if(!r) return;
       S.skipped.delete(skipKey(r)); r.dupOk = true; S.rows = (S.rows || []).concat(r); dupCheck(); draw(); });
     if($('qpcmpDel')) $('qpcmpDel').onclick = () => { const b = $('upDupDel'); if(b) b.click(); };
@@ -17251,7 +17275,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       draw(); persistTaken();
     };
     document.querySelectorAll('[data-upcity]').forEach(el => el.onchange = () => { S.rows[Number(el.dataset.upcity)].city = el.value; dupCheck(); draw(); });
-    if($('upClear')) $('upClear').onclick = () => { S.sum = null; S.raw = ''; S.rows = null; S.note = ''; S.msg = ''; S.skipped = new Set(); E.hiddenOld = 0; draw(); };
+    if($('upClear')) $('upClear').onclick = () => { S.sum = null; S.raw = ''; S.rows = null; S.note = ''; S.msg = ''; S.skipped = new Set(); S.cancelled = []; E.hiddenOld = 0; draw(); };
     if($('upNote')){
       $('upNote').oninput = e => { S.note = e.target.value; refreshReady(); };
       $('upNote').onchange = () => draw();
