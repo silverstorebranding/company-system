@@ -579,7 +579,7 @@ body:has(#vaBanner){padding-top:38px}
       <span id="workAnchor"></span>
       <a class="navlink" href="#/attendance">🕘 الحضور والانصراف</a>
       <a class="navlink" href="#/office-live">🏢 المكتب لايف</a>
-      <a class="navlink" href="#/new-products">🆕 رفع المنتجات الجديدة</a>
+      <a class="navlink" href="#/new-products">🛍️ المنتجات الجديدة وإرسال فوكس</a>
       <a class="navlink mgr-hide" href="#/my-salary">💵 راتبي</a>
       <a class="navlink mgr-hide" href="#/team">👥 فريقي ورواتبهم</a>
       <a class="navlink" href="#/order-issues">🧩 مشاكل الأوردرات</a>
@@ -7534,7 +7534,7 @@ async function exportToSheet(btn) {
       { key:'kidzzly_days', label:'🎯 أيام تحت هدف التسليم', routes:['kidzzly-days'] },
       { key:'attendance', label:'🕘 الحضور والانصراف', routes:['attendance'] },
       { key:'office_live', label:'🏢 المكتب لايف (مين في المكتب دلوقتي)', routes:['office-live'] },
-      { key:'new_products', label:'🆕 رفع المنتجات الجديدة (سمية)', routes:['new-products'] },
+      { key:'new_products', label:'🛍️ المنتجات الجديدة وإرسال فوكس (سمية)', routes:['new-products'] },
       { key:'refusals', label:'🚫 أسباب الرفض', routes:['refusals'] },
       { key:'prepaid', label:'🛵 أوردراتي (مندوب دفع مقدم)', routes:['prepaid'] },
       { key:'prepaid_admin', label:'🛵 مناديب الدفع المقدم (متابعة كل المناديب)', routes:['prepaid'] } ]},
@@ -7573,7 +7573,8 @@ async function exportToSheet(btn) {
     if(adsOnly() && ALWAYS_OPEN.has(r)) return false;
     if(r === 'inv-pickup') return true;   // 📤 بيكب المخزن: كل البنات
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
-    if(r === 'new-products' && /سمي|somaya|sumaya|somia|sumia/i.test(String(me.full_name || '') + ' ' + String(me.username || ''))) return true;   // 🆕 رفع المنتجات: سمية والأدمن
+    if((r === 'new-products' || r === 'ersal-focus') && /سمي|somaya|sumaya|somia|sumia/i.test(String(me.full_name || '') + ' ' + String(me.username || ''))) return true;   // 🛍️ المنتجات الجديدة + 📨 إرسال فوكس: سمية والأدمن
+    if(r === 'new-products' && allowedSet().has('ersal_focus')) return true;   // اللي معاه إرسال فوكس بيدخل من نفس القسم (تبويب إرسال فوكس)
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
     const al = allowedSet();
     if(r === 'dept') return al.has('dept:' + p);
@@ -22193,7 +22194,7 @@ table.cs input{height:28px}
     if(await save()){ S.msg = '⏹️ الريتارجت على "' + p.name + '" اتقفل.'; draw(); }
   }
   function view(){
-    let h = `<div class="pagehead"><h1>📨 إرسال فوكس</h1><p>أسامي صفحات "إرسال صفحة". علّم ☑️ على الصفحات اللي اتعملها ريتارجت (واحدة أو أكتر) ودوس <b>🎯 دول اتعملهم ريتارجت</b> — بتتبعت لمديرة خدمة العملاء رسالة إن البيدج دي شغالة بريتارجت ويُرجى متابعتها. وخدمة العملاء بتعلّم من <b>Squad ← 📨 إرسال فوكس</b> إنها استلمت / خلصت المتابعة، والعلامة بتظهر هنا قدام كل بيدج.</p></div>`;
+    let h = (window.npTabs ? window.npTabs('ersal') : '') + `<div class="pagehead"><h1>📨 إرسال فوكس</h1><p>أسامي صفحات "إرسال صفحة". علّم ☑️ على الصفحات اللي اتعملها ريتارجت (واحدة أو أكتر) ودوس <b>🎯 دول اتعملهم ريتارجت</b> — بتتبعت لمديرة خدمة العملاء رسالة إن البيدج دي شغالة بريتارجت ويُرجى متابعتها. وخدمة العملاء بتعلّم من <b>Squad ← 📨 إرسال فوكس</b> إنها استلمت / خلصت المتابعة، والعلامة بتظهر هنا قدام كل بيدج.</p></div>`;
     if(S.msg) h += `<div class="mono-note">${esc(S.msg)}</div>`;
     if(S.err) h += `<div class="mono-note">${esc(S.err)}</div>`;
     if(!S.d) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
@@ -22351,12 +22352,12 @@ table.cs input{height:28px}
   }
   function mount(){
     if(!isEF()) return;
-    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/ersal-focus'));
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/new-products'));
     draw(); if(sb()) load();   // كل مرة القسم يتفتح بنجيب آخر علامات خدمة العملاء
   }
   // لينك في السايدبار تحت "أيام تحت هدف التسليم"
   const anc = document.querySelector('#sidebar a.navlink[href="#/kidzzly-days"]');
-  if(anc && !document.querySelector('#sidebar a.navlink[href="#/ersal-focus"]')){ const a = document.createElement('a'); a.className = 'navlink'; a.href = '#/ersal-focus'; a.textContent = '📨 إرسال فوكس'; anc.after(a); }
+  // 🛍️ إرسال فوكس بقى تبويب جوه قسم "المنتجات الجديدة وإرسال فوكس" — مفيش لينك لوحده في السايدبار
   const _render = render;
   render = function(){ _render.apply(this, arguments); mount(); };
   window.addEventListener('hashchange', () => setTimeout(mount, 0));
@@ -25162,6 +25163,13 @@ table.cs input{height:28px}
   const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
   const S = { month:cairoDay().slice(0, 7), day:cairoDay(), data:null, busy:false, err:'', msg:'', saveT:null };
   const kvKey = m => 'np_' + m;
+  // 🛍️ قسم واحد لشغل سمية: تبويب "رفع المنتجات الجديدة" + تبويب "إرسال فوكس" (#/ersal-focus)
+  const somaya = m => /سمي|somaya|sumaya|somia|sumia/i.test(String(m.full_name || '') + ' ' + String(m.username || ''));
+  const hasSec = (m, k) => Array.isArray(m.allowed_sections) && m.allowed_sections.includes(k);
+  const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
+  const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };
+  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس']].filter(Boolean);
+    return `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, h, l]) => `<a href="${h}" class="${k === act ? 'on' : ''}">${l}</a>`).join('') : ''}</div>`; };
   async function load(){
     S.busy = true; S.err = ''; draw();
     try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', kvKey(S.month)).maybeSingle(); if(error) throw error;
@@ -25187,7 +25195,7 @@ table.cs input{height:28px}
   }
   const has = r => r && (r.note || BR.some(([b]) => r[b] && (r[b].site || +r[b].prod || +r[b].posts)));
   function view(){
-    let h = `<div class="pagehead"><h1>🆕 رفع المنتجات الجديدة</h1><p>كل يوم: اترفع على أنهي سايت، كام منتج، وكام بوست على البيدج.</p></div>`;
+    let h = window.npTabs('prod') + `<div class="pagehead"><h1>🆕 رفع المنتجات الجديدة</h1><p>كل يوم: اترفع على أنهي سايت، كام منتج، وكام بوست على البيدج.</p></div>`;
     if(S.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(S.err)}</div>`;
     if(!S.data) return h + `<div class="card">⏳ بيحمّل...</div>`;
     const r = S.data.days[S.day] || {}, isToday = S.day === cairoDay();
@@ -25229,7 +25237,8 @@ table.cs input{height:28px}
     const mo = document.getElementById('npMonth'); if(mo) mo.onchange = () => { S.month = mo.value; S.day = S.month === cairoDay().slice(0, 7) ? cairoDay() : S.month + '-01'; S.msg = ''; load(); };
     main.querySelectorAll('[data-npd]').forEach(t => t.onclick = () => { S.day = t.dataset.npd; S.msg = ''; draw(); window.scrollTo({ top:0, behavior:'smooth' }); });
   }
-  function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/new-products')); draw(); load(); }
+  function mount(){ if(me().id && !prodOK() && ersalOK()){ location.hash = '#/ersal-focus'; return; }   // معاه إرسال فوكس بس ← يفتح على تبويبه
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/new-products')); draw(); load(); }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isNP()) mount(); };
   window.addEventListener('hashchange', () => { if(isNP()) setTimeout(mount, 0); });
@@ -25237,6 +25246,10 @@ table.cs input{height:28px}
 })();
 </script>
 <style>
+.np-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.np-ttl{font-weight:800;font-size:13px;color:var(--muted);margin-inline-end:6px;flex-basis:100%}
+.np-tabs a{padding:9px 16px;border-radius:10px;border:1.5px solid var(--line);text-decoration:none;color:var(--ink);font-weight:700;font-size:14.5px;background:var(--panel)}
+.np-tabs a.on{background:#1f3d36;border-color:#1f3d36;color:#fff}
 .np-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
 .np-b{border:2px solid var(--c);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .np-bh{font-weight:800;color:var(--c);font-size:16px}
