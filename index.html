@@ -7573,7 +7573,7 @@ async function exportToSheet(btn) {
     if(adsOnly() && ALWAYS_OPEN.has(r)) return false;
     if(r === 'inv-pickup') return true;   // 📤 بيكب المخزن: كل البنات
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
-    if((r === 'new-products' || r === 'ersal-focus') && /سمي|somaya|sumaya|somia|sumia/i.test(String(me.full_name || '') + ' ' + String(me.username || ''))) return true;   // 🛍️ المنتجات الجديدة + 📨 إرسال فوكس: سمية والأدمن
+    if((r === 'new-products' || r === 'ersal-focus') && /سمي|سومي|somay|sumay|somai|sumai|somia|sumia|somya|sumya/i.test(String(me.full_name || '') + ' ' + String(me.username || ''))) return true;   // 🛍️ المنتجات الجديدة + 📨 إرسال فوكس: سمية والأدمن
     if(r === 'new-products' && allowedSet().has('ersal_focus')) return true;   // اللي معاه إرسال فوكس بيدخل من نفس القسم (تبويب إرسال فوكس)
     if(r === 'admin' || r === 'payroll') return false; // 💵 كشف الرواتب كله للأدمن بس — الموظف: 💵 راتبي، المدير: 👥 فريقي ورواتبهم
     const al = allowedSet();
@@ -25164,7 +25164,7 @@ table.cs input{height:28px}
   const S = { month:cairoDay().slice(0, 7), day:cairoDay(), data:null, busy:false, err:'', msg:'', saveT:null };
   const kvKey = m => 'np_' + m;
   // 🛍️ قسم واحد لشغل سمية: تبويب "رفع المنتجات الجديدة" + تبويب "إرسال فوكس" (#/ersal-focus)
-  const somaya = m => /سمي|somaya|sumaya|somia|sumia/i.test(String(m.full_name || '') + ' ' + String(m.username || ''));
+  const somaya = m => /سمي|سومي|somay|sumay|somai|sumai|somia|sumia|somya|sumya/i.test(String(m.full_name || '') + ' ' + String(m.username || ''));
   const hasSec = (m, k) => Array.isArray(m.allowed_sections) && m.allowed_sections.includes(k);
   const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
   const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };

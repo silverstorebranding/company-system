@@ -4,7 +4,7 @@
 create or replace function public.app_np_ok() returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select is_admin or (to_jsonb(allowed_sections) ? 'new_products')
-                   or (coalesce(full_name, '') || ' ' || coalesce(username, '')) ~* '(سمي|somaya|sumaya|somia|sumia)'
+                   or (coalesce(full_name, '') || ' ' || coalesce(username, '')) ~* '(سمي|سومي|somay|sumay|somai|sumai|somia|sumia|somya|sumya)'
                    from public.profiles where id = auth.uid()), false);
 $$;
 
