@@ -15630,8 +15630,17 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     return n;
   }
   async function closeUrgent(rows){
-    const ids = rows.filter(r => r.urgentId).map(r => r.urgentId);
-    if(ids.length) await sbc().from('urgent_orders').update({ status:'merged' }).in('id', ids);
+    // 🚀 الأوردر اللي اترفع: يتقفل "اتصلحت واترفعت" ومعاه رقم البوليصة ووقت الرفع (عشان صفحة Squad تقول اترفع كذا)
+    const at = new Date().toISOString(), L = U.list || [], pairs = [];
+    rows.forEach(r => { const u = (r.urgentId && L.find(x => x.id === r.urgentId)) || L.find(x => (x.status === 'done' || x.status === 'open') && x.row_key === urgKey(r));
+      const id = r.urgentId || (u && u.id); if(id && !pairs.some(p => p.id === id)) pairs.push({ id, u, serial: r.serial && r.serial !== '✔' ? String(r.serial) : '' }); });
+    if(!pairs.length) return;
+    const plain = pairs.filter(p => !p.serial).map(p => p.id);
+    if(plain.length) await sbc().from('urgent_orders').update({ status:'merged' }).in('id', plain);
+    for(const p of pairs.filter(p => p.serial)){
+      try{ await sbc().from('urgent_orders').update({ status:'merged', fixed:{ ...((p.u && p.u.fixed) || {}), __up:{ serial:p.serial, at, by: me().full_name || me().username || '' } } }).eq('id', p.id); }catch(e){}
+    }
+    const ids = pairs.map(p => p.id);
     if(U.list) U.list = U.list.filter(u => !ids.includes(u.id));
   }
   async function urgPeople(){
@@ -18636,6 +18645,29 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       if(!r2.error) data = [...(data || []), ...(r2.data || [])]; }
     if(error){ S.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); S.list = []; S.msg = S.missing ? '' : error.message; S.msgErr = !S.missing; draw(); return; }
     S.missing = false; S.list = data || []; draw(); badge();
+    checkUploaded();
+  }
+  /* 🚀 "اتصلحت — مستنية رفع": نشوف في سجل الرفع (up_history) هل اترفعت فعلاً — بس اللي لسه مستنية (مش الكل كل مرة)
+     ولو لقيناها بتتقفل "اتصلحت واترفعت" ومعاها رقم البوليصة ووقت الرفع — وبتتحفظ، فمش بتتشيك تاني */
+  let upHist = null, upHistAt = 0, chkBusy = false;
+  const ph9 = v => String(v || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').slice(-9);
+  async function checkUploaded(){
+    const W = (S.list || []).filter(u => u.status === 'done'); if(!W.length || chkBusy) return;
+    chkBusy = true;
+    try{
+      if(!upHist || Date.now() - upHistAt > 60000){ const { data, error } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); if(error) throw error; upHist = (data && data.value && data.value.list) || []; upHistAt = Date.now(); }
+      const by = {}; upHist.forEach(x => { if(!x.qp || !x.orders) return; x.orders.forEach(o => { const k = ph9(o.phone); if(k.length === 9) (by[k] = by[k] || []).push({ serial:String(o.serial || ''), at:x.at, by:x.by || '' }); }); });
+      let n = 0;
+      for(const u of W){
+        const f = { ...(u.data || {}), ...(u.fixed || {}) }, k = ph9(f.phone); if(k.length !== 9 || !by[k]) continue;
+        const hit = by[k].filter(h => new Date(h.at) >= new Date(u.created_at)).sort((a, b) => new Date(a.at) - new Date(b.at))[0]; if(!hit) continue;
+        const fixed = { ...(u.fixed || {}), __up:{ serial:hit.serial, at:hit.at, by:hit.by } };
+        const { error } = await sb().from('urgent_orders').update({ status:'merged', fixed }).eq('id', u.id);
+        if(!error){ u.status = 'merged'; u.fixed = fixed; n++; }
+      }
+      if(n) draw();
+    }catch(e){}
+    chkBusy = false;
   }
   let lastN = 0;
   const RECENT_DAYS = 3, recentIso = () => new Date(Date.now() - RECENT_DAYS * 86400000).toISOString();   // 🕒 اللي اتبعت في آخر 3 أيام بس هو اللي بيظهر فوق
@@ -18742,7 +18774,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     const fin = S.list.filter(u => u.status === 'done' || ((u.status === 'merged' || u.status === 'failed') && isRecent(u))).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
     const ST = { done:['✅ اتصلحت — مستنية رفع', '#23784a', '#eaf7ef'], merged:['🚀 اتصلحت واترفعت', '#2b6cb0', '#eaf2fb'], failed:['❌ بايظة / مانفعتش', '#b3261e', '#fdecea'] };
     if(fin.length) h += `<h4 class="ug-sec ok">📋 اللي خلص <b>${fin.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>الحالة</th><th>المصدر</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>مين</th></tr></thead><tbody>
-      ${fin.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }, t = ST[u.status]; return `<tr style="background:${t[2]}"><td class="n">${i + 1}</td><td><b style="color:${t[1]};white-space:nowrap">${t[0]}</b>${u.status === 'failed' && u.fail_reason ? `<small>${esc(u.fail_reason)}</small>` : ''}</td><td class="src">${esc(srcOfU(u.data || {}))}</td><td>${esc(f.name)}</td><td style="direction:ltr;text-align:right">${esc(f.phone)}</td><td>${esc(f.address)}</td><td>${esc(u.done_by_name || '')}<small>${esc(tm(u.done_at))}</small></td></tr>`; }).join('')}</tbody></table></div>`;
+      ${fin.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }, t = ST[u.status], U2 = u.status === 'merged' && u.fixed && u.fixed.__up; return `<tr style="background:${t[2]}"><td class="n">${i + 1}</td><td><b style="color:${t[1]};white-space:nowrap">${U2 ? '🚀 اترفعت على QP' : t[0]}</b>${U2 ? `<small style="direction:ltr;display:block;text-align:right">${U2.serial ? '📦 ' + esc(U2.serial) : ''}</small><small>${esc(tm(U2.at))}${U2.by ? ' — ' + esc(U2.by) : ''}</small>` : ''}${u.status === 'failed' && u.fail_reason ? `<small>${esc(u.fail_reason)}</small>` : ''}</td><td class="src">${esc(srcOfU(u.data || {}))}</td><td>${esc(f.name)}</td><td style="direction:ltr;text-align:right">${esc(f.phone)}</td><td>${esc(f.address)}</td><td>${esc(u.done_by_name || '')}<small>${esc(tm(u.done_at))}</small></td></tr>`; }).join('')}</tbody></table></div>`;
     return h;
   }
   function draw(){
