@@ -25279,9 +25279,52 @@ table.cs input{height:28px}
   const hasSec = (m, k) => Array.isArray(m.allowed_sections) && m.allowed_sections.includes(k);
   const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
   const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };
-  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس']].filter(Boolean);
+  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير']].filter(Boolean);
     return `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, h, l]) => `<a href="${h}" class="${k === act ? 'on' : ''}">${l}</a>`).join('') : ''}</div>`; };
+  /* 📸 التصوير: لكل يوم لينك (فولدر الصور / الدرايف) — app_kv np_photo_<YYYY-MM> = { days:{ 'YYYY-MM-DD':{ link, by, at } } } */
+  const isPhoto = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'photo';
+  const P = { month:cairoDay().slice(0, 7), data:null, err:'', msg:{}, edit:{} };
+  const phKey = m => 'np_photo_' + m;
+  async function loadPhoto(){
+    P.err = ''; P.data = null; draw();
+    try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', phKey(P.month)).maybeSingle(); if(error) throw error;
+      P.data = (data && data.value) || { days:{} }; P.data.days = P.data.days || {}; }
+    catch(e){ P.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف new_products.sql في Supabase مرة واحدة.' : (e.message || String(e)); P.data = { days:{} }; }
+    draw();
+  }
+  const fixUrl = v => { v = String(v || '').trim(); if(!v) return ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v; };
+  async function savePhoto(d){
+    const inp = document.querySelector(`[data-phl="${d}"]`); const link = fixUrl(inp ? inp.value : '');
+    P.msg[d] = '⏳'; paintPh(d);
+    try{ const { data } = await sb().from('app_kv').select('value').eq('key', phKey(P.month)).maybeSingle();   // 🔄 آخر نسخة عشان مانمسحش تعديل حد تاني
+      const val = (data && data.value) || { days:{} }; val.days = val.days || {};
+      if(link) val.days[d] = { link, by: me().full_name || me().username || '', at:new Date().toISOString() }; else delete val.days[d];
+      const { error } = await sb().from('app_kv').upsert({ key:phKey(P.month), value:val, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+      if(error) throw error; P.data = val; delete P.edit[d]; P.msg[d] = link ? '✅ اتحفظ' : '🗑️ اتشال'; }
+    catch(e){ P.msg[d] = '⚠️ ' + (/permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية' : e.message); }
+    draw();
+  }
+  const paintPh = d => { const e = document.querySelector(`[data-phm="${d}"]`); if(e) e.textContent = P.msg[d] || ''; };
+  function photoView(){
+    let h = window.npTabs('photo') + `<div class="pagehead"><h1>📸 التصوير</h1><p>كل يوم: حطي لينك الصور (درايف / فولدر) ودوسي 💾 حفظ — وبعدها زرار 🔗 فتح بيوديكي على اللينك.</p></div>`;
+    if(P.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(P.err)}</div>`;
+    if(!P.data) return h + `<div class="card">⏳ بيحمّل...</div>`;
+    const months = []; { const t = new Date(); t.setDate(1); for(let i = 0; i < 12; i++){ months.push(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0')); t.setMonth(t.getMonth() - 1); } }
+    const [y, m] = P.month.split('-').map(Number), last = P.month === cairoDay().slice(0, 7) ? +cairoDay().slice(8, 10) : new Date(y, m, 0).getDate();
+    const days = []; for(let i = last; i >= 1; i--) days.push(P.month + '-' + String(i).padStart(2, '0'));
+    const n = days.filter(d => P.data.days[d] && P.data.days[d].link).length;
+    h += `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">📅 أيام الشهر <small style="color:var(--muted);font-weight:500">· ${ar(n)} يوم فيه لينك</small></h3>
+        <select id="phMonth">${months.map(x => `<option value="${x}" ${x === P.month ? 'selected' : ''}>${new Date(x + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}</option>`).join('')}</select></div>
+      <div class="ph-list">${days.map(d => { const r = P.data.days[d] || {}, v = P.edit[d] != null ? P.edit[d] : (r.link || ''), today = d === cairoDay();
+        return `<div class="ph-row${r.link ? ' has' : ''}"><div class="ph-d">${esc(dLbl(d))}${today ? ' <small style="color:#2f7d55">(النهارده)</small>' : ''}${r.by ? `<small>${esc(r.by)}</small>` : ''}</div>
+          <input data-phl="${d}" value="${esc(v)}" placeholder="حطي اللينك هنا..." dir="ltr">
+          <button class="ph-b save" data-phs="${d}">💾 حفظ</button>
+          ${r.link ? `<a class="ph-b open" href="${esc(r.link)}" target="_blank" rel="noopener">🔗 فتح</a>` : `<button class="ph-b open" disabled>🔗 فتح</button>`}
+          <span class="ph-m" data-phm="${d}">${esc(P.msg[d] || '')}</span></div>`; }).join('')}</div></div>`;
+    return h;
+  }
   async function load(){
+    if(isPhoto()) return loadPhoto();
     S.busy = true; S.err = ''; draw();
     try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', kvKey(S.month)).maybeSingle(); if(error) throw error;
       S.data = (data && data.value) || { days:{} }; S.data.days = S.data.days || {}; }
@@ -25338,6 +25381,11 @@ table.cs input{height:28px}
   }
   function draw(){
     if(!isNP()) return; const main = document.getElementById('main'); if(!main) return;
+    if(isPhoto()){ main.innerHTML = photoView();
+      main.querySelectorAll('[data-phl]').forEach(i => { i.oninput = () => { P.edit[i.dataset.phl] = i.value; }; i.onkeydown = e => { if(e.key === 'Enter') savePhoto(i.dataset.phl); }; });
+      main.querySelectorAll('[data-phs]').forEach(b => b.onclick = () => savePhoto(b.dataset.phs));
+      const pm = document.getElementById('phMonth'); if(pm) pm.onchange = () => { P.month = pm.value; P.msg = {}; P.edit = {}; loadPhoto(); };
+      return; }
     main.innerHTML = view();
     main.querySelectorAll('[data-np]').forEach(i => { const [b, f] = i.dataset.np.split('|');
       if(i.type === 'checkbox') i.onchange = () => setVal(S.day, b, f, i.checked); else i.oninput = () => setVal(S.day, b, f, i.value); });
@@ -25357,6 +25405,14 @@ table.cs input{height:28px}
 })();
 </script>
 <style>
+.ph-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.ph-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.ph-row.has{border-color:#9fd3b4;background:#f3fbf6}
+.ph-d{min-width:150px;font-weight:700;font-size:14px}.ph-d small{display:block;font-weight:500;color:var(--muted);font-size:11.5px}
+.ph-row input{flex:1;min-width:180px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13.5px}
+.ph-b{padding:8px 14px;border-radius:8px;border:1.5px solid var(--line);font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer;text-decoration:none;color:var(--ink);background:var(--panel)}
+.ph-b.save{background:#1f3d36;border-color:#1f3d36;color:#fff}.ph-b.open{background:#2b6cb0;border-color:#2b6cb0;color:#fff}.ph-b:disabled{opacity:.35;cursor:not-allowed}
+.ph-m{font-size:12px;color:var(--muted)}
 .np-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .np-ttl{font-weight:800;font-size:13px;color:var(--muted);margin-inline-end:6px;flex-basis:100%}
 .np-tabs a{padding:9px 16px;border-radius:10px;border:1.5px solid var(--line);text-decoration:none;color:var(--ink);font-weight:700;font-size:14.5px;background:var(--panel)}
