@@ -16477,6 +16477,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     if(S.sum && S.src === 'all' && S.rows && !S.rows.some(r => r.serial)) h += sumCard();
     h += topFixBar();
     h += todayUpBtn();
+    if(S.src !== 'restore') h += qpDayHtml();   // 🖨️ شيت أوردرات QP فوق
     // 📍 "أنا واقف فين في كل براند" بقت تحت آخر الصفحة — أول حاجة "هات كل الأوردرات"
     const ptrBottom = () => (S.src === 'all' ? allTools() : '') + ((S.src !== 'delete' && S.src !== 'settings' && S.src !== 'restore') ? ptrCard() : '');
     if(S.src === 'restore') h += `<div class="card"><h3>♻️ أوردرات اتمسحت ورجعت</h3><p style="margin:0;font-size:13.5px">دي أوردرات كانت اتمسحت من QP وبضاعتها جت. راجعها تحت وارفعها — الـ notes والمحتوى والسعر جايين من البوليصة القديمة. <a href="#" id="upBackScan">↩️ ارجع لـ 📷 البوالص</a></p></div>`;
@@ -16751,7 +16752,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   }
 
   function histHtml(){
-    return qpDayHtml() + histOnly();
+    return histOnly();
   }
   /* 🕘 سجل الرفع — مشترك لكل الأجهزة (app_kv: up_history)، وكل رفعة فيها أوردراتها */
   const HIST_KV = 'up_history';
