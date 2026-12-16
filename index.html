@@ -13640,7 +13640,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 .up-grp-h span{font-weight:500;font-size:12px;color:var(--muted)}
 .up-grp-h .up-grpdel{margin-inline-start:auto;padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
 .up-grp .up-grpdel{padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
-summary.up-grp-h{cursor:pointer;list-style:none;margin:0}summary.up-grp-h::-webkit-details-marker,#upCxBox summary::-webkit-details-marker{display:none}
+summary.up-grp-h{cursor:pointer;list-style:none;margin:0}summary.up-grp-h::-webkit-details-marker,#upCxBox summary::-webkit-details-marker,#upRdy summary::-webkit-details-marker{display:none}
 .up-grp-ar{font-style:normal;display:inline-block;transition:transform .15s}details[open]>summary .up-grp-ar{transform:rotate(90deg)}
 details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h span{display:none}
 .up-sheet tr.up-gap td{height:6px;padding:0;background:#f1c7c2;border:none}
@@ -16536,8 +16536,8 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
           <td class="x">${r.serial ? '' : `${sqBad(r) && !r.forceOk && !(r.urgent && r.urgent.status === 'open') ? `<button data-sqown="${i}" title="ابعته لـ ${esc(r.agent || 'اللي خدت الأوردر')} تعدّل الرقم" style="color:#6b46c1">📨</button>` : ''}${PP_SPLIT ? `<button data-ppone="${i}" title="ابعته لمناديب الدفع المقدم بدل QP">🛵</button>` : ''}${!isReady(r) ? `<button data-upforce="${i}" class="up-force" title="موافق يترفع برغم المشكلة — هيطلع فوق مع الجاهزين">✔ ارفعه</button>` : ''}${r.forceOk ? `<button data-upunforce="${i}" title="رجّعه للمشاكل">↩</button>` : ''}${!isReady(r) && !(r.urgent && r.urgent.status === 'open') ? `<button data-urgone="${i}" title="ابعته لحد يصلّحه (أوردرات عاجلة)">🚨</button>` : ''}<button data-updel="${i}" title="امسح الأوردر ده">✕</button>`}</td></tr>`;
         const idx = S.rows.map((r, i) => ({ r, i })).filter(x => x.r.serial || !isPPArea(x.r));
         const ready = idx.filter(x => isReady(x.r)), probs = idx.filter(x => !x.r.serial && !isReady(x.r)), done = idx.filter(x => x.r.serial);
-        let t = `<h4 class="up-sec ok">✅ جاهزة للرفع على QP <b>${ready.length}</b> <span>${ready.reduce((a, x) => a + (numOf(x.r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span>${S.qpChk ? ' <span style="color:#b7791f">⏳ لسه بيقارن بـ QP — العدد ده ممكن يقل لو لقى أوردرات مرفوعة قبل كده</span>' : ''}</h4>`;
-        t += ready.length ? `<div class="up-sheet"><table>${head}<tbody>${ready.map(x => rowHtml(x.r, x.i)).join('')}</tbody></table></div>` : '<p class="up-empty">مفيش أوردرات جاهزة لسه — صلّح اللي تحت وهتطلع هنا لوحدها.</p>';
+        let t = `<details class="up-rdy" id="upRdy" ${S.rdyOpen ? 'open' : ''}><summary class="up-sec ok" style="cursor:pointer;list-style:none"><i class="up-grp-ar">▸</i> ✅ جاهزة للرفع على QP <b>${ready.length}</b> <span>${ready.reduce((a, x) => a + (numOf(x.r.amount) || 0), 0).toLocaleString('ar-EG')} ج</span>${S.qpChk ? ' <span style="color:#b7791f">⏳ لسه بيقارن بـ QP — العدد ده ممكن يقل لو لقى أوردرات مرفوعة قبل كده</span>' : ''}<span style="margin-inline-start:auto;font-size:12px">دوس تشوفهم</span></summary>`;
+        t += (ready.length ? `<div class="up-sheet"><table>${head}<tbody>${ready.map(x => rowHtml(x.r, x.i)).join('')}</tbody></table></div>` : '<p class="up-empty">مفيش أوردرات جاهزة لسه — صلّح اللي تحت وهتطلع هنا لوحدها.</p>') + '</details>';
         if(probs.length){
           // تقسيم المشاكل لمجموعات عشان تتحل بسرعة
           const isPhoneDup = r => r.errs.includes('الموبايل متكرر') || r.dupLoserOf;
@@ -17215,6 +17215,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-upgo]').forEach(a => a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.upgo); if(el){ if(el.tagName === 'DETAILS'){ el.open = true; } el.scrollIntoView({ behavior:'smooth', block:'start' }); } });
     document.querySelectorAll('details.up-grp[data-grpk]').forEach(d => d.ontoggle = () => { S.grpOpen = S.grpOpen || new Set(); if(d.open) S.grpOpen.add(d.dataset.grpk); else S.grpOpen.delete(d.dataset.grpk); });
     if($('upCxBox')) $('upCxBox').ontoggle = () => { S.cxOpen = $('upCxBox').open; };
+    if($('upRdy')) $('upRdy').ontoggle = () => { S.rdyOpen = $('upRdy').open; };
     document.querySelectorAll('[data-upforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upforce)]; r.forceOk = true; r.dupOk = true; flash(`✔ "${r.name || 'الأوردر'}" طلع فوق مع الجاهزين وهيترفع برغم المشكلة.`); });
     document.querySelectorAll('[data-upunforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upunforce)]; r.forceOk = false; draw(); });
     // 🗑️ مسح بوالص
