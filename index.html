@@ -13640,7 +13640,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 .up-grp-h span{font-weight:500;font-size:12px;color:var(--muted)}
 .up-grp-h .up-grpdel{margin-inline-start:auto;padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
 .up-grp .up-grpdel{padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
-summary.up-grp-h{cursor:pointer;list-style:none;margin:0}summary.up-grp-h::-webkit-details-marker,#upCxBox summary::-webkit-details-marker,#upRdy summary::-webkit-details-marker{display:none}
+summary.up-grp-h{cursor:pointer;list-style:none;margin:0}summary.up-grp-h::-webkit-details-marker,#upCxBox summary::-webkit-details-marker,#upRdy summary::-webkit-details-marker,#upNotesBox summary::-webkit-details-marker{display:none}
 .up-grp-ar{font-style:normal;display:inline-block;transition:transform .15s}details[open]>summary .up-grp-ar{transform:rotate(90deg)}
 details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h span{display:none}
 .up-sheet tr.up-gap td{height:6px;padding:0;background:#f1c7c2;border:none}
@@ -16483,11 +16483,11 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       const cnt = k => S.rows.filter(r => (r.srcKey === 'squad' ? 'page:' + r.page : r.srcKey) === k).length;
       const lbl = k => k.startsWith('page:') ? '🏆 Squad · ' + k.slice(5) : srcLabel(k);
       const val = k => k.startsWith('page:') ? pageNote(k.slice(5)) : (S.allNotes[k] ?? srcNote(k));
-      h += `<div class="up-ask ${done ? 'done' : ''}"><h3>2️⃣ ${done ? '✅' : '⚠️'} الـ notes لكل مصدر</h3>
-        <p style="margin:0 0 10px;font-size:13.5px;color:#555">كل أوردر بيتكتب في عمود G بالـ notes بتاعة المصدر بتاعه.${S.rows.some(r => r.srcKey === 'squad') ? ' مصادر Squad (الصفحات) بتتحفظ، فالمرة الجاية بتتملى لوحدها.' : ''}</p>
+      h += `<details class="up-ask ${done ? 'done' : ''}" id="upNotesBox" ${!done || S.notesOpen ? 'open' : ''}><summary style="cursor:pointer;list-style:none"><h3 style="display:inline-flex;align-items:center;gap:8px;margin:0"><i class="up-grp-ar">▸</i> 2️⃣ ${done ? '✅' : '⚠️'} الـ notes لكل مصدر <span style="font-size:12.5px;font-weight:500;color:var(--muted)">(${keys.length} مصدر${done ? ' — دوس لو عايز تغيّر' : ' — فيه notes ناقصة'})</span></h3></summary>
+        <p style="margin:10px 0 10px;font-size:13.5px;color:#555">كل أوردر بيتكتب في عمود G بالـ notes بتاعة المصدر بتاعه.${S.rows.some(r => r.srcKey === 'squad') ? ' مصادر Squad (الصفحات) بتتحفظ، فالمرة الجاية بتتملى لوحدها.' : ''}</p>
         ${keys.map(k => `<div class="up-row" style="margin-bottom:8px"><b style="min-width:160px">${esc(lbl(k))} (${cnt(k)})</b>
           <input data-allnote="${esc(k)}" list="upNotes" value="${esc(val(k))}" placeholder="اكتب الـ notes..." style="max-width:260px"></div>`).join('')}
-        <datalist id="upNotes">${NOTE_SUGGEST.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>`;
+        <datalist id="upNotes">${NOTE_SUGGEST.map(n => `<option value="${esc(n)}">`).join('')}</datalist></details>`;
     } else if(false){
       const keys = [];
       h += `<div class="up-ask ${done ? 'done' : ''}"><h3>2️⃣ ${done ? '✅' : '⚠️'} الـ notes لكل مصدر</h3>
@@ -17216,6 +17216,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('details.up-grp[data-grpk]').forEach(d => d.ontoggle = () => { S.grpOpen = S.grpOpen || new Set(); if(d.open) S.grpOpen.add(d.dataset.grpk); else S.grpOpen.delete(d.dataset.grpk); });
     if($('upCxBox')) $('upCxBox').ontoggle = () => { S.cxOpen = $('upCxBox').open; };
     if($('upRdy')) $('upRdy').ontoggle = () => { S.rdyOpen = $('upRdy').open; };
+    if($('upNotesBox')) $('upNotesBox').ontoggle = () => { if(notesOk()) S.notesOpen = $('upNotesBox').open; };
     document.querySelectorAll('[data-upforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upforce)]; r.forceOk = true; r.dupOk = true; flash(`✔ "${r.name || 'الأوردر'}" طلع فوق مع الجاهزين وهيترفع برغم المشكلة.`); });
     document.querySelectorAll('[data-upunforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upunforce)]; r.forceOk = false; draw(); });
     // 🗑️ مسح بوالص
