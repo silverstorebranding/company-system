@@ -16556,8 +16556,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
           const phoneN = G.find(g => g.k === 'phone').list.filter(x => x.r.errs.includes('الموبايل متكرر')).length;
           t += `<h4 class="up-sec bad">⚠️ فيها مشاكل — صلّحها أو امسحها <b>${probs.length}</b> <span>أول ما تتصلّح بتطلع فوق لوحدها</span></h4>
             <div class="up-row" style="margin:0 0 8px">
-              ${probs.some(x => x.r.dupLoserOf) ? `<button class="up-btn" id="upDupLosersDel" style="padding:6px 12px;font-size:13px">🧹 امسح الأرخص المتكرر (${probs.filter(x => x.r.dupLoserOf).length})</button>` : ''}</div>
-            <div class="up-chips">${G.filter(g => g.list.length).map(g => `<a href="#" data-upgo="upg-${g.k}" style="${g.c ? 'border-color:' + g.c + ';color:' + g.c : ''}">${g.t} <b>${g.list.length}</b></a>`).join('')}</div>`;
+              ${probs.some(x => x.r.dupLoserOf) ? `<button class="up-btn" id="upDupLosersDel" style="padding:6px 12px;font-size:13px">🧹 امسح الأرخص المتكرر (${probs.filter(x => x.r.dupLoserOf).length})</button>` : ''}</div>`;   // (شرايط أسماء المجموعات اتشالت — المجموعات نفسها مقفولة وبتتفتح بالضغط)
           // (زرار "ضمهم للجاهزين" اتنقل فوق خالص في topFixBar)
           { const sg = G.find(g => g.k === 'sqphone'); if(sg && sg.list.length){ const nS = sg.list.filter(x => !(x.r.urgent && x.r.urgent.status === 'open')).length;
             sg.tools = `<div class="up-row" style="margin:0 0 8px">${nS ? `<button class="up-btn" id="sqOwnAll" style="background:#6b46c1;border-color:#6b46c1;color:#fff">📨 ابعت كل غلطات سكواد للي خدت كل أوردر (${nS})</button>` : '<span style="font-size:13px;color:#6b46c1;font-weight:700">📨 كلهم اتبعتوا — مستنيين يتصلّحوا</span>'}</div>`; } }
