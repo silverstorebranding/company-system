@@ -13639,6 +13639,10 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
 .up-chips a b{margin-inline-start:4px}
 .up-grp-h span{font-weight:500;font-size:12px;color:var(--muted)}
 .up-grp-h .up-grpdel{margin-inline-start:auto;padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
+.up-grp .up-grpdel{padding:4px 12px;font-size:12.5px;background:#c0392b;border-color:#c0392b;color:#fff}
+summary.up-grp-h{cursor:pointer;list-style:none;margin:0}summary.up-grp-h::-webkit-details-marker,#upCxBox summary::-webkit-details-marker{display:none}
+.up-grp-ar{font-style:normal;display:inline-block;transition:transform .15s}details[open]>summary .up-grp-ar{transform:rotate(90deg)}
+details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h span{display:none}
 .up-sheet tr.up-gap td{height:6px;padding:0;background:#f1c7c2;border:none}
 .up-done{margin-top:14px}.up-done summary{cursor:pointer;font-weight:700;color:#2f7d55;padding:6px 0}
 .up-sheet tr.dup td.rn{background:#f6d77a}
@@ -15929,21 +15933,51 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
   // 🚫 الأوردرات الملغية (العميل لغى من الواتساب / EasyOrders، أو اتلغت من عندنا) — مش هتترفع إلا لو دوست "ارفعهم برضه"
   const cxWho = r => r.ourCancel ? '🙋 اتلغى من عندنا — ' + r.ourCancel : r.srcKey === 'squad' ? '🏆 اتلغى من Squad' : '📱 العميل لغى (واتساب / EasyOrders)';
   const cxAt = r => { const L = r.stLog || [], x = L[L.length - 1]; if(!x || !x.at) return ''; const d = new Date(x.at); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); };
+  // 🚫 بيتجاب لوحده من easy_orders: كل الملغي في آخر 3 أيام (للبراند المختار أو الكل) — غير اللي اترفع أو اتشال
+  const CX = { list:null, at:0, busy:false, src:'', err:'' };
+  async function loadCx(){
+    if(CX.busy) return; CX.busy = true; const src = S.src;
+    try{
+      const since = new Date(Date.now() - 3 * 864e5).toISOString();
+      let q = sbc().from('easy_orders').select('*').gte('received_at', since).ilike('status', '%cancel%');
+      if(src !== 'all') q = src === 'dream' ? q.or('source.is.null,source.eq.dream') : q.eq('source', src);
+      const { data, error } = await q.order('seq', { ascending:false }).limit(500);
+      if(error) throw error;
+      try{ await loadDone(); }catch(e){}
+      CX.list = (data || []).map(x => { const k = x.source || 'dream', r = fromEasy(x.payload || {}, x.seq, k); r.estatus = x.status || r.estatus;
+        r.orderAt = (x.payload && (x.payload.created_at || x.payload.createdAt)) || x.received_at || ''; return r; }).filter(r => !(DONE && DONE.has(skipKey(r))));
+      CX.err = '';
+    }catch(e){ CX.list = []; CX.err = e.message || String(e); }
+    CX.src = src; CX.at = Date.now(); CX.busy = false;
+  }
+  const cxShow = () => S.src === 'all' || isEasy(S.src);
+  function cxAll(){
+    const inRows = new Set((S.rows || []).map(skipKey)), seen = new Set(), out = [];
+    (S.cancelled || []).concat(CX.src === S.src ? (CX.list || []) : []).forEach(r => { const k = skipKey(r); if(seen.has(k) || inRows.has(k)) return; seen.add(k); out.push(r); });
+    return out.sort((a, b) => new Date(b.orderAt || 0) - new Date(a.orderAt || 0));
+  }
   function cancelledCard(){
-    const L = S.cancelled || []; if(!L.length || !S.rows) return '';
+    if(!cxShow()) return '';
+    if(!CX.busy && (CX.src !== S.src || Date.now() - CX.at > 60000)) loadCx().then(draw);
+    const L = cxAll(); S.cxView = L;
     const cust = L.filter(r => !r.ourCancel && r.srcKey !== 'squad').length;
-    return `<div class="card" style="border:2px solid #b3261e;background:#fff8f7"><h3 style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;color:#b3261e">🚫 أوردرات اتكنسلت ومش هتترفع (${L.length})
-        <button class="up-btn" id="upCxAll" style="background:#b3261e;border-color:#b3261e;color:#fff">⬆️ ارفعهم كلهم برضه (${L.length})</button></h3>
-      <p style="margin:0 0 8px;font-size:13px;color:var(--muted)">${cust ? `📱 <b>${cust}</b> منهم العميل لغاهم من الواتساب / EasyOrders. ` : ''}دول اتشالوا من الشيت فوق. لو عايز ترفع حد منهم دوس "ارفعه" جنبه، أو "ارفعهم كلهم برضه".</p>
-      <div class="up-sheet" style="max-height:320px;overflow:auto"><table><thead><tr><th>المصدر</th><th>العميل</th><th>الموبايل</th><th>السعر</th><th>مين لغى</th><th></th></tr></thead><tbody>
-      ${L.map((r, i) => `<tr><td style="padding:5px 8px">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}</td><td style="padding:5px 8px">${esc(r.name)}</td><td style="padding:5px 8px;direction:ltr">${esc(r.phone)}</td><td style="padding:5px 8px">${esc(r.amount)}</td>
+    const head = `🚫 أوردرات اتكنسلت ومش هتترفع <b style="background:#b3261e;color:#fff;border-radius:10px;padding:0 9px">${L.length}</b>`;
+    if(!L.length) return `<div class="card" style="border:2px solid #f1c7c2;background:#fff8f7;padding:12px 16px"><h3 style="margin:0;color:#b3261e;font-size:15px">${head}</h3>
+      <p style="margin:6px 0 0;font-size:13px;color:var(--muted)">${CX.busy && !CX.list ? '⏳ بيدوّر على الملغي...' : CX.err ? '⚠️ ' + esc(CX.err) : '👌 مفيش أوردرات اتلغت في آخر 3 أيام (غير اللي اترفع).'}</p></div>`;
+    return `<details class="card" style="border:2px solid #b3261e;background:#fff8f7" ${S.cxOpen ? 'open' : ''} id="upCxBox"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0;color:#b3261e;font-size:15px">${head} <span style="font-size:12.5px;font-weight:500;color:var(--muted)">${cust ? `📱 ${cust} العميل لغاهم · ` : ''}آخر 3 أيام — دوس تشوفهم ▾</span></h3></summary>
+      <div class="up-row" style="margin:10px 0 8px"><button class="up-btn" id="upCxAll" style="background:#b3261e;border-color:#b3261e;color:#fff">⬆️ ارفعهم كلهم برضه (${L.length})</button></div>
+      <div class="up-sheet" style="max-height:320px;overflow:auto"><table><thead><tr><th>المصدر</th><th>اتعمل إمتى</th><th>العميل</th><th>الموبايل</th><th>السعر</th><th>مين لغى</th><th></th></tr></thead><tbody>
+      ${L.map((r, i) => `<tr><td style="padding:5px 8px">${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey))}<br><small style="color:var(--muted)">${esc(r.ref || '')}</small></td><td style="padding:5px 8px;white-space:nowrap;font-size:12.5px">${esc(orderTime(r) || '')}</td><td style="padding:5px 8px">${esc(r.name)}</td><td style="padding:5px 8px;direction:ltr">${esc(r.phone)}</td><td style="padding:5px 8px">${esc(r.amount)}</td>
         <td style="padding:5px 8px;font-size:12.5px;font-weight:700;color:${r.ourCancel ? '#8a5a00' : '#b3261e'}">${esc(cxWho(r))}${cxAt(r) ? `<br><small style="font-weight:400;color:var(--muted)">${esc(cxAt(r))}</small>` : ''}</td>
-        <td style="padding:5px 8px"><button class="up-btn" data-uncx="${i}" style="padding:3px 9px;font-size:12px">⬆️ ارفعه</button></td></tr>`).join('')}</tbody></table></div></div>`;
+        <td style="padding:5px 8px"><button class="up-btn" data-uncx="${i}" style="padding:3px 9px;font-size:12px">⬆️ ارفعه</button></td></tr>`).join('')}</tbody></table></div></details>`;
   }
   function uncancel(list){
     if(!list.length) return;
-    list.forEach(r => { S.skipped.delete(skipKey(r)); r.dupOk = true; r.cxOk = true; });
-    S.cancelled = (S.cancelled || []).filter(r => !list.includes(r));
+    list.forEach(r => { if(S.skipped) S.skipped.delete(skipKey(r)); r.dupOk = true; r.cxOk = true; });
+    const ks = new Set(list.map(skipKey));
+    S.cancelled = (S.cancelled || []).filter(r => !ks.has(skipKey(r)));
+    if(CX.list) CX.list = CX.list.filter(r => !ks.has(skipKey(r)));
     S.rows = (S.rows || []).concat(list); dupCheck(); draw();
   }
   /* 📅 هات أوردرات فترة وقارنها بـ QP في نفس الفترة (للمراجعة — مش بيحرّك "آخر أوردر اتاخد") */
@@ -16429,7 +16463,7 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
     else if(isEasy(S.src)) h += easyStep1();
     else if(S.src === 'all') h += allStep1();
     else h += squadStep1();
-    if(!S.rows) return h + splitCard() + histHtml() + ptrBottom() + '</div>';
+    if(!S.rows) return h + cancelledCard() + splitCard() + histHtml() + ptrBottom() + '</div>';
     if(!S.rows.length) return h + cancelledCard() + splitCard() + histHtml() + ptrBottom() + '</div>';   // 🚫 حتى لو كل الجديد ملغي — يبان قسم الملغي
     if(S.conn) h += `<div class="up-msg ok">${esc(S.conn)}</div>`;
     if(S.connErr){ const c = getCreds() || {};
@@ -16539,11 +16573,12 @@ tr.urg-focus td{background:#dbeafe!important;box-shadow:inset 0 0 0 2px #2b6cb0}
               ${readyRows().length ? `<button class="up-btn ok" data-dupact="send" style="padding:6px 14px">🚀 ارفع الباقي الجاهز (${readyRows().length})</button>` : ''}</div>`;
           }
           G.filter(g => g.list.length).forEach(g => {
-            t += `<div class="up-grp" id="upg-${g.k}" style="${g.c ? 'border:2px solid ' + g.c : ''}"><div class="up-grp-h" style="${g.c ? 'color:' + g.c : ''}">${g.t} <b>${g.list.length}</b><span>${g.hint}</span><button class="up-btn up-grpdel" data-grpdel="${g.list.map(x => x.i).join(',')}" data-grpname="${esc(g.t)}">🗑️ امسح كل اللي هنا (${g.list.length})</button></div>${g.tools || ''}
+            t += `<details class="up-grp" id="upg-${g.k}" data-grpk="${g.k}" ${(S.grpOpen || new Set()).has(g.k) ? 'open' : ''} style="${g.c ? 'border:2px solid ' + g.c : ''}"><summary class="up-grp-h" style="${g.c ? 'color:' + g.c : ''}"><i class="up-grp-ar">▸</i> ${g.t} <b>${g.list.length}</b><span>${g.hint}</span></summary>
+              <div class="up-row" style="margin:6px 0"><button class="up-btn up-grpdel" data-grpdel="${g.list.map(x => x.i).join(',')}" data-grpname="${esc(g.t)}">🗑️ امسح كل اللي هنا (${g.list.length})</button></div>${g.tools || ''}
               <div class="up-sheet"><table>${head}<tbody>${g.list.map((x, j) => { let row = rowHtml(x.r, x.i);
                 // فاصل بين كل رقم متكرر والتاني
                 if(g.k === 'phone' && j > 0 && phoneOf(g.list[j - 1].r.phone) !== phoneOf(x.r.phone)) row = '<tr class="up-gap"><td colspan="13"></td></tr>' + row;
-                return row; }).join('')}</tbody></table></div></div>`;
+                return row; }).join('')}</tbody></table></div></details>`;
           });
         }
         if(done.length) t += `<details class="up-done"><summary>✅ اترفعت على QP — ${done.length}</summary><div class="up-sheet"><table>${head}<tbody>${done.map(x => rowHtml(x.r, x.i)).join('')}</tbody></table></div></details>`;
@@ -17173,7 +17208,9 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       dupCheck(); draw();
     };
     if($('upSend')) $('upSend').onclick = sendToQP;
-    document.querySelectorAll('[data-upgo]').forEach(a => a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.upgo); if(el) el.scrollIntoView({ behavior:'smooth', block:'start' }); });
+    document.querySelectorAll('[data-upgo]').forEach(a => a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.upgo); if(el){ if(el.tagName === 'DETAILS'){ el.open = true; } el.scrollIntoView({ behavior:'smooth', block:'start' }); } });
+    document.querySelectorAll('details.up-grp[data-grpk]').forEach(d => d.ontoggle = () => { S.grpOpen = S.grpOpen || new Set(); if(d.open) S.grpOpen.add(d.dataset.grpk); else S.grpOpen.delete(d.dataset.grpk); });
+    if($('upCxBox')) $('upCxBox').ontoggle = () => { S.cxOpen = $('upCxBox').open; };
     document.querySelectorAll('[data-upforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upforce)]; r.forceOk = true; r.dupOk = true; flash(`✔ "${r.name || 'الأوردر'}" طلع فوق مع الجاهزين وهيترفع برغم المشكلة.`); });
     document.querySelectorAll('[data-upunforce]').forEach(b => b.onclick = () => { const r = S.rows[Number(b.dataset.upunforce)]; r.forceOk = false; draw(); });
     // 🗑️ مسح بوالص
@@ -17263,8 +17300,8 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     });
     if($('upDup')) $('upDup').onclick = dupQP;
     if($('qpcmpGo')) $('qpcmpGo').onclick = dupQP;
-    document.querySelectorAll('[data-uncx]').forEach(b => b.onclick = () => { const r = (S.cancelled || [])[+b.dataset.uncx]; if(r) uncancel([r]); });
-    if($('upCxAll')) $('upCxAll').onclick = () => { const L = (S.cancelled || []).slice(); if(L.length && confirm(`هيترفع ${L.length} أوردر ملغي مع الباقي. متأكد؟`)) uncancel(L); };
+    document.querySelectorAll('[data-uncx]').forEach(b => b.onclick = () => { const r = (S.cxView || [])[+b.dataset.uncx]; if(r) uncancel([r]); });
+    if($('upCxAll')) $('upCxAll').onclick = () => { const L = (S.cxView || []).slice(); if(L.length && confirm(`هيترفع ${L.length} أوردر ملغي مع الباقي. متأكد؟`)) uncancel(L); };
     document.querySelectorAll('[data-undrop]').forEach(b => b.onclick = () => { const r = S.dropped.splice(+b.dataset.undrop, 1)[0]; if(!r) return;
       S.skipped.delete(skipKey(r)); r.dupOk = true; S.rows = (S.rows || []).concat(r); dupCheck(); draw(); });
     if($('qpcmpDel')) $('qpcmpDel').onclick = () => { const b = $('upDupDel'); if(b) b.click(); };
