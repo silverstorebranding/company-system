@@ -16906,7 +16906,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     if(histShared === null){ loadHist().then(draw).catch(() => { histShared = []; }); return ''; }
     if(Date.now() - histAt > 60000){ histAt = Date.now(); loadHist().then(() => { if(isUP()) draw(); }).catch(() => {}); }   // 🔄 رفعات الأجهزة التانية
     const L = todayUploads();
-    return todaySummary() + `<div class="up-row" style="margin:0 0 12px"><button class="up-btn" id="upTodaySheet" ${L.length ? '' : 'disabled'} style="border-color:#2b6cb0;color:#2b6cb0">📊 رفعنا النهارده ${L.length.toLocaleString('ar-EG')} أوردر على QP — ⬇️ نزّلهم في شيت</button>${L.length ? sendBtn() : ''}</div>`;
+    return `<div class="up-row" style="margin:0 0 12px"><button class="up-btn" id="upTodaySheet" ${L.length ? '' : 'disabled'} style="border-color:#2b6cb0;color:#2b6cb0">📊 رفعنا النهارده ${L.length.toLocaleString('ar-EG')} أوردر على QP — ⬇️ نزّلهم في شيت</button>${L.length ? sendBtn() : ''}</div>`;
   }
   function todaySheet(){
     const L = todayUploads(); if(!L.length || !window.XLSX) return;
