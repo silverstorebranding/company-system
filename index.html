@@ -25311,7 +25311,7 @@ table.cs input{height:28px}
 
 <!-- =====================================================================
      🆕 رفع المنتجات الجديدة — #/new-products (سمية والأدمن)
-     كل يوم: لكل براند (Kidzzly / Bunny / SETRA / الإيطالي) اترفع على السايت ولا لأ + عدد المنتجات + عدد البوستات على البيدج
+     كل يوم: لكل براند (Kidzzly / Bunny / SETRA / الإيطالي / مصنع الدلتا / بلاتين) اترفع على السايت ولا لأ + عدد المنتجات + عدد البوستات على البيدج
      app_kv: np_<YYYY-MM> = { days:{ 'YYYY-MM-DD':{ kidzzly:{site,prod,posts}, ..., note, by, at } } } — صلاحية الكتابة: new_products.sql
      ===================================================================== -->
 <script>
@@ -25321,8 +25321,9 @@ table.cs input{height:28px}
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const isNP = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'new-products';
   const cairoDay = () => new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
-  const BR = [['kidzzly', '🧸 Kidzzly', '#4f8fd8'], ['bunny', '🐰 Bunny', '#d4789c'], ['setra', '🌿 SETRA', '#5f9e6e'], ['italy', '💍 الإيطالي', '#b08d57']];
+  const BR = [['kidzzly', '🧸 Kidzzly', '#4f8fd8'], ['bunny', '🐰 Bunny', '#d4789c'], ['setra', '🌿 SETRA', '#5f9e6e'], ['italy', '💍 الإيطالي', '#b08d57'], ['delta', '🏭 مصنع الدلتا', '#7a5ac8'], ['platinum', '💠 بلاتين', '#5d7285']];
   const ar = n => (+n || 0).toLocaleString('ar-EG');
+  const dLblS = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric' });
   const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
   const S = { month:cairoDay().slice(0, 7), day:cairoDay(), data:null, busy:false, err:'', msg:'', saveT:null };
   const kvKey = m => 'np_' + m;
@@ -25420,14 +25421,14 @@ table.cs input{height:28px}
     const tot = {}; BR.forEach(([b]) => tot[b] = { site:0, prod:0, posts:0 });
     mDays.forEach(d => BR.forEach(([b]) => { const x = (S.data.days[d] || {})[b] || {}; if(x.site) tot[b].site++; tot[b].prod += +x.prod || 0; tot[b].posts += +x.posts || 0; }));
     const months = []; { const t = new Date(); t.setDate(1); for(let i = 0; i < 12; i++){ months.push(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0')); t.setMonth(t.getMonth() - 1); } }
-    const cell = x => `<td>${x.site ? '✅' : '—'}</td><td>${ar(x.prod)}</td><td>${ar(x.posts)}</td>`;
+    // خانة واحدة لكل براند: ✅ لو اترفع على السايت + منتجات / بوستات — عشان الـ 6 براندات يبانوا من غير سحب يمين وشمال
+    const cell = x => `<td>${x.site ? '<span title="اترفع على السايت">✅</span> ' : ''}${(+x.prod || +x.posts) ? `<b>${ar(x.prod)}</b> <span style="color:var(--muted)">/</span> ${ar(x.posts)}` : (x.site ? '' : '<span style="color:var(--muted)">—</span>')}</td>`;
     h += `<div class="card" id="npTbl"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">📋 كل يوم عملت إيه</h3>
         <select id="npMonth">${months.map(m => `<option value="${m}" ${m === S.month ? 'selected' : ''}>${new Date(m + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}</option>`).join('')}</select></div>
-      <div class="tablewrap" style="margin-top:8px"><table class="pr np-t"><tr><th rowspan="2">اليوم</th>${BR.map(([, l, c]) => `<th colspan="3" style="background:${c};color:#fff">${l}</th>`).join('')}<th rowspan="2">ملاحظة</th><th rowspan="2">سجّلت</th></tr>
-        <tr>${BR.map(() => '<th>سايت</th><th>منتجات</th><th>بوستات</th>').join('')}</tr>
-        ${mDays.slice().reverse().filter(d => has(S.data.days[d])).map(d => { const x = S.data.days[d]; return `<tr data-npd="${d}" style="cursor:pointer${d === S.day ? ';background:#fdf8ec' : ''}"><td class="lbl" style="white-space:nowrap">${esc(dLbl(d))}</td>${BR.map(([b]) => cell(x[b] || {})).join('')}
-          <td style="white-space:normal;text-align:right;font-size:12.5px;min-width:120px">${esc(x.note || '')}</td><td style="font-size:12px">${esc(x.by || '')}${x.at ? '<br><small>' + new Date(x.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) + '</small>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="${BR.length * 3 + 3}" style="color:var(--muted)">لسه مفيش أيام متسجلة الشهر ده.</td></tr>`}
-        <tr class="total"><td>الإجمالي</td>${BR.map(([b]) => `<td>${ar(tot[b].site)} يوم</td><td>${ar(tot[b].prod)}</td><td>${ar(tot[b].posts)}</td>`).join('')}<td></td><td></td></tr></table></div>
+      <div class="tablewrap" style="margin-top:8px"><table class="pr np-t"><tr><th>اليوم</th>${BR.map(([, l, c]) => `<th style="background:${c};color:#fff">${l}<br><small style="font-weight:500;opacity:.9">منتجات / بوستات</small></th>`).join('')}<th>ملاحظة</th><th>سجّلت</th></tr>
+        ${mDays.slice().reverse().filter(d => has(S.data.days[d])).map(d => { const x = S.data.days[d]; return `<tr data-npd="${d}" style="cursor:pointer${d === S.day ? ';background:#fdf8ec' : ''}"><td class="lbl np-dl">${esc(dLblS(d))}</td>${BR.map(([b]) => cell(x[b] || {})).join('')}
+          <td class="np-note">${esc(x.note || '')}</td><td style="font-size:12px">${esc(x.by || '')}${x.at ? '<br><small>' + new Date(x.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) + '</small>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="${BR.length + 3}" style="color:var(--muted)">لسه مفيش أيام متسجلة الشهر ده.</td></tr>`}
+        <tr class="total"><td>الإجمالي</td>${BR.map(([b]) => `<td><b>${ar(tot[b].prod)}</b> / ${ar(tot[b].posts)}<br><small>✅ ${ar(tot[b].site)} يوم</small></td>`).join('')}<td></td><td></td></tr></table></div>
       <p style="font-size:12px;color:var(--muted);margin:6px 0 0">دوسي على أي يوم في الجدول عشان تعدّليه.</p></div>`;
     return h;
   }
@@ -25469,13 +25470,21 @@ table.cs input{height:28px}
 .np-ttl{font-weight:800;font-size:13px;color:var(--muted);margin-inline-end:6px;flex-basis:100%}
 .np-tabs a{padding:9px 16px;border-radius:10px;border:1.5px solid var(--line);text-decoration:none;color:var(--ink);font-weight:700;font-size:14.5px;background:var(--panel)}
 .np-tabs a.on{background:#1f3d36;border-color:#1f3d36;color:#fff}
-.np-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
-.np-b{border:2px solid var(--c);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
-.np-bh{font-weight:800;color:var(--c);font-size:16px}
-.np-chk{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}.np-chk input{width:20px;height:20px}
-.np-f{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px}
-.np-f input{width:90px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;font:inherit;text-align:center}
+.np-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
+@media(max-width:1100px){.np-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.np-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.np-b{border:2px solid var(--c);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.np-bh{font-weight:800;color:var(--c);font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-chk{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}.np-chk input{width:18px;height:18px;flex:none}
+.np-f{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px}
+.np-f input{width:56px;min-width:0;padding:5px 4px;border:1px solid var(--line,#ddd);border-radius:8px;font:inherit;text-align:center}
+.np-today>.np-f input{width:auto}
 .np-t td,.np-t th{text-align:center}
+table.pr.np-t{min-width:0;table-layout:auto;font-size:12px}
+table.pr.np-t th,table.pr.np-t td{padding:6px 4px;white-space:nowrap}
+table.pr.np-t th{white-space:normal;line-height:1.25;font-size:11.5px}
+table.pr.np-t td.np-dl{min-width:0;white-space:nowrap;font-size:12px;padding:5px 6px}
+table.pr.np-t td.np-note{white-space:normal;text-align:right;font-size:11.5px;min-width:70px;max-width:140px}
 </style>
 <!-- =====================================================================
      🎯 خطة الـ 10 مليون — للأدمن بس
