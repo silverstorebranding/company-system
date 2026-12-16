@@ -14317,11 +14317,15 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       list.forEach(q => [q.phone, q.phone2, q.customer_phone].forEach(ph => { const k = phoneOf(ph); if(k && k.length >= 10){ (idx[k] = idx[k] || []); if(!idx[k].includes(q)) idx[k].push(q); } }));
       (S.rows || []).forEach(r => {
         const m = (idx[phoneOf(r.phone)] || []).filter(q => String(q.serial) !== String(r.serial || ''));
-        r.qpDup = m.sort((a, b) => new Date(b.order_date) - new Date(a.order_date)).map(q => ({ serial:q.serial, date:q.order_date, price:q.price, st: api.label(q) }));
+        const ms = m.sort((a, b) => new Date(b.order_date) - new Date(a.order_date));
+        r.qpDup = ms.map(q => ({ serial:q.serial, date:q.order_date, price:q.price, st: api.label(q) }));
+        // ↩️ آخر شحنة ليه على QP اندلفرد ← بيترفع تاني عادي من غير ما يسأل
+        if(!r.serial && ms.length && api.category && api.category(ms[0]) === 'undelivered'){ r.dupOk = true; r.undAuto = true; }
       });
       D.done = true; D.at = new Date();
       const n = (S.rows || []).filter(r => r.qpDup && r.qpDup.length && !r.serial).length;
-      D.msg = n ? `⚠️ ${n} أوردر مرفوعين في QP قبل كده (آخر ${DUP_DAYS} أيام) — متلوّنين أصفر.` : `✅ مفيش ولا أوردر متكرر في QP (آخر ${DUP_DAYS} أيام).`;
+      const nU = (S.rows || []).filter(r => r.undAuto && !r.serial).length;
+      D.msg = (n ? `⚠️ ${n} أوردر مرفوعين في QP قبل كده (آخر ${DUP_DAYS} أيام) — متلوّنين أصفر.` : `✅ مفيش ولا أوردر متكرر في QP (آخر ${DUP_DAYS} أيام).`) + (nU ? ` ↩️ منهم ${nU} آخر شحنة ليهم اندلفرد — اتحطوا مع الجاهزين للرفع لوحدهم.` : '');
     }catch(e){ D.msg = 'مقدرتش أفحص التكرار في QP: ' + e.message; }
     D.loading = false; draw();
   }
@@ -16533,7 +16537,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       ${(() => {
         const head = `<thead><tr><th class="col"></th><th class="col">B</th><th class="col"></th><th class="col">C</th><th class="col">D</th><th class="col">E</th><th class="col">F</th><th class="col">G</th><th class="col">I</th><th class="col">K</th><th class="col"></th><th class="col"></th><th class="col"></th></tr>
           <tr><th>1</th><th>serial</th><th>المصدر</th><th>full name</th><th>phone</th><th>address</th><th>total amount</th><th>notes</th><th>shipment contents</th><th>city</th><th>في QP؟</th><th>الحالة</th><th></th></tr></thead>`;
-        const rowHtml = (r, i) => `<tr class="${r.serial ? '' : (r.errs.length || r.upErr || !finalNote(r) ? 'bad' : (isDupPending(r) ? 'dup' : ''))}" ${r.serial ? 'style="background:#eef8f1"' : ''} ${r.urgentId ? `data-urg="${r.urgentId}"` : ''}><td class="rn">${i + 2}</td><td style="font-size:12px;padding:4px 6px;color:#2f7d55">${esc(r.serial || '')}</td><td style="font-size:11.5px;padding:4px 6px;white-space:nowrap;color:${esc((srcOf(r.srcKey) || {}).color || '#8a6a3a')}"><b>${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + r.page : srcLabel(r.srcKey))}</b><br>${esc(r.ref || '')} <span style="color:#888">${esc(estLabel(r.estatus))}</span>${confTag(r)}${orderTime(r) ? `<div style="color:#2b2f33;margin-top:2px">🕒 ${esc(orderTime(r))}</div>` : ''}${r.urgent ? `<div class="urg-tag open">🚨 عند ${esc(r.urgent.assigned_name || '')}</div>` : ''}${r.editReup ? `<div class="urg-tag open">✏️ تعديل — أوردر جديد بدل شحنة ${esc(r.editReup.serial || '')}${r.editReup.by ? ' · ' + esc(r.editReup.by) : ''}</div>` : ''}${r.urgentFix ? `<div class="urg-tag done">✏️ اتعدّل ${esc(fixWhen(r.urgentFix.fixedAt))}${r.urgentFix.by ? ' — ' + esc(r.urgentFix.by) : ''}<br>📨 التعديل اتطلب ${esc(fixWhen(r.urgentFix.askedAt))}</div>` : ''}</td>
+        const rowHtml = (r, i) => `<tr class="${r.serial ? '' : (r.errs.length || r.upErr || !finalNote(r) ? 'bad' : (isDupPending(r) ? 'dup' : ''))}" ${r.serial ? 'style="background:#eef8f1"' : ''} ${r.urgentId ? `data-urg="${r.urgentId}"` : ''}><td class="rn">${i + 2}</td><td style="font-size:12px;padding:4px 6px;color:#2f7d55">${esc(r.serial || '')}</td><td style="font-size:11.5px;padding:4px 6px;white-space:nowrap;color:${esc((srcOf(r.srcKey) || {}).color || '#8a6a3a')}"><b>${esc(r.srcKey === 'squad' ? '🏆 Squad · ' + r.page : srcLabel(r.srcKey))}</b><br>${esc(r.ref || '')} <span style="color:#888">${esc(estLabel(r.estatus))}</span>${confTag(r)}${r.undAuto && !r.serial ? '<div class="urg-tag done" style="background:#fff1e6;color:#c05621;border-color:#f3b98a">↩️ كان اندلفرد على QP — بيترفع تاني</div>' : ''}${orderTime(r) ? `<div style="color:#2b2f33;margin-top:2px">🕒 ${esc(orderTime(r))}</div>` : ''}${r.urgent ? `<div class="urg-tag open">🚨 عند ${esc(r.urgent.assigned_name || '')}</div>` : ''}${r.editReup ? `<div class="urg-tag open">✏️ تعديل — أوردر جديد بدل شحنة ${esc(r.editReup.serial || '')}${r.editReup.by ? ' · ' + esc(r.editReup.by) : ''}</div>` : ''}${r.urgentFix ? `<div class="urg-tag done">✏️ اتعدّل ${esc(fixWhen(r.urgentFix.fixedAt))}${r.urgentFix.by ? ' — ' + esc(r.urgentFix.by) : ''}<br>📨 التعديل اتطلب ${esc(fixWhen(r.urgentFix.askedAt))}</div>` : ''}</td>
           <td><input data-upf="${i}.name" value="${esc(r.name)}"></td>
           <td><input data-upf="${i}.phone" value="${esc(phoneOf(r.phone))}" style="direction:ltr;text-align:left;min-width:105px"></td>
           <td><input data-upf="${i}.address" value="${esc(r.address)}" style="min-width:260px"></td>
