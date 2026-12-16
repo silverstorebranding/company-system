@@ -16340,7 +16340,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       ${X.oldN ? `<div style="font-size:14px">⏳ منهم <b>${X.oldN}</b> من قبل النهارده ولسه ماترفعوش
         <div style="font-size:13.5px;padding-inline-start:22px">• من امبارح بس: <b>${X.oldY ?? '—'}</b> &nbsp; • أقدم من امبارح: <b>${X.oldOlder ?? '—'}</b></div></div>` : ''}
       ${X.req ? `<div style="font-size:14px">🔁 رجعوا للرفع تاني: ${esc(X.req)}</div>` : ''}
-      ${X.cx ? `<div style="font-size:14px">🚫 اتشال <b>${X.cx}</b> ملغي</div>` : ''}
+      ${(n => n ? `<div style="font-size:14px">🚫 <b>${n}</b> أوردر ملغي في آخر ٣ أيام ومش هيترفعوا — تفاصيلهم تحت في كارت "اتكنسلت"</div>` : '')(typeof cxAll === 'function' && cxShow() ? cxAll().length : 0)}
       <details style="margin-top:4px;font-size:13px"><summary style="cursor:pointer;color:#2f7d55">التفاصيل لكل مصدر</summary>
         <table style="width:100%;border-collapse:collapse;margin-top:6px;background:#fff;color:#1f3d36;border-radius:8px;overflow:hidden">
           <tr style="background:#dff0e5"><th style="padding:4px 6px;text-align:right">المصدر</th><th>جه بعد آخر رفع</th><th>اترفع قبل كده</th><th>ظاهر في الشيت</th><th>آخر أوردر</th></tr>
