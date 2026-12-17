@@ -622,6 +622,159 @@ body:has(#vaBanner){padding-top:38px}
 </div>
 <div class="sq-toasts" id="sq-toasts"></div>
 
+<script>
+/* =====================================================================
+   ☁️ SYNC — أي داتا شغل كانت بتتحفظ على الجهاز بس (localStorage) بقت بتتحفظ كمان على السيستم (app_kv: sync:<key>)
+   - أي جهاز يكتب → بيترفع على طول، وكل الأجهزة بتسحب كل ٣٠ ثانية ولما الصفحة ترجع قدامك
+   - الدمج 3-way: آخر نسخة اتزامنت (base) + اللي على الجهاز + اللي على السيستم → حاجة اتضافت من أي جهاز بتفضل،
+     وحاجة اتشالت من أي جهاز بتتشال، فمفيش جهاز يمسح شغل التاني
+   - حاجات الشكل (تاب مفتوح، فلتر، …) بتفضل على كل جهاز لوحده
+   - لما حاجة تتغيّر من جهاز تاني: window 'sync-changed' بيتبعت بـ detail.keys
+   ===================================================================== */
+(function(){
+  const EXACT = ['pr_qp_rates', 'compass_settings', 'qp_status_map', 'qp_customer_id', 'inv_target', 'upScanList', 'gs_extra_cols', 'cs_leads_sent'];
+  const PREFIX = ['pk_scan_', 'inv_pk_start_', 'cs_daily_sent_', 'leads_daily_sent_'];
+  const tracked = k => typeof k === 'string' && (EXACT.includes(k) || PREFIX.some(p => k.startsWith(p)));
+  const KV = k => 'sync:' + k, BASE = k => '__syncb:' + k;
+  const LS = window.localStorage, P = Storage.prototype;
+  const rawSet = P.setItem, rawGet = P.getItem, rawDel = P.removeItem;
+  const get = k => { try{ return rawGet.call(LS, k); }catch(e){ return null; } };
+  const put = (k, v) => { try{ v == null ? rawDel.call(LS, k) : rawSet.call(LS, k, v); }catch(e){} };
+  const parse = s => { if(s == null) return null; try{ return JSON.parse(s); }catch(e){ return s; } };
+  const str = v => v == null ? null : typeof v === 'string' ? v : JSON.stringify(v);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+
+  // دمج قيمة واحدة: لو الجهاز ماغيّرهاش من آخر مزامنة → خد اللي على السيستم، غير كده خد اللي على الجهاز
+  const pick = (b, l, r, hasBase) => !hasBase ? (r !== undefined ? r : l) : same(l, b) ? r : l;
+  // دمج ماب (key → value)
+  function mergeMap(b, l, r, hasBase, sub){
+    b = isObj(b) ? b : {}; l = isObj(l) ? l : {}; r = isObj(r) ? r : {};
+    const out = {};
+    new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)]).forEach(k => {
+      const v = sub ? sub(b[k], l[k], r[k], hasBase && k in b) : pick(b[k], l[k], r[k], hasBase && k in b);
+      if(v !== undefined && v !== null) out[k] = v;
+    });
+    return out;
+  }
+  // دمج ليستة عناصر ليها id (زي بوالص متصوّرة) — الترتيب: الجديد من السيستم الأول وبعدين ترتيب الجهاز
+  function mergeList(b, l, r, hasBase, idf){
+    const arr = v => Array.isArray(v) ? v.filter(x => x && x[idf] != null) : [];
+    const toMap = a => { const m = {}; a.forEach(x => m[String(x[idf])] = x); return m; };
+    const B = arr(b), L = arr(l), R = arr(r), mb = toMap(B), ml = toMap(L), mr = toMap(R);
+    const merged = mergeMap(mb, ml, mr, hasBase);
+    const order = []; const seen = new Set();
+    R.forEach(x => { const id = String(x[idf]); if(!(id in ml) && id in merged && !seen.has(id)){ order.push(id); seen.add(id); } });
+    L.forEach(x => { const id = String(x[idf]); if(id in merged && !seen.has(id)){ order.push(id); seen.add(id); } });
+    Object.keys(merged).forEach(id => { if(!seen.has(id)){ order.push(id); seen.add(id); } });
+    return order.map(id => merged[id]);
+  }
+  // طريقة الدمج لكل مفتاح + "norm" (اللي بيتقارن عشان نعرف فيه تغيير حقيقي ولا لأ)
+  function spec(k){
+    // تاب "✅ الجاهزين" ليه مزامنة لوحده (up_postponed) → مش بندخّله هنا
+    if(k === 'upScanList'){
+      const n = v => { const o = isObj(v) ? (v.lists || (Array.isArray(v.list) ? { [v.mode || 'delete']: v.list } : {})) : {}; const c = { ...o }; delete c.ready; return c; };
+      return { norm: v => ({ lists: n(v) }),
+        merge: (b, l, r, hb) => {
+          const lists = mergeMap(n(b), n(l), n(r), hb, (bb, ll, rr, h) => mergeList(bb, ll, rr, h, 'serial'));
+          const lr = isObj(l) && l.lists && l.lists.ready; if(lr) lists.ready = lr;
+          return { mode: (isObj(l) && l.mode) || (isObj(r) && r.mode) || undefined, lists, at: Date.now() };
+        } };
+    }
+    if(k.startsWith('pk_scan_')) return { merge: (b, l, r, hb) => mergeList(b, l, r, hb, 's') };
+    return { merge: (b, l, r, hb) => (isObj(l) || isObj(r)) && !Array.isArray(l) && !Array.isArray(r) ? mergeMap(b, l, r, hb) : pick(b, l, r, hb) };
+  }
+  const norm = (k, v) => { const s = spec(k); return JSON.stringify(s.norm ? s.norm(v) : v); };
+  // وضع التاب المفتوح في ليستة البوالص ده شكل → بيفضل بتاع الجهاز
+  function merge3(k, bStr, lStr, rStr){
+    const m = merge3_(k, bStr, lStr, rStr);
+    if(k === 'upScanList' && m && lStr && m !== lStr){ try{ const o = JSON.parse(m), lm = JSON.parse(lStr).mode; if(lm && o.mode !== lm){ o.mode = lm; return JSON.stringify(o); } }catch(e){} }
+    return m;
+  }
+  function merge3_(k, bStr, lStr, rStr){
+    const hb = bStr !== null && bStr !== undefined;
+    if(lStr === null && !hb) return rStr;                       // جهاز جديد → خد اللي على السيستم
+    if(rStr === null && hb && norm(k, parse(lStr)) === norm(k, parse(bStr))) return null;   // اتمسحت من جهاز تاني
+    if(lStr === null && hb && norm(k, parse(rStr)) === norm(k, parse(bStr))) return null;   // اتمسحت من هنا
+    if(lStr === null) return rStr; if(rStr === null) return lStr;
+    const l = parse(lStr), r = parse(rStr), b = parse(bStr);
+    if(norm(k, l) === norm(k, r)) return lStr;
+    if(hb && norm(k, l) === norm(k, b)) return rStr;
+    if(hb && norm(k, r) === norm(k, b)) return lStr;
+    if(typeof l !== 'object' || typeof r !== 'object') return hb ? lStr : rStr;
+    return str(spec(k).merge(b, l, r, hb));
+  }
+
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb) || null;
+  const who = () => { try{ const m = window.AuthGate && window.AuthGate.me && window.AuthGate.me(); return (m && (m.full_name || m.username)) || ''; }catch(e){ return ''; } };
+  const dirty = new Set(); let pushT = null, pulling = false, ready = false;
+  const fire = keys => { if(keys.length) try{ window.dispatchEvent(new CustomEvent('sync-changed', { detail:{ keys } })); }catch(e){} };
+
+  async function fetchRemote(keys){
+    const c = sb(); if(!c) return null;
+    let q = c.from('app_kv').select('key,value');
+    q = keys ? q.in('key', keys.map(KV)) : q.like('key', 'sync:%');
+    const { data, error } = await q; if(error) throw error;
+    const m = {}; (data || []).forEach(r => { m[r.key.slice(5)] = r.value && 's' in r.value ? r.value.s : null; }); return m;
+  }
+  // سحب من السيستم ودمج مع الجهاز
+  async function pull(){
+    if(pulling || !sb()) return; pulling = true;
+    try{
+      const R = await fetchRemote(null); if(!R) return;
+      const keys = new Set(Object.keys(R));
+      for(let i = 0; i < LS.length; i++){ const k = LS.key(i); if(tracked(k)) keys.add(k); }
+      const changed = [];
+      keys.forEach(k => {
+        if(!tracked(k) || dirty.has(k)) return;
+        const l = get(k), b = get(BASE(k)), r = k in R ? R[k] : null;
+        if(!(k in R)){ if(l !== null) dirty.add(k); return; }         // السيستم لسه مافيهوش → نرفع اللي عندنا
+        const m = merge3(k, b, l, r);
+        if(m !== l){ put(k, m); changed.push(k); }
+        put(BASE(k), r);
+        if(m !== r && norm(k, parse(m)) !== norm(k, parse(r))) dirty.add(k);
+      });
+      ready = true; fire(changed);
+      if(dirty.size) schedule(300);
+    }catch(e){ console.warn('sync pull', e); }
+    finally{ pulling = false; }
+  }
+  // رفع اللي اتغيّر على الجهاز (بعد ما ندمجه مع آخر نسخة على السيستم)
+  async function push(){
+    pushT = null; if(!dirty.size || !sb()) return;
+    if(!(window.AuthGate && window.AuthGate.me && window.AuthGate.me() && window.AuthGate.me().id)){ schedule(5000); return; }
+    const keys = [...dirty]; dirty.clear();
+    try{
+      const R = await fetchRemote(keys) || {}; const changed = [], rows = [];
+      keys.forEach(k => {
+        const l = get(k), r = k in R ? R[k] : null;
+        const m = k in R ? merge3(k, get(BASE(k)), l, r) : l;
+        if(m !== l){ put(k, m); changed.push(k); }
+        if(!(k in R) && m === null) return;
+        if(k in R && m === r) { put(BASE(k), r); return; }
+        rows.push({ key:KV(k), value:{ s:m, t:Date.now() }, updated_at:new Date().toISOString(), updated_by_name:who() });
+        put(BASE(k), m);
+      });
+      if(rows.length){ const { error } = await sb().from('app_kv').upsert(rows); if(error) throw error; }
+      fire(changed);
+    }catch(e){ keys.forEach(k => dirty.add(k)); console.warn('sync push', e); schedule(15000); }
+  }
+  function schedule(ms){ if(pushT) clearTimeout(pushT); pushT = setTimeout(push, ms); }
+  const touch = k => { dirty.add(k); schedule(1500); };
+
+  // أي كتابة على الجهاز لمفتاح من دول → تترفع
+  P.setItem = function(k, v){ const old = this === LS && tracked(k) ? rawGet.call(LS, k) : null; rawSet.call(this, k, v);
+    if(this === LS && tracked(k) && old !== String(v) && norm(k, parse(old)) !== norm(k, parse(String(v)))) touch(k); };
+  P.removeItem = function(k){ const had = this === LS && tracked(k) && rawGet.call(LS, k) !== null; rawDel.call(this, k); if(had) touch(k); };
+
+  window.SYNC = { pull, push: () => push(), tracked, isReady: () => ready };
+  const start = () => { if(sb() && window.AuthGate && window.AuthGate.me && window.AuthGate.me()) pull(); else setTimeout(start, 1500); };
+  setTimeout(start, 800);
+  setInterval(() => { if(document.visibilityState !== 'hidden') pull(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') pull(); else if(dirty.size) push(); });
+  window.addEventListener('pagehide', () => { if(dirty.size) push(); });
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 /* ---------------- DATA ---------------- */
@@ -5808,6 +5961,9 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   cmpSet.aov = cmpSet.aov || {};
   if(cmpSet.dr == null) cmpSet.dr = 100;
   const cmpSave = () => { try{ localStorage.setItem('compass_settings', JSON.stringify(cmpSet)); }catch(e){} };
+  window.addEventListener('sync-changed', e => { if(!e.detail.keys.includes('compass_settings')) return;
+    try{ cmpSet = JSON.parse(localStorage.getItem('compass_settings')) || {}; }catch(x){ cmpSet = {}; } cmpSet.aov = cmpSet.aov || {}; if(cmpSet.dr == null) cmpSet.dr = 100;
+    if(typeof adsRerender === 'function' && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) adsRerender(); });
   const pctTxt = v => v == null ? '—' : (v * 100).toFixed(1) + '%';
   const sign = v => v == null || !v ? '' : v > 0 ? 'cmp-pos' : 'cmp-neg';
 
@@ -6193,6 +6349,10 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   const isReturned = o => !!(o.Returned_Client || o.Returned_shipper || o.returned_Client_date || (num(o.return_count) > 0) || o.has_return);
   const route = () => (location.hash.replace('#/','') || 'home').split('/')[0];
 
+  window.addEventListener('sync-changed', e => { const k = e.detail.keys; if(!k.includes(QP_MAP_LS) && !k.includes(QPC_LS)) return;
+    try{ qpMap = Object.assign({}, QP_MAP_DEFAULT, JSON.parse(localStorage.getItem(QP_MAP_LS)) || {}); }catch(x){}
+    try{ const c = localStorage.getItem(QPC_LS); if(c) qpCustId = c; }catch(x){}
+    if(!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) qpRerender(); });
   function qpRerender(){ if(route() === 'qp'){ const m = document.getElementById('main'); if(m) m.innerHTML = viewQP(); } }
 
   /* ---------- تسجيل الدخول والتوكن ---------- */
@@ -8167,6 +8327,8 @@ table.pr tr.out td{background:#fff5f4}
             buy:null, buyLoading:false, buyErr:'', buyFrom: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), buyTo: ymd(new Date()), target:(() => { try{ return Number(localStorage.getItem('inv_target')) || 300; }catch(e){ return 300; } })() };
 
   const active = () => (S.items || []).filter(i => i.active !== false);
+  window.addEventListener('sync-changed', e => { if(!e.detail.keys.includes('inv_target')) return;
+    const n = Number(localStorage.getItem('inv_target')) || 300; if(n !== S.target){ S.target = n; S.req = {}; if(!(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) draw(); } });
   const itemById = id => (S.items || []).find(i => String(i.id) === String(id));
   function status(i){
     const q = Number(i.qty || 0), m = Number(i.min_qty || 0);
@@ -14974,6 +15136,14 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   // لما التاب يتغيّر (من أي حتة) الليستة بتتبدّل معاه
   function syncModeList(){ if(X.listMode === X.mode) return; X.lists[X.listMode] = X.list; X.list = X.lists[X.mode] || []; X.listMode = X.mode; }
   let scanSaved = '';
+  // ☁️ لما ليستة البوالص تتغيّر من جهاز تاني (SYNC) → نعيد قراءتها هنا (من غير ما نلمس البوالص اللي لسه بتتحمّل)
+  window.addEventListener('sync-changed', e => { if(!e.detail.keys.includes(SCAN_LS)) return;
+    try{ const sv = JSON.parse(localStorage.getItem(SCAN_LS) || 'null'); if(!sv || !sv.lists) return; syncModeList();
+      const busy = X.list.filter(x => x.loading);
+      Object.keys(sv.lists).forEach(k => { if(k !== 'ready') X.lists[k] = clean(sv.lists[k]); });
+      Object.keys(X.lists).forEach(k => { if(k !== 'ready' && k !== X.mode && !sv.lists[k]) X.lists[k] = []; });
+      if(X.mode !== 'ready'){ const L = clean(sv.lists[X.mode]); X.list = busy.filter(b => !L.some(x => String(x.serial) === String(b.serial))).concat(L); X.lists[X.mode] = X.list; }
+      if(!X.scanning && typeof draw === 'function') draw(); }catch(x){} });
   function saveScanList(){
     try{ syncModeList(); const lists = { ...X.lists, [X.mode]: X.list }; Object.keys(lists).forEach(k => lists[k] = (lists[k] || []).filter(x => !x.loading));
       const v = JSON.stringify({ mode:['delete', 'sheet', 'exclude', 'ready', 'held', 'again'].includes(X.mode) ? X.mode : undefined, lists, at:Date.now() });
@@ -15458,6 +15628,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   const pkLoad = () => { try{ PK.list = JSON.parse(localStorage.getItem(pkKey()) || '[]'); }catch(e){ PK.list = []; } };
   const pkSave = () => { try{ localStorage.setItem(pkKey(), JSON.stringify(PK.list)); }catch(e){} };
   pkLoad();
+  window.addEventListener('sync-changed', e => { if(!e.detail.keys.includes(pkKey())) return; pkLoad(); PK.res = null; if(!X.scanning && typeof draw === 'function') draw(); });
   function pkAdd(raw){
     const sr = serialFrom(raw);
     if(!sr){ PK.msg = 'مش قادر أقرا رقم شحنة.'; beep(false); draw(); return; }
