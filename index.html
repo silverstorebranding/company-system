@@ -15623,6 +15623,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     srcKey:r.srcKey, seq:r.seq || null, xid:r.xid || null, sqAt:r.sqAt || null, sqId:r.sqId || null, page:r.page || '', ref:r.ref || '', estatus:r.estatus || '', orderAt:r.orderAt || '', agent:r.agent || '',
     srcLabel: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey), qpNote: finalNote(r) || '' });
   async function loadUrgent(){
+    try{ await loadUrgOk(); }catch(e){}
     const { data, error } = await sbc().from('urgent_orders').select('*').in('status', ['open', 'done']).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).order('created_at', { ascending:false }).limit(500);
     if(error){ U.list = []; U.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); return; }
     U.list = data || []; U.missing = false;
@@ -16291,7 +16292,19 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   const UOK_K = 'upUrgOk', urgOkSet = () => { try{ return new Set(JSON.parse(localStorage.getItem(UOK_K) || '[]')); }catch(e){ return new Set(); } };
   let URG_OK = urgOkSet();
   const urgWait = r => !!(r.urgentId && r.urgentFix && !r.serial && !URG_OK.has(String(r.urgentId)));
-  function urgOkAdd(ids){ ids.forEach(i => URG_OK.add(String(i))); try{ localStorage.setItem(UOK_K, JSON.stringify([...URG_OK].slice(-500))); }catch(e){} }
+  // 🔄 "ضم أوردرات Squad" بقى متشارك بين كل الأجهزة (app_kv: up_urg_ok) — قبل كده كان محفوظ على الجهاز بس فكل جهاز بيعدّ رقم مختلف
+  const UOK_KV = 'up_urg_ok';
+  const urgOkSave = () => { try{ localStorage.setItem(UOK_K, JSON.stringify([...URG_OK].slice(-500))); }catch(e){} };
+  async function loadUrgOk(){
+    try{ const { data } = await sbc().from('app_kv').select('value').eq('key', UOK_KV).maybeSingle();
+      ((data && data.value && data.value.list) || []).forEach(i => URG_OK.add(String(i))); urgOkSave(); }catch(e){}
+  }
+  async function urgOkAdd(ids){
+    ids.forEach(i => URG_OK.add(String(i))); urgOkSave();
+    try{ await loadUrgOk();
+      await sbc().from('app_kv').upsert({ key:UOK_KV, value:{ list:[...URG_OK].slice(-1000) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
+    }catch(e){}
+  }
   const isReady = r => !r.serial && !isPPArea(r) && !urgWait(r) && (r.forceOk || (r.srcKey === 'squad' ? !sqBad(r) : !problemsOf(r).length));
   const readyRows = () => (S.rows || []).filter(isReady);
   const srcLabel = k => k === 'squad' ? '🏆 Squad' : k === 'restore' ? '♻️ اتمسحت قبل كده' : ((srcOf(k) || {}).label || k);
