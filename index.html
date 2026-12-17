@@ -24161,6 +24161,7 @@ table.cs input{height:28px}
 
   function view(){
     let h = `<div class="pagehead"><h1>🕘 الحضور والانصراف</h1><p>فعّل اللوكيشن وانت في المكتب، وبعدين سجّل حضورك أول ما توصل وانصرافك وانت ماشي.</p></div>`;
+    const TOP = h.length;   // 👥 حضور النهارده (للأدمن) بيتحط هنا — فوق خالص تحت العنوان
     // ⏰ خصومات التأخير والانصراف بدري — أول حاجة في الصفحة، لفادي بس
     if(window.AttDed && window.AttDed.allowed()) h += '<div id="att-ded"></div>';
     if(S.msg) h += `<div class="card" style="border:2px solid ${S.msgErr ? '#f1b8b0' : '#a9d8b8'};background:${S.msgErr ? '#fdecea' : '#e9f6ee'};font-weight:700">${esc(S.msg)}</div>`;
@@ -24202,8 +24203,9 @@ table.cs input{height:28px}
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label>المسافة المسموحة <input id="attRad" type="number" min="30" step="10" value="${RAD()}" style="width:90px;padding:6px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"> متر</label>
           <button class="mockbtn" data-att="office" style="background:#1f3d36;border-color:#1f3d36;color:#fff">📍 مكاني دلوقتي = مكان المكتب</button>${S.cfg && S.cfg.lat != null ? '<button class="mockbtn" data-att="rad">💾 احفظ المسافة بس</button>' : ''}</div></div>`;
       const A = byDay(S.all || []), td = A.filter(d => d.day === cairoDay()).sort((a, b) => String(a.in || '').localeCompare(String(b.in || '')));
-      h += `<div class="card"><h3 style="margin-top:0">👥 حضور النهارده (${td.length})</h3>${td.length ? `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
+      const tdCard = `<div class="card"><h3 style="margin-top:0">👥 حضور النهارده (${td.length})</h3>${td.length ? `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظف</th><th>حضور</th><th>انصراف</th><th>الساعات</th></tr>
         ${td.map(d => `<tr><td><b>${esc(d.name || '—')}</b></td><td>${tm(d.in)}</td><td>${d.out ? tm(d.out) : '<span style="color:var(--muted)">لسه</span>'}</td><td>${d.in ? hrs((d.out && new Date(d.out) > new Date(d.in) ? new Date(d.out) : new Date()) - new Date(d.in)) : '—'}</td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">لسه محدش سجّل النهارده.</p>'}</div>`;
+      h = h.slice(0, TOP) + tdCard + h.slice(TOP);
       const P = {}; A.forEach(d => { const p = P[d.user] = P[d.user] || { name:d.name, days:0, ms:0, noOut:0 }; p.days++; p.ms += d.ms; if(!d.out) p.noOut++; if(d.name) p.name = d.name; });
       const PL = Object.values(P).sort((a, b) => b.days - a.days);
       h += `<div class="card"><h3 style="margin-top:0">📊 الشهر <input type="month" id="attMonth" value="${esc(S.month)}" style="padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;margin-inline-start:8px"></h3>${PL.length ? `<div style="overflow-x:auto"><table class="att-t"><tr><th>الموظف</th><th>أيام حضور</th><th>إجمالي الساعات</th><th>متوسط اليوم</th><th>من غير انصراف</th></tr>
