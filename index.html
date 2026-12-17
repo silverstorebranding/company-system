@@ -16472,9 +16472,19 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   // 🔄 "ضم أوردرات Squad" بقى متشارك بين كل الأجهزة (app_kv: up_urg_ok) — قبل كده كان محفوظ على الجهاز بس فكل جهاز بيعدّ رقم مختلف
   const UOK_KV = 'up_urg_ok';
   const urgOkSave = () => { try{ localStorage.setItem(UOK_K, JSON.stringify([...URG_OK].slice(-500))); }catch(e){} };
+  // 🔎 للتشخيص: كام واحد متضم على السيستم + لو فيه error في القراية/الكتابة (بيبان جنب زرار الضم)
+  const UOK = { remote:null, err:'' };
+  let uokPushing = false;
   async function loadUrgOk(){
-    try{ const { data } = await sbc().from('app_kv').select('value').eq('key', UOK_KV).maybeSingle();
-      ((data && data.value && data.value.list) || []).forEach(i => URG_OK.add(String(i))); urgOkSave(); }catch(e){}
+    try{ const { data, error } = await sbc().from('app_kv').select('value').eq('key', UOK_KV).maybeSingle(); if(error) throw error;
+      const R = new Set(((data && data.value && data.value.list) || []).map(String));
+      R.forEach(i => URG_OK.add(i)); urgOkSave(); UOK.remote = R.size; UOK.err = '';
+      // ☁️ أوردرات اتضمت على الجهاز ده قبل ما الضم يبقى متشارك (أو الرفع كان واقف بالصلاحيات) → نرفعها عشان كل الأجهزة تشوفها
+      const extra = [...URG_OK].filter(i => !R.has(i));
+      if(extra.length && !uokPushing){ uokPushing = true;
+        try{ const { error:e2 } = await sbc().from('app_kv').upsert({ key:UOK_KV, value:{ list:[...URG_OK].slice(-1000) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
+          if(e2) throw e2; UOK.remote = Math.min(URG_OK.size, 1000); }catch(e){ UOK.err = 'مش قادر يحفظ على السيستم: ' + (e.message || e); } finally{ uokPushing = false; } }
+    }catch(e){ UOK.err = 'مش قادر يقرا من السيستم: ' + (e.message || e); }
   }
   async function urgOkAdd(ids){
     ids.forEach(i => URG_OK.add(String(i))); urgOkSave();
@@ -17085,7 +17095,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const deferN = (D || []).length;
     const b = (id, ic, txt, n, extra) => `<button class="up-stk" id="${id}" ${!n || lock || extra ? 'disabled' : ''}><span>${ic} ${txt}</span><b>${n}</b></button>`;
     return `<div class="up-stack">
-      ${b('urgOkAll', '🏆', 'ضم أوردرات Squad (اللي اتعدّلت)', fixN)}
+      ${b('urgOkAll', '🏆', 'ضم أوردرات Squad (اللي اتعدّلت)' + `<small style="display:block;font-size:10.5px;opacity:.75;font-weight:400">اتصلّح في Squad: ${(U.list || []).filter(u => u.status === 'done').length} · اتضم ☁️ ${UOK.remote == null ? '؟' : UOK.remote}${UOK.err ? ' · ⚠️ ' + esc(UOK.err) : ''}</small>`, fixN)}
       ${b('upDupKeepMax', '🔀', 'ضم الأغلى من الأرقام المتكررة — والأرخص يتمسح', dupN)}
       ${canUpload() ? b('upDeferMerge', '⏸️', S.deferBusy ? 'بيجهّز المؤجلة...' : 'ضم الأوردرات المؤجلة', deferN, S.deferBusy) : ''}
       ${U.sending ? `<button class="up-stk bad" disabled><span>⏳ بيبعت الأوردرات البايظة لخدمة العملاء...</span><b>…</b></button>`
