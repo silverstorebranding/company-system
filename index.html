@@ -768,6 +768,12 @@ body:has(#vaBanner){padding-top:38px}
   P.removeItem = function(k){ const had = this === LS && tracked(k) && rawGet.call(LS, k) !== null; rawDel.call(this, k); if(had) touch(k); };
 
   window.SYNC = { pull, push: () => push(), tracked, isReady: () => ready };
+  // 🕒 تاريخ النسخة الشغالة (وقت ما اترفعت على الموقع) — تحت القايمة، عشان تعرف كل جهاز شغال بأنهي نسخة
+  const ver = () => { const sb_ = document.getElementById('sidebar'); if(!sb_ || document.getElementById('appVer')) return;
+    const d = new Date(document.lastModified); if(isNaN(d)) return; const el = document.createElement('div'); el.id = 'appVer';
+    el.style.cssText = 'font-size:11px;opacity:.6;padding:8px 14px;direction:rtl';
+    el.textContent = '🕒 نسخة: ' + d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }); sb_.appendChild(el); };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ver) : ver(); setTimeout(ver, 3000);
   const start = () => { if(sb() && window.AuthGate && window.AuthGate.me && window.AuthGate.me()) pull(); else setTimeout(start, 1500); };
   setTimeout(start, 800);
   setInterval(() => { if(document.visibilityState !== 'hidden') pull(); }, 30000);
@@ -17715,6 +17721,12 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
   render = function(){ _render.apply(this, arguments); if(isUP()) mount(); };
   window.addEventListener('hashchange', () => { if(isUP()) setTimeout(mount, 0); });
   const w = setInterval(() => { if(me().id){ clearInterval(w); if(isUP()) mount(); } }, 700);
+  // 🔁 أرقام Squad (اللي اتعدّل ومستني يتضم / اللي اتضم) بتتحدّث لوحدها كل ٣٠ ثانية — عشان كل الأجهزة المفتوحة تفضل شايفة نفس الرقم
+  const urgTick = () => { if(document.visibilityState === 'hidden' || !isUP() || upRoute() !== 'qp-upload' || !sbc() || !me().id) return;
+    if(S.sending || E.loading || X.scanning || S.src === 'delete' || S.src === 'settings' || isSend()) return;
+    loadUrgent().then(() => { const a = document.activeElement; if(!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) draw(); }).catch(() => {}); };
+  setInterval(urgTick, 30000);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') urgTick(); });
 })();
 </script>
 
