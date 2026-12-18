@@ -25553,6 +25553,9 @@ table.cs input{height:28px}
   const isNP = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'new-products';
   const cairoDay = () => new Date().toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
   const BR = [['kidzzly', '🧸 Kidzzly', '#4f8fd8'], ['bunny', '🐰 Bunny', '#d4789c'], ['setra', '🌿 SETRA', '#5f9e6e'], ['italy', '💍 الإيطالي', '#b08d57'], ['delta', '🏭 مصنع الدلتا', '#7a5ac8'], ['platinum', '💠 بلاتين', '#5d7285']];
+  const SITE = { bunny:'bunny-shop', italy:'italiano-shop', delta:'delta-shop', platinum:'platino-shop' };   // 🔗 سايت كل براند + لوحة التحكم
+  const siteLinks = b => { const n = SITE[b]; if(!n) return ''; const u = 'https://' + n + '.bunnyandco11.workers.dev/';
+    return `<div class="np-ln"><a href="${u}" target="_blank" rel="noopener">🌐 السايت</a><a href="${u}admin" target="_blank" rel="noopener">⚙️ لوحة التحكم</a></div>`; };
   const ar = n => (+n || 0).toLocaleString('ar-EG');
   const dLblS = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'short', day:'numeric' });
   const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
@@ -25642,7 +25645,7 @@ table.cs input{height:28px}
         <h3 style="margin:0">📅 ${esc(dLbl(S.day))}${isToday ? ' <small style="color:#2f7d55">(النهارده)</small>' : ''}</h3>
         <label style="font-size:13.5px">اليوم: <input type="date" id="npDay" value="${S.day}" max="${cairoDay()}" style="padding:4px 6px"></label></div>
       <div class="np-grid">${BR.map(([b, l, c]) => { const x = r[b] || {}; return `<div class="np-b" style="--c:${c}">
-        <div class="np-bh">${l}</div>
+        <div class="np-bh">${l}</div>${siteLinks(b)}
         <label class="np-chk"><input type="checkbox" data-np="${b}|site" ${x.site ? 'checked' : ''}> اترفع على السايت</label>
         <label class="np-f">🛍️ منتجات اترفعت <input inputmode="numeric" data-np="${b}|prod" value="${x.prod ?? ''}" placeholder="0"></label>
         <label class="np-f">📣 بوستات على البيدج <input inputmode="numeric" data-np="${b}|posts" value="${x.posts ?? ''}" placeholder="0"></label></div>`; }).join('')}</div>
@@ -25704,6 +25707,7 @@ table.cs input{height:28px}
 .np-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
 @media(max-width:1100px){.np-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.np-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.np-ln{display:flex;gap:6px;flex-wrap:wrap}.np-ln a{flex:1;text-align:center;font-size:12.5px;padding:4px 6px;border-radius:8px;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c);text-decoration:none;font-weight:600;white-space:nowrap}.np-ln a:hover{background:var(--c);color:#fff}
 .np-b{border:2px solid var(--c);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .np-bh{font-weight:800;color:var(--c);font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .np-chk{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}.np-chk input{width:18px;height:18px;flex:none}
