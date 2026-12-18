@@ -24961,7 +24961,7 @@ table.cs input{height:28px}
       ${B.err ? `<div class="db-msg err">⚠️ ${esc(B.err)}</div>` : ''}${B.ok ? `<div class="db-msg ok">${esc(B.ok)}</div>` : ''}
       ${admin ? `<div class="db-bar2"><select id="dbWho"><option value="*">👥 كل خدمة العملاء</option>${people.map(u => `<option value="${esc(u)}" ${B.who === u ? 'selected' : ''}>${esc(B.names[u] || '—')}</option>`).join('')}</select>
         <label class="db-sw"><input type="checkbox" id="dbAuto" ${B.cfg.off ? '' : 'checked'}><span></span> البونص التلقائي ${B.cfg.off ? 'مقفول' : 'شغال'}</label>
-        <button class="sqd-btn" id="dbRe">${B.busy ? '⏳' : '🔄'} حدّث</button></div>` : ''}`;
+        <button class="sqd-btn" id="dbRe">${B.busy ? '⏳' : '🔄'} حدّث</button>${B.orders ? `<button class="sqd-btn" id="dbRem">${B.reBusy ? '⏳' : '📨'} ابعت تذكير البونص</button>` : ''}</div>` : ''}`;
     if(!B.orders){ el.innerHTML = h + `<div class="sq-loading">${B.busy ? '⏳ بيحسب البونص...' : ''}</div></div>`; return wire(el); }
     if(B.who === '*'){
       const P = people.map(u => { const L = all.filter(r => r.uid === u), W = L.filter(r => r.won); return { u, L, W, amt:W.reduce((s, r) => s + r.won[1], 0), best:W.reduce((m, r) => Math.max(m, r.won[0]), 0), pend:L.filter(r => r.won && !(r.aw && (r.aw.manual ? r.aw.paid : +r.aw.amt >= r.won[1]))).length }; })
@@ -25007,8 +25007,40 @@ table.cs input{height:28px}
     const w = el.querySelector('#dbWho'); if(w) w.onchange = () => { B.who = w.value; B.boom = false; draw(); };
     const a = el.querySelector('#dbAuto'); if(a) a.onchange = toggleAuto;
     const r = el.querySelector('#dbRe'); if(r) r.onclick = () => { B.ok = ''; load(true); };
+    const rm = el.querySelector('#dbRem'); if(rm) rm.onclick = sendRemind;
     const d = el.querySelector('.db-rules'); if(d) d.ontoggle = () => { B.rulesOpen = d.open; };
     el.querySelectorAll('[data-dbwho]').forEach(c => c.onclick = () => { B.who = c.dataset.dbwho; B.boom = false; draw(); window.scrollTo({ top:0, behavior:'smooth' }); });
+  }
+  // 📨 تذكير البونص المعلّق: لكل موظفة رسالة واحدة بالأيام اللي جابت فيها التارجت والتسليم لسه ماوصلش للنسبة المطلوبة
+  function pendingDays(){
+    return days().filter(r => !skipName(B.names[r.uid])).map(r => {
+      const man = r.aw && r.aw.manual, done = !!(r.won && r.aw && (man ? r.aw.paid : +r.aw.amt >= r.won[1]));
+      if(!r.won || done || r.payOk) return null;
+      const need = man ? Math.ceil(r.aw.payPct / 100 * r.n - 1e-9) : r.need;
+      return { uid:r.uid, day:r.day, n:r.n, d:r.d, need, left:Math.max(0, need - r.d), amt:man ? r.aw.amt : r.won[1] };
+    }).filter(x => x && x.left > 0);
+  }
+  function remindMsg(name, L){
+    const dT = d => new Date(d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
+    const tot = L.reduce((s, x) => s + x.amt, 0);
+    return { title:'⏳ بونص في انتظار التسليمات',
+      body:`${name}\nدي رسالة تلقائية من نظام البونص.\nالأيام دي حققتي فيها التارجت والبونص محجوز ليكي، ولسه مادخلش المرتب عشان نسبة التسليم ماوصلتش للمطلوب:\n\n`
+        + L.map(x => `📅 ${dT(x.day)} — بونص ${ar(x.amt)} ج\n📦 ${ar(x.n)} أوردر · ✅ اتسلم ${ar(x.d)}\n🎯 المطلوب يتسلم ${ar(x.need)} ← فاضل ${x.left === 1 ? 'أوردر واحد بس' : ar(x.left) + ' تسليمات'}`).join('\n\n')
+        + `\n\n💰 إجمالي البونص المستني: ${ar(tot)} ج\nحاولي تتابعي الأوردرات اللي لسه ماتسلمتش عشان البونص يتضاف للمرتب 💪` };
+  }
+  async function sendRemind(){
+    if(!me().is_admin || B.reBusy) return;
+    const by = {}; pendingDays().forEach(x => (by[x.uid] = by[x.uid] || []).push(x));
+    const U = Object.keys(by).filter(u => B.who === '*' || u === B.who);
+    if(!U.length){ B.ok = '✅ مفيش بونص مستني تسليمات — مفيش رسايل تتبعت.'; return draw(); }
+    if(!confirm(`هيتبعت تذكير البونص لـ: ${U.map(u => B.names[u] || '—').join('، ')}\nتمام؟`)) return;
+    B.reBusy = true; B.err = ''; draw(); let n = 0;
+    for(const u of U){
+      const L = by[u].sort((a, b) => a.day.localeCompare(b.day)), m = remindMsg(B.names[u] || '', L);
+      const { error } = await sb().from('inbox').insert({ kind:'message', from_id:me().id, from_name:'🎁 نظام البونص', to_id:u, to_name:B.names[u] || '', title:m.title, body:m.body });
+      if(error){ B.err = 'الرسالة ماوصلتش لـ ' + (B.names[u] || '') + ': ' + error.message; break; } n++;
+    }
+    B.reBusy = false; if(n) B.ok = `📨 اتبعت تذكير البونص لـ ${ar(n)} موظفة.`; draw();
   }
   // 🎊 احتفال صغير لما يكون فيه بونص
   function confetti(el){
