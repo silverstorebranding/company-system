@@ -24854,9 +24854,10 @@ table.cs input{height:28px}
       r.need = Math.ceil(KID_T * r.kn + ITA_T * r.in - 1e-9);   // أقل عدد تسليمات عشان النسبة تتحقق
       r.needPct = r.n ? Math.round((KID_T * r.kn + ITA_T * r.in) / r.n * 100) : 0;
       r.rate = r.n ? Math.round(r.d / r.n * 100) : 0; r.rateOk = r.n > 0 && r.d >= r.need;
-      // ✅ الشريحة بعدد الأوردرات اللي خدتها (من غير الملغي) ← البونص بيتحسبلها على طول
+      // ✅ الشريحة بعدد كل الأوردرات اللي خدتها في اليوم ← البونص بيتحسبلها على طول
       //    وبيتضاف في المرتب بس لما نسبة تسليمات اليوم تتحقق (60% أطفال / 40% إيطالي) — لو عدّى 12 يوم ومااتحققتش بيتشال
-      r.on = r.n - r.c; r.tier = tierOf(r.on); r.pot = r.tier; r.payOk = r.rateOk;
+      r.on = r.n; r.tier = tierOf(r.on);   // 📦 الشريحة بكل أوردرات اليوم (الملغي محسوب) بطلب صاحب الشغل
+      r.pot = r.tier; r.payOk = r.rateOk;
       r.old = r.day < cairoDay(Date.now() - 12 * 864e5);
       r.won = r.tier && (r.rateOk || !r.old) ? r.tier : null; r.lost = r.tier && !r.won ? r.tier : null; r.aw = B.aw[r.uid + '|' + r.day] || null;
       const man = MANUAL.find(m => m.day === r.day && m.who.test(B.names[r.uid] || ''));
