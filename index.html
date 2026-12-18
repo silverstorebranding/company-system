@@ -15864,7 +15864,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     // اللي لسه مفتوح عند خدمة العملاء مايتبعتش تاني (واللي اتصلّح ولسه بايظ يتبعت تاني عادي)
     const openM = new Map((U.list || []).filter(u => u.status === 'open').map(u => [u.row_key, u]));
     const before = rows.length;
-    rows = rows.filter(r => r && !r.serial);
+    rows = rows.filter(r => r && !r.serial && !urgWait(r));   // اللي اتصلّح ومستني الضم مايتبعتش تاني
     rows.forEach(r => { const u = openM.get(urgKey(r)); if(u) r.urgent = u; });
     rows = rows.filter(r => !(r.urgent && r.urgent.status === 'open'));
     if(!rows.length){ U.sending = false; draw(); return flash(before ? '✅ الأوردرات دي اتبعتت لخدمة العملاء قبل كده — مستنيين يتصلّحوا.' : 'مفيش أوردرات تتبعت.', !before); }
@@ -17085,7 +17085,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   function topFixBar(){
     if(S.src !== 'all' && !(S.rows && S.rows.length)) return '';
     const lock = upLocked(), rows = S.rows || [];
-    const probs = rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r));
+    const probs = rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r) && !urgWait(r));   // ✅ اللي خدمة العملاء صلّحته (مستني 🏆 ضم) مش بايظ
     const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length, waitN = probs.filter(r => r.urgent && r.urgent.status === 'open').length;
     const fixN = probs.filter(r => urgWait(r)).length;
     // كام أرخص هيتمسح: كل رقم متكرر بيفضل منه الأغلى بس
@@ -17530,7 +17530,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-urgone]').forEach(b => b.onclick = () => sendUrgent([S.rows[Number(b.dataset.urgone)]]));
     if($('sqOwnAll')) $('sqOwnAll').onclick = () => sendToOwners(S.rows.filter(r => !r.serial && sqBad(r) && !r.forceOk));
     document.querySelectorAll('[data-sqown]').forEach(b => b.onclick = () => sendToOwners([S.rows[Number(b.dataset.sqown)]]));
-    if($('urgAll')) $('urgAll').onclick = () => sendUrgent(S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r)));
+    if($('urgAll')) $('urgAll').onclick = () => sendUrgent(S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r) && !urgWait(r)));
     if($('urgTo')) $('urgTo').onchange = e => { S.urgPick.to = e.target.value; };
     if($('urgNote')) $('urgNote').oninput = e => { S.urgPick.note = e.target.value; };
     if($('urgSend')) $('urgSend').onclick = confirmUrgent;
