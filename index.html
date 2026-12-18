@@ -17113,6 +17113,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">📊 حصيلة النهارده مع خدمة العملاء</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">${box('📤', 'اتبعت', n, '#2b6cb0')}${box('✅', 'اتصلّح', f, '#2f7d55')}${box('⏳', 'لسه مستني', o, '#c05621')}${x ? box('❌', 'ماتصلحش', x, '#b03a2e') : ''}</div>
       <div style="height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin:8px 0 4px"><i style="display:block;height:100%;width:${pct}%;background:#2f7d55"></i></div>
+      ${f ? (() => { const w = Math.min(f, (S.rows || []).filter(r => !r.serial && urgWait(r)).length); return `<div style="font-size:12px;color:#2f7d55;font-weight:700;margin-top:4px">✅ من الـ ${ar(f)} اللي اتصلّحوا: ${w ? `🏆 <b>${ar(w)}</b> مستنيين الضم · ` : ''}☑️ <b>${ar(f - w)}</b> اتضموا للشيت أو اترفعوا</div>`; })() : ''}
       <div style="font-size:12px;color:var(--muted)">${ar(pct)}% اتصلّح${T.fixed.length ? ' · آخر تصليح ' + tm(T.fixed.map(u => u.done_at).filter(Boolean).sort().pop()) : ''} · بيتحدّث لوحده</div>
       ${o ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#c05621">⏳ اللي لسه مستني يتصلّح (${ar(o)})</summary>${T.open.map(u => row(u)).join('')}</details>` : ''}
       ${x ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#b03a2e">❌ ماتصلحش (${ar(x)})</summary>${T.failed.map(u => row(u, u.fail_reason ? `<br><small>السبب: ${esc(u.fail_reason)}${u.done_by_name ? ' — ' + esc(u.done_by_name) : ''}</small>` : '')).join('')}</details>` : ''}
@@ -17123,7 +17124,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const lock = upLocked(), rows = S.rows || [];
     const probs = rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r) && !urgWait(r));   // ✅ اللي خدمة العملاء صلّحته (مستني 🏆 ضم) مش بايظ
     const urgN = probs.filter(r => !r.urgent || r.urgent.status !== 'open').length, waitN = probs.filter(r => r.urgent && r.urgent.status === 'open').length;
-    const fixN = probs.filter(r => urgWait(r)).length;
+    const fixN = rows.filter(r => !r.serial && urgWait(r)).length;   // ⚠️ probs مابقاش فيها urgWait — فلازم نعدّهم من كل الصفوف
     // كام أرخص هيتمسح: كل رقم متكرر بيفضل منه الأغلى بس
     const grp = {}; rows.filter(r => !r.serial && !r.dupLoserOf).forEach(r => { const p = phoneOf(r.phone); if(p) grp[p] = (grp[p] || 0) + 1; });
     const dupN = Object.values(grp).reduce((a, n) => a + (n > 1 ? n - 1 : 0), 0) + rows.filter(r => r.dupLoserOf && !r.serial).length;
