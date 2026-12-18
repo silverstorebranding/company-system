@@ -15799,8 +15799,24 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   const rowData = r => ({ name:r.name, phone:phoneOf(r.phone), address:r.address, amount:r.amount, contents:contentsOf(r), city:r.city || '', note:r.note || '',
     srcKey:r.srcKey, seq:r.seq || null, xid:r.xid || null, sqAt:r.sqAt || null, sqId:r.sqId || null, page:r.page || '', ref:r.ref || '', estatus:r.estatus || '', orderAt:r.orderAt || '', agent:r.agent || '',
     srcLabel: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey), qpNote: finalNote(r) || '' });
+  // 📊 حصيلة النهارده: اتبعت كام لخدمة العملاء · اتصلّح كام · لسه كام (بيتحدّث كل ٣٠ ثانية)
+  async function loadUrgToday(){
+    try{
+      const now = new Date(), day = now.toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+      const off = Date.parse(now.toLocaleString('en-US', { timeZone:'Africa/Cairo' })) - Date.parse(now.toLocaleString('en-US', { timeZone:'UTC' }));
+      const from = new Date(Date.parse(day + 'T00:00:00Z') - off).toISOString();
+      const { data, error } = await sbc().from('urgent_orders').select('id, row_key, status, created_at, done_at, done_by_name, assigned_name, from_name, problem, fail_reason, data').gte('created_at', from).order('created_at', { ascending:true }).limit(1000);
+      if(error) throw error;
+      const by = new Map();
+      (data || []).forEach(u => { const k = u.row_key || u.id, cur = by.get(k), dup = x => x.status === 'merged' && !x.done_at;
+        if(!cur || (dup(cur) && !dup(u)) || (!dup(u) && new Date(u.created_at) >= new Date(cur.created_at))) by.set(k, u); });
+      const L = [...by.values()];
+      U.today = { day, all:L, open:L.filter(u => u.status === 'open'), fixed:L.filter(u => u.status === 'done' || u.status === 'merged'), failed:L.filter(u => u.status === 'failed'), err:'' };
+    }catch(e){ U.today = { err: String(e.message || e) }; }
+  }
   async function loadUrgent(){
     try{ await loadUrgOk(); }catch(e){}
+    loadUrgToday().then(() => { try{ if(upRoute() === 'qp-upload' && !U.sending) draw(); }catch(x){} }).catch(() => {});
     const { data, error } = await sbc().from('urgent_orders').select('*').in('status', ['open', 'done']).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()).order('created_at', { ascending:false }).limit(500);
     if(error){ U.list = []; U.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); return; }
     U.list = data || []; U.missing = false;
@@ -17082,6 +17098,26 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       <div style="display:flex;gap:10px;flex-wrap:wrap">${box('🚀', QU ? 'اترفع على QP (كل الـ Pending)' : (QPT.err === 'nocreds' ? 'اترفع على QP (سجل الرفع)' : 'اترفع على QP'), QU || QPT.err ? Q.length : null, QU || QPT.err ? qv : null, '#2b6cb0')}${box('🛵', 'راح لمناديب الدفع المقدم', P ? P.length : null, P ? pv : null, '#8a4fb0')}${box('📦', 'الإجمالي', P ? Q.length + P.length : null, P ? qv + pv : null, '#2f7d55')}</div></div>`;
   }
   // 🔝 أزرار حل المشاكل فوق خالص (قبل ملخص النهارده): ابعت المشاكل · الأغلى فوق · ضم اللي اتعدّل في Squad
+  function urgTodayCard(){
+    const T = U.today; if(!T) return '';
+    if(T.err) return `<div style="font-size:12px;color:#b7791f">⚠️ مش قادر أجيب حصيلة النهارده: ${esc(T.err)}</div>`;
+    const n = T.all.length; if(!n) return `<div style="font-size:12.5px;color:var(--muted);padding:2px 4px">📊 النهارده لسه مابعتّش حاجة لخدمة العملاء.</div>`;
+    const f = T.fixed.length, o = T.open.length, x = T.failed.length, pct = Math.round(f / n * 100);
+    const ar = v => v.toLocaleString('ar-EG'), tm = v => v ? new Date(v).toLocaleTimeString('ar-EG', { timeZone:'Africa/Cairo', hour:'numeric', minute:'2-digit' }) : '';
+    const since = v => { const m = Math.round((Date.now() - new Date(v)) / 60000); return m < 60 ? ar(m) + ' د' : ar(Math.floor(m / 60)) + ' س ' + (m % 60 ? ar(m % 60) + ' د' : ''); };
+    const row = (u, extra) => { const d = u.data || {}; return `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--border);font-size:12.5px">
+      <span><b>${esc(d.name || '—')}</b> <span style="color:var(--muted)">${esc(d.phone || '')}</span><br><small style="color:#b03a2e">${esc(u.problem || '')}</small>${extra || ''}</span>
+      <small style="color:var(--muted);white-space:nowrap;text-align:left">اتبعت ${tm(u.created_at)}<br>${u.status === 'open' ? '⏳ من ' + since(u.created_at) : ''}</small></div>`; };
+    const box = (ic, l, v, c) => `<div style="flex:1;min-width:84px;text-align:center;background:#fff;border:1.5px solid ${c};border-radius:10px;padding:6px 4px"><div style="font-size:20px;font-weight:800;color:${c}">${ar(v)}</div><div style="font-size:11.5px;color:var(--muted)">${ic} ${l}</div></div>`;
+    return `<div style="border:1.5px solid #cfe0f5;background:#f5f9ff;border-radius:12px;padding:10px 12px;margin-top:2px">
+      <div style="font-weight:800;font-size:13.5px;margin-bottom:8px">📊 حصيلة النهارده مع خدمة العملاء</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${box('📤', 'اتبعت', n, '#2b6cb0')}${box('✅', 'اتصلّح', f, '#2f7d55')}${box('⏳', 'لسه مستني', o, '#c05621')}${x ? box('❌', 'ماتصلحش', x, '#b03a2e') : ''}</div>
+      <div style="height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden;margin:8px 0 4px"><i style="display:block;height:100%;width:${pct}%;background:#2f7d55"></i></div>
+      <div style="font-size:12px;color:var(--muted)">${ar(pct)}% اتصلّح${T.fixed.length ? ' · آخر تصليح ' + tm(T.fixed.map(u => u.done_at).filter(Boolean).sort().pop()) : ''} · بيتحدّث لوحده</div>
+      ${o ? `<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#c05621">⏳ اللي لسه مستني يتصلّح (${ar(o)})</summary>${T.open.map(u => row(u)).join('')}</details>` : ''}
+      ${x ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#b03a2e">❌ ماتصلحش (${ar(x)})</summary>${T.failed.map(u => row(u, u.fail_reason ? `<br><small>السبب: ${esc(u.fail_reason)}${u.done_by_name ? ' — ' + esc(u.done_by_name) : ''}</small>` : '')).join('')}</details>` : ''}
+    </div>`;
+  }
   function topFixBar(){
     if(S.src !== 'all' && !(S.rows && S.rows.length)) return '';
     const lock = upLocked(), rows = S.rows || [];
@@ -17101,6 +17137,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       ${U.sending ? `<button class="up-stk bad" disabled><span>⏳ بيبعت الأوردرات البايظة لخدمة العملاء...</span><b>…</b></button>`
         : !urgN && waitN ? `<button class="up-stk" disabled style="opacity:1;background:#eef8f1;border-color:#9fd3b4;color:#1f5f3a"><span>✅ الأوردرات البايظة راحت لخدمة العملاء — مستنيين يتصلّحوا</span><b>${waitN}</b></button>`
         : `<button class="up-stk bad" id="urgAll" ${!urgN || lock ? 'disabled' : ''}><span>🚨 ابعت الأوردرات البايظة لخدمة العملاء</span><b>${urgN}</b></button>${waitN ? `<div style="font-size:12.5px;color:#2f7d55;font-weight:700;margin-top:-2px">✅ ${waitN} اتبعتوا قبل كده ومستنيين يتصلّحوا (مش هيتبعتوا تاني)</div>` : ''}`}
+      ${urgTodayCard()}
     </div>`;
   }
   function todayUpBtn(){
