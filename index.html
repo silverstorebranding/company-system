@@ -13967,7 +13967,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const known = new Set(SOURCES.map(x => x.key).concat(['dream', 'socky', 'squad', 'restore']));
     const fresh = [...new Set(data.map(x => String(x.source || '').trim()).filter(k => /^[a-z0-9][a-z0-9-]{0,39}$/.test(k) && !known.has(k)))];
     if(!fresh.length) return;
-    const add = fresh.map(k => ({ key:k, label:'🏷️ ' + k, note:k, color:'#8a6d3b', auto:true, at:new Date().toISOString() }));
+    const add = fresh.map(k => ({ key:k, label:k === 'bunny-bot' ? '🤖 بوت ماسنجر' : '🏷️ ' + k, note:k, color:k === 'bunny-bot' ? '#0084ff' : '#8a6d3b', auto:true, at:new Date().toISOString() }));   // 🤖 أوردرات بوت الماسنجر بتيجي على bunny-bot
     const list = SOURCES.concat(add);
     try{ await saveSources(list); }catch(e){ SOURCES = list; }
     E.newLabels = (E.newLabels || []).concat(fresh);
