@@ -25637,7 +25637,7 @@ table.cs input{height:28px}
   const hasSec = (m, k) => Array.isArray(m.allowed_sections) && m.allowed_sections.includes(k);
   const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
   const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };
-  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير']].filter(Boolean);
+  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير'], prodOK() && ['lands', '#/new-products/landings', '✏️ تعديل لاندات']].filter(Boolean);
     return `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, h, l]) => `<a href="${h}" class="${k === act ? 'on' : ''}">${l}</a>`).join('') : ''}</div>`; };
   /* 📸 التصوير: لكل يوم لينك (فولدر الصور / الدرايف) — app_kv np_photo_<YYYY-MM> = { days:{ 'YYYY-MM-DD':{ link, by, at } } } */
   const isPhoto = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'photo';
@@ -25681,7 +25681,31 @@ table.cs input{height:28px}
           <span class="ph-m" data-phm="${d}">${esc(P.msg[d] || '')}</span></div>`; }).join('')}</div></div>`;
     return h;
   }
+  /* ✏️ تعديل لاندات: اللاندات اللي حملتها شغالة (من أدمن اللاندات) ← كل واحدة بزرار يفتح محرر جزء الطلب (الصور والأسامي والترتيب) */
+  const isLands = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'landings';
+  const LAND = 'https://dry-grass-6a70.bunnyandco11.workers.dev';
+  const LD = { list:null, err:'' };
+  async function loadLands(){
+    LD.err = ''; LD.list = null; draw();
+    try{ const r = await fetch(LAND + '/api/catalog?active=1', { cache:'no-store' }); const j = await r.json(); if(!r.ok) throw new Error(j.error || r.status); LD.list = j.list || []; }
+    catch(e){ LD.err = 'مقدرتش أجيب اللاندات: ' + (e.message || e); LD.list = []; }
+    draw();
+  }
+  function landsView(){
+    let h = window.npTabs('lands') + `<div class="pagehead"><h1>✏️ تعديل لاندات</h1><p>اللاندات اللي الحملة شغالة عليها بس — دوسي ✏️ عدّلي عشان تغيّري صور التصميمات اللي في جزء الطلب وأساميها وترتيبها، أو تشيلي اللي خلص من المخزن.</p></div>`;
+    if(LD.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(LD.err)}</div>`;
+    if(!LD.list) return h + `<div class="card">⏳ بيحمّل...</div>`;
+    if(!LD.list.length) return h + `<div class="card">مفيش لاندات حملتها شغالة دلوقتي.</div>`;
+    const dT = v => v ? new Date(v).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '';
+    return h + `<div class="ld-grid">${LD.list.map(x => { const img = /^https?:/.test(x.img) ? x.img : LAND + (x.img.startsWith('/') ? '' : '/') + x.img;
+      return `<div class="ld-card"><img src="${esc(img)}" alt="" loading="lazy"><div class="ld-b"><b>${esc(x.name)}</b>
+        <small>🧩 ${ar(x.n)} تصميم · ${x.custom ? `🟢 متعدّلة${x.at ? ' · ' + esc(dT(x.at)) : ''}` : '⚪ التصميمات الأصلية'}</small>
+        <div class="ld-a"><a class="ph-b save" href="${LAND}/edit?lp=${encodeURIComponent(x.key)}" target="_blank" rel="noopener">✏️ عدّلي</a><a class="ph-b open" href="${LAND}${esc(x.path)}" target="_blank" rel="noopener">👁️ افتحي اللاندينج</a></div></div></div>`; }).join('')}</div>
+      <style>.ld-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.ld-card{background:var(--card,#fff);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+      .ld-card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#f3ede4}.ld-b{padding:10px 12px;display:flex;flex-direction:column;gap:6px}.ld-b small{color:var(--muted)}.ld-a{display:flex;gap:6px;flex-wrap:wrap}.ld-a a{text-decoration:none}</style>`;
+  }
   async function load(){
+    if(isLands()) return loadLands();
     if(isPhoto()) return loadPhoto();
     S.busy = true; S.err = ''; draw();
     try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', kvKey(S.month)).maybeSingle(); if(error) throw error;
@@ -25739,6 +25763,7 @@ table.cs input{height:28px}
   }
   function draw(){
     if(!isNP()) return; const main = document.getElementById('main'); if(!main) return;
+    if(isLands()){ main.innerHTML = landsView(); return; }
     if(isPhoto()){ main.innerHTML = photoView();
       main.querySelectorAll('[data-phl]').forEach(i => { i.oninput = () => { P.edit[i.dataset.phl] = i.value; }; i.onkeydown = e => { if(e.key === 'Enter') savePhoto(i.dataset.phl); }; });
       main.querySelectorAll('[data-phs]').forEach(b => b.onclick = () => savePhoto(b.dataset.phs));
