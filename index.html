@@ -8496,7 +8496,7 @@ table.pr tr.out td{background:#fff5f4}
         <div class="inv-kpi"><div class="n">${fmtN(all.filter(i => Number(i.qty) > 0).length)}</div><div class="l">أصناف موجودة</div></div>
         <div class="inv-kpi ${all.some(i => Number(i.qty) <= 0) ? 'warn' : ''}"><div class="n">${fmtN(all.filter(i => Number(i.qty) <= 0).length)}</div><div class="l">أصناف خلصت</div></div></div>
       <div class="card"><div class="inv-bar"><input type="search" id="invNQ" class="inv-in" placeholder="🔍 دوّر على صنف..." value="${esc(S.nq)}">
-        <button class="inv-btn pri" data-act="camcount" ${S.busy ? 'disabled' : ''}>📷 صوّر ورقة الجرد</button>${window.XLSX ? '<button class="inv-btn" data-act="xlsx">⬇️ Excel</button>' : ''}<button class="inv-btn" data-act="reload">🔄 تحديث</button></div>
+        ${window.SheetCam && window.SheetCam.on ? `<button class="inv-btn pri" data-act="camcount" ${S.busy ? 'disabled' : ''}>📷 صوّر ورقة الجرد</button>` : ''}${window.XLSX ? '<button class="inv-btn" data-act="xlsx">⬇️ Excel</button>' : ''}<button class="inv-btn" data-act="reload">🔄 تحديث</button></div>
       <div class="tablewrap" style="max-height:620px;overflow-y:auto"><table class="pr">
         <tr><th>الصنف</th><th>الموجود</th><th>📥 آخر إدخال</th><th>📤 آخر إخراج</th></tr>
         ${list.map(i => { const o = L ? (L[i.id] || {}) : null, z = Number(i.qty || 0) <= 0; return `<tr class="${z ? 'out' : ''}">
@@ -19228,6 +19228,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 <script>
 /* 📷 تصوير ورق المخزن ← تفريغ الأعداد بالذكاء الاصطناعي (بوت باني) + حفظ صورة الورقة */
 window.SheetCam = (function(){
+  const ON = false;   // ⛔ متوقف لحد ما يتقرر (القراية بتتكلف من رصيد Claude)
   const API = 'https://bunny-bot.bunnyandco11.workers.dev';
   function pick(){ return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
     i.onchange = () => res(i.files && i.files[0] || null); window.addEventListener('focus', () => setTimeout(() => { if(!i.files || !i.files.length) res(null); }, 1500), { once:true }); i.click(); }); }
@@ -19251,7 +19252,7 @@ window.SheetCam = (function(){
       return j;
     }catch(e){ return { error: 'ماقدرناش نبعت الصورة: ' + e.message }; }
   }
-  return { read, img: id => API + '/sheet-img/' + id };
+  return { on: ON, read, img: id => API + '/sheet-img/' + id };
 })();
 </script>
 <script>
@@ -19455,7 +19456,7 @@ window.SheetCam = (function(){
     let h = `<a href="#/dept/warehouse" style="display:inline-block;margin-bottom:8px;font-weight:700;text-decoration:none">→ رجوع للمخزن</a><div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
     if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
     h += `<div class="ish-bar"><select id="ishBrand">${BRANDS.map(b => `<option value="${b.k}" ${S.brand === b.k ? 'selected' : ''}>${b.n}</option>`).join('')}</select>
-      <input type="date" id="ishDay" value="${S.day}"><input type="search" id="ishF" placeholder="🔍 دوّري على شكل..." value="${esc(S.f)}" style="flex:1;min-width:160px"><button class="ish-btn" data-ish="print" title="ورقة فاضية بكل الأشكال والمقاسات تتكتب بالإيد">🖨️ اطبع ورقة فاضية</button><button class="ish-btn ok" data-ish="cam" ${S.busy ? 'disabled' : ''} title="صوّري الورقة المكتوبة والسيستم يفرّغ الأعداد">📷 صوّري الورقة</button></div>`;
+      <input type="date" id="ishDay" value="${S.day}"><input type="search" id="ishF" placeholder="🔍 دوّري على شكل..." value="${esc(S.f)}" style="flex:1;min-width:160px"><button class="ish-btn" data-ish="print" title="ورقة فاضية بكل الأشكال والمقاسات تتكتب بالإيد">🖨️ اطبع ورقة فاضية</button>${window.SheetCam && window.SheetCam.on ? `<button class="ish-btn ok" data-ish="cam" ${S.busy ? 'disabled' : ''} title="صوّري الورقة المكتوبة والسيستم يفرّغ الأعداد">📷 صوّري الورقة</button>` : ''}</div>`;
     if(canMerge) h += `<div class="ish-tabs"><button class="${S.tab === 'mine' ? 'on' : ''}" data-ishtab="mine">✍️ اللي هكتبه أنا</button><button class="${S.tab === 'all' ? 'on' : ''}" data-ishtab="all">🔀 دمج كل ${C.k === 'pickup' ? 'البيكب' : 'الشيتات'}</button></div>`;
     if(!S.items) return h + '<p style="color:var(--muted)">⏳ بيحمّل أصناف المخزن...</p>';
     if(S.tab === 'all' && canMerge){
