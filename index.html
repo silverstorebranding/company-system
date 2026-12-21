@@ -19379,7 +19379,52 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       if(OB && OB.explain) x = OB.explain(t > 0 && window.piecesStrip ? window.piecesStrip(c) : c, price, 'kidzzly') || x;
       if(t > 0) x = { ...x, n:t }; }catch(e){}
     const sizes = {}; Object.entries(x.sizes || {}).forEach(([k, v]) => { const n = v === '؟' ? 0 : (+v || 0); if(n) sizes[k] = n; });
-    return { brand:brand || '؟', kids, n:+x.n || 0, sizes, odd:!!((x.unknown || []).length) };
+    return { brand:brand || '؟', kids, n:+x.n || 0, sizes, odd:!!((x.unknown || []).length), L: kids ? rsLines(c) : [] };
+  }
+  // ✂️ كل سطر في المحتوى ← { شكل, مقاس, عدد }  (مثلا "كتكوت — مقاس 3 × 2" / "طقم كتكوت سن 3 عدد 2")
+  const enD = t => String(t || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  function rsLines(c){
+    if(window.piecesStrip) c = window.piecesStrip(c);
+    const out = [];
+    enD(c).split(/\n|\+|،|,|\|/).map(t => t.trim()).filter(Boolean).forEach(seg => {
+      let t = ' ' + seg + ' ', qty = 1, size = '', m;
+      if((m = t.match(/[×xX*]\s*(\d{1,2})\s/)) || (m = t.match(/عدد\s*[:：]?\s*(\d{1,2})/)) || (m = t.match(/\s(\d{1,2})\s*(?:طقم|اطقم|أطقم|قطع|قطعه|قطعة|حته|حتة)/))){ qty = +m[1] || 1; t = t.replace(m[0], ' '); }
+      if((m = t.match(/(?:مقاس|المقاس|سن|السن|size)\s*[:：]?\s*(\d{1,2}(?:\s*[-\/]\s*\d{1,2})?)/i)) || (m = t.match(/(\d{1,2})\s*(?:سنين|سنه|سنة|سنوات|سنتين|years?|y\s)/i))){ size = m[1].replace(/\s/g, ''); t = t.replace(m[0], ' '); }
+      if(!size && (m = t.match(/\s(\d{1,2}(?:\s*[-\/]\s*\d{1,2})?)\s*$/))){ size = m[1].replace(/\s/g, ''); t = t.replace(m[0], ' '); }
+      const design = t.replace(/طقم|اطقم|أطقم|دفايه|دفاية|بيجامه|بيجامة|اطفال|أطفال|الشكل|شكل|اللون|لون|عدد القطع|[—–\-:：()]/g, ' ').replace(/\s+/g, ' ').trim();
+      if(!design && !size) return;
+      out.push({ d:design, z:size, q:qty });
+    });
+    return out;
+  }
+  // 🔗 الشكل المكتوب في الأوردر ← أقرب شكل في المخزن (الماركة + الشكل)
+  function rsMatch(text){
+    const n = normQ0(text); if(!n) return null;
+    let best = null;
+    (S.items || []).forEach(i => { const d = normQ0(i.d); if(!d) return;
+      const sc = n === d ? 1000 : n.includes(d) ? d.length : d.includes(n) ? n.length - 1 : 0;
+      if(sc && (!best || sc > best.sc)) best = { b:i.b, d:i.d, sc }; });
+    return best;
+  }
+  const normQ0 = t => String(t || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  // 📊 تجميع كل البوالص: شكل × مقاس
+  function rsAgg(){
+    const M = {}, unk = [];
+    (S.rs || []).filter(x => x.kids).forEach(x => (x.L || rsLines(x.c || '')).forEach(l => {
+      const hit = rsMatch(l.d), key = hit ? hit.b + '|' + hit.d : '?|' + l.d;
+      const r = M[key] = M[key] || { b:hit ? hit.b : '', d:hit ? hit.d : l.d, hit:!!hit, z:{} };
+      const z = l.z || '؟'; r.z[z] = (r.z[z] || 0) + l.q;
+      if(!hit || !l.z) unk.push({ s:x.s, l });
+    }));
+    return { rows:Object.values(M).sort((a, b) => (b.hit - a.hit) || (a.b + a.d).localeCompare(b.b + b.d, 'ar')), unk };
+  }
+  function rsFill(){
+    const A = rsAgg(); let n = 0;
+    A.rows.filter(r => r.hit).forEach(r => Object.entries(r.z).forEach(([z, q]) => { if(z === '؟') return;
+      const it = (S.items || []).find(i => i.b === r.b && i.d === r.d && String(i.z) === String(z)), id = it ? it.id : 'v:' + r.b + '|' + r.d + '|' + z;
+      S.q[id] = String(num(S.q[id]) + q); n += q; }));
+    if(!n) return flash('مفيش أعداد متطابقة تتحط في الشيت.', true);
+    S.dirty = true; flash(`✅ اتحط ${fmt(n)} قطعة في الشيت تحت — راجعيها ودوسي 💾 حفظ.`);
   }
   async function rsCode(raw){
     const sr = (String(raw).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d{6,12}/) || [])[0];
@@ -19406,6 +19451,15 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       <h3 style="margin:0">↩️ بوالص المرتجعات — ${S.day}</h3><button class="ish-btn ok" data-ish="rscan">📷 صوّري بوليصة مرتجع</button></div>
       <p style="margin:8px 0">📦 <b>${fmt(L.length)}</b> بوليصة · 🧸 أطفال: <b>${fmt(K.length)}</b> بوليصة = <b style="font-size:17px">${fmt(pcs)}</b> قطعة${O.length ? ` · غير أطفال (إيطالي وغيره): ${fmt(O.length)} بوليصة` : ''}${E.length ? ` · <span class="ish-warn">⚠️ ${fmt(E.length)} مالقيناهاش</span>` : ''}</p>
       ${szs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${szs.map(k => `<span style="padding:5px 10px;border:1px solid var(--line);border-radius:16px;font-size:13.5px">مقاس ${esc(k)}: <b>${fmt(sz[k])}</b></span>`).join('')}</div>` : ''}`;
+    const A = rsAgg();
+    if(A.rows.length){
+      const zs = [...new Set(A.rows.flatMap(r => Object.keys(r.z)))].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999));
+      h += `<div class="tablewrap" style="max-height:420px;overflow:auto;margin:6px 0 10px"><table class="pr"><tr><th style="text-align:right">الشكل</th>${zs.map(z => `<th>${z === '؟' ? 'مقاس ؟' : 'مقاس ' + esc(z)}</th>`).join('')}<th>المجموع</th></tr>
+        ${A.rows.map(r => { const t = Object.values(r.z).reduce((a, n) => a + n, 0); return `<tr${r.hit ? '' : ' style="background:#fff8e6"'}><td class="lbl" style="text-align:right">${r.hit ? '<small style="color:var(--muted)">' + esc(r.b) + ' — </small>' + esc(r.d) : '❓ ' + esc(r.d)}</td>${zs.map(z => `<td>${r.z[z] ? '<b>' + fmt(r.z[z]) + '</b>' : ''}</td>`).join('')}<td><b>${fmt(t)}</b></td></tr>`; }).join('')}
+      </table></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button class="ish-btn ok" data-ish="rsfill">⬇️ حطّي الأعداد دي في الشيت</button>
+        <span style="font-size:12.5px;color:var(--muted)">بيتحط بس اللي الشكل بتاعه اتعرف والمقاس مكتوب. ${A.unk.length ? `<b style="color:#b3423a">${fmt(A.unk.length)} سطر</b> (❓ أو مقاس ؟) اكتبيهم بإيدك.` : ''}</span></div>`;
+    }
     if(L.length) h += `<details><summary style="cursor:pointer;font-weight:700">📋 البوالص (${fmt(L.length)})</summary><div class="tablewrap" style="max-height:360px;overflow:auto;margin-top:6px"><table class="pr">
       <tr><th>البوليصة</th><th>العميل</th><th>المحتوى</th><th>القطع</th><th>المقاسات</th><th></th></tr>
       ${L.map(x => `<tr${x.err ? ' style="background:#fdecea"' : !x.kids ? ' style="opacity:.6"' : x.odd || !x.n ? ' style="background:#fff8e6"' : ''}><td>${esc(x.s)}</td><td>${esc(x.name || '')}</td>
@@ -19465,6 +19519,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     main.querySelectorAll('[data-rsdel]').forEach(b => b.onclick = async () => { if(!confirm('تشيلي البوليصة ' + b.dataset.rsdel + ' من الليستة؟')) return; S.rs = (S.rs || []).filter(x => x.s !== b.dataset.rsdel); await rsSave(); draw(); });
     main.querySelectorAll('[data-ish]').forEach(b => b.onclick = async () => { const k = b.dataset.ish;
       if(k === 'postall'){ if(S.dirty && !confirm('فيه أعداد مش محفوظة عندك — هتترحّل من غيرها. تكمل؟')) return; S.all = null; await loadAll(); await post(); return; }
+      if(k === 'rsfill') return rsFill();
       if(k === 'rscan'){ if(!window.BarScan) return flash('قارئ الباركود مش متحمّل، اعملي Refresh.', true); window.BarScan.open({ title:'↩️ صوّري بوالص المرتجعات', continuous:true, onCode:rsCode }); return; }
       if(k === 'print') printBlank(); else if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
   }
