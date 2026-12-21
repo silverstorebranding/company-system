@@ -573,6 +573,7 @@ body:has(#vaBanner){padding-top:38px}
       <a class="navlink" href="#/qp-delete">📷 البوالص</a>
       <a class="navlink" href="#/pickup">📦 مراجعة البيكب</a>
       <a class="navlink" href="#/dept/warehouse">🏬 المخزن</a>
+      <a class="navlink" href="#/firefighting">🧯 Firefighting</a>
     </div>
     <div class="grp"><div class="grp-title">المالية</div>
       <a class="navlink" href="#/where">📍 احنا فين؟</a>
@@ -7743,7 +7744,7 @@ async function exportToSheet(btn) {
   const allowedSet = () => new Set((me && me.allowed_sections) || []);
 
   // الصفحات اللي بتفتح لكل الحسابات من غير صلاحية
-  const ALWAYS_OPEN = new Set(['inv-pickup','inbox','urgent','team','my-salary','attendance','order-issues','order-edit','delivery-rates']);
+  const ALWAYS_OPEN = new Set(['firefighting','inv-pickup','inbox','urgent','team','my-salary','attendance','order-issues','order-edit','delivery-rates']);
   // 📢 حساب صلاحياته إعلانات بس (📢 الإعلانات و/أو 📊 Ads Meta)
   const ADS_KEYS = new Set(['ads','meta_ads']);
   const adsOnly = () => { if(!me || me.is_admin) return false; const al = [...allowedSet()]; return al.length > 0 && al.every(k => ADS_KEYS.has(k)); };
@@ -7755,7 +7756,7 @@ async function exportToSheet(btn) {
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
     // 📢 حساب الإعلانات بس (ميديا باير): مايشوفش الصفحات المفتوحة للكل — الإعلانات وبس
     if(adsOnly() && ALWAYS_OPEN.has(r)) return false;
-    if(r === 'inv-pickup') return true;   // 📤 بيكب المخزن: كل البنات
+    if(r === 'inv-pickup' || r === 'firefighting') return true;   // 📤 بيكب المخزن + 🧯 Firefighting: كل البنات
     if(r === 'inbox' || r === 'urgent' || r === 'team' || r === 'my-salary' || r === 'attendance' || r === 'order-issues' || r === 'order-edit' || r === 'delivery-rates') return true; // 📨 الرسايل والمهام و 🚨 الأوردرات العاجلة مفتوحين لكل الناس
     if((r === 'new-products' || r === 'ersal-focus') && /سمي|سومي|somay|sumay|somai|sumai|somia|sumia|somya|sumya/i.test(String(me.full_name || '') + ' ' + String(me.username || ''))) return true;   // 🛍️ المنتجات الجديدة + 📨 إرسال فوكس: سمية والأدمن
     if(r === 'new-products' && allowedSet().has('ersal_focus')) return true;   // اللي معاه إرسال فوكس بيدخل من نفس القسم (تبويب إرسال فوكس)
@@ -8218,6 +8219,10 @@ async function exportToSheet(btn) {
 <style id="inv-style">
 /* ===== 🏬 المخزن ===== */
 .inv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.inv4{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
+.inv4 a,.inv4 button{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;padding:18px 10px;border-radius:14px;background:var(--sc);color:#fff;border:3px solid transparent;font-family:inherit;cursor:pointer;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.inv4 .i{font-size:30px;line-height:1}.inv4 b{font-size:18px}.inv4 small{font-size:12.5px;opacity:.85}
+.inv4 a:hover,.inv4 button:hover{filter:brightness(1.08)}.inv4 button.on{border-color:var(--ink)}
 .inv-sheets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .inv-sheets a{display:block;text-align:center;padding:14px 10px;border-radius:12px;background:var(--sc);color:#fff;font-weight:800;font-size:17px;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .inv-sheets a:hover{filter:brightness(1.08)}
@@ -8326,7 +8331,7 @@ table.pr tr.out td{background:#fff5f4}
     });
   }
 
-  let S = { tab:'stock', items:null, moves:null, loading:false, busy:false, err:'', msg:'', q:'', mq:'',
+  let S = { tab:'now', adv:false, last:null, lastBrand:'', lastLoading:false, nq:'', items:null, moves:null, loading:false, busy:false, err:'', msg:'', q:'', mq:'',
             lines:[{ item:'', qty:'' }], note:'', countNote:'', count:{}, editing:null,
             showLow:false, req:{}, src:'purchase', resetMode:'moves', resetTxt:'',
             day: ymd(new Date()), dayData:null, dayLoading:false, dayErr:'', dayNote:'',
@@ -8373,7 +8378,7 @@ table.pr tr.out td{background:#fff5f4}
       S.err = /does not exist|relation|schema cache|Could not find/i.test(e.message)
         ? 'جداول المخزن لسه مش موجودة في Supabase — لازم كود الـ SQL يتشغّل الأول.'
         : 'مقدرناش نجيب بيانات المخزن: ' + e.message;
-    } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; if(S.tab === 'day') setTimeout(loadDay, 0); try{ U.cnt = null; }catch(e){} }
+    } else { S.items = a.data || []; S.moves = b.data || []; S.dayData = null; S.lastBrand = ''; if(S.tab === 'day') setTimeout(loadDay, 0); try{ U.cnt = null; }catch(e){} }
     draw();
     // (جرد الورقة الأول اتضاف خلاص — مابقاش بيتضاف لوحده لو المخزن فاضي، عشان التصفير يفضل صفر)
     // 💰 سعر القطعة الافتراضي لـ Kidzzly (110 ج) للأصناف اللي مالهاش سعر
@@ -8429,21 +8434,65 @@ table.pr tr.out td{background:#fff5f4}
     if(fid){ const n = document.getElementById(fid); if(n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } }
   }
 
+  /* 🏬 المخزن = ٤ زراير بس: بيكب · بضاعة جديدة · مرتجعات · المخزن الحالي (والباقي أدوات أدمن مستخبية) */
+  const canGo = r => !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/' + r);
+  function main4(){
+    const B4 = [['inv-pickup', '📤', 'إخراج بيكب', 'اللي خرج النهارده للشحن', '#b3423a'], ['inv-new', '🆕', 'إدخال بضاعة جديدة', 'اللي وصل من المورد', '#2f7d55'],
+                ['inv-returns', '↩️', 'إدخال مرتجعات', 'اللي رجع من العملا', '#2b6cb0']].filter(x => canGo(x[0]));
+    return `<div class="inv4">${B4.map(([r, i, l, d, c]) => `<a href="#/${r}" data-sheet="${r}" style="--sc:${c}"><span class="i">${i}</span><b>${l}</b><small>${d}</small></a>`).join('')}
+      <button type="button" data-tab="now" class="${S.tab === 'now' && !S.adv ? 'on' : ''}" style="--sc:#6b4f2a"><span class="i">📦</span><b>المخزن الحالي</b><small>الموجود + آخر إدخال وإخراج</small></button></div>`;
+  }
+  async function loadLast(){
+    if(!sb() || S.lastLoading) return;
+    S.lastLoading = true; const br = S.brand, L = {};
+    try{
+      for(let off = 0; off < 20000; off += 1000){
+        const { data, error } = await sb().from('inv_moves').select('item_id, kind, created_at, inv_items!inner(brand)').eq('inv_items.brand', br)
+          .in('kind', ['in', 'out']).order('created_at', { ascending:false }).range(off, off + 999);
+        if(error) throw error;
+        (data || []).forEach(m => { const o = L[m.item_id] || (L[m.item_id] = {}); if(!o[m.kind]) o[m.kind] = m.created_at; });
+        if(!data || data.length < 1000) break;
+      }
+      if(S.brand === br){ S.last = L; S.lastBrand = br; }
+    }catch(e){ S.last = {}; S.lastBrand = br; S.lastErr = e.message; }
+    S.lastLoading = false; draw();
+  }
+  function vNow(){
+    if(S.lastBrand !== S.brand && !S.lastLoading) setTimeout(loadLast, 0);
+    const dt = t => { if(!t) return '<span style="color:var(--muted)">—</span>'; const d = new Date(t), days = Math.floor((Date.now() - d) / 864e5);
+      return d.toLocaleDateString('ar-EG', { day:'numeric', month:'short' }) + ` <span style="color:var(--muted);font-size:12px">(${days <= 0 ? 'النهارده' : days === 1 ? 'امبارح' : 'من ' + fmtN(days) + ' يوم'})</span>`; };
+    const q = normQ(S.nq), all = active();
+    const list = all.filter(i => !q || q.split(' ').every(w => normQ([i.name, i.sku, i.category].join(' ')).includes(w)));
+    const pcs = all.reduce((a, i) => a + Number(i.qty || 0), 0), L = S.lastBrand === S.brand ? S.last : null;
+    return `<div class="inv-kpis"><div class="inv-kpi"><div class="n">${fmtN(pcs)}</div><div class="l">إجمالي القطع في المخزن</div></div>
+        <div class="inv-kpi"><div class="n">${fmtN(all.filter(i => Number(i.qty) > 0).length)}</div><div class="l">أصناف موجودة</div></div>
+        <div class="inv-kpi ${all.some(i => Number(i.qty) <= 0) ? 'warn' : ''}"><div class="n">${fmtN(all.filter(i => Number(i.qty) <= 0).length)}</div><div class="l">أصناف خلصت</div></div></div>
+      <div class="card"><div class="inv-bar"><input type="search" id="invNQ" class="inv-in" placeholder="🔍 دوّر على صنف..." value="${esc(S.nq)}">
+        ${window.XLSX ? '<button class="inv-btn" data-act="xlsx">⬇️ Excel</button>' : ''}<button class="inv-btn" data-act="reload">🔄 تحديث</button></div>
+      <div class="tablewrap" style="max-height:620px;overflow-y:auto"><table class="pr">
+        <tr><th>الصنف</th><th>الموجود</th><th>📥 آخر إدخال</th><th>📤 آخر إخراج</th></tr>
+        ${list.map(i => { const o = L ? (L[i.id] || {}) : null, z = Number(i.qty || 0) <= 0; return `<tr class="${z ? 'out' : ''}">
+          <td class="lbl">${esc(i.name)}</td><td class="num">${fmtN(i.qty)}${z ? ' <span class="inv-tag out">خلص</span>' : ''}</td>
+          <td>${o ? dt(o.in) : '⏳'}</td><td>${o ? dt(o.out) : '⏳'}</td></tr>`; }).join('') || '<tr><td colspan="4" class="none">مفيش نتايج.</td></tr>'}
+      </table></div></div>`;
+  }
   function view(){
     const tabs = me().is_admin ? [...TABS, ['admin', '🧹 تصفير ونسخة احتياطية']] : TABS;
-    if(S.tab === 'admin' && !me().is_admin) S.tab = 'stock';
+    if(S.tab === 'admin' && !me().is_admin) S.tab = 'now';
+    if(!me().is_admin) S.adv = false;
+    if(!S.adv && S.tab !== 'now') S.tab = 'now';
     const B = curBrand();
     let h = `<div class="acb-bar">${INV_BRANDS.map(b => `<button type="button" class="${S.brand === b.key ? 'on' : ''}" style="--bc:${b.color}" data-invbrand="${b.key}">${b.icon} مخزن ${b.name}</button>`).join('')}</div>
-      <div class="pagehead"><h1>🏬 مخزن ${B.name} ${B.icon}</h1><p>إدخال وإخراج الأصناف، والمخزون الحالي، والجرد — كله متسجل باسم اللي عمله. كل براند ليه مخزنه لوحده.</p></div>
-      <div class="inv-sheets">${[['inv-pickup', '📤 البيكب', '#b3423a'], ['inv-returns', '↩️ المرتجعات', '#2b6cb0'], ['inv-new', '🆕 بضاعة جديدة', '#2f7d55']]
-        .filter(([r]) => !window.AuthGate || !window.AuthGate.canSee || window.AuthGate.canSee('#/' + r)).map(([r, l, c]) => `<a href="#/${r}" style="--sc:${c}">${l}</a>`).join('')}</div>
-      <div class="inv-tabs">${tabs.map(([k, l]) => `<button class="inv-tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}
-        <button class="inv-btn" data-act="reload" style="margin-inline-start:auto">🔄 تحديث</button></div>`;
+      <div class="pagehead"><h1>🏬 مخزن ${B.name} ${B.icon}</h1></div>` + main4()
+      + (me().is_admin ? `<div style="margin:-4px 0 12px;text-align:left"><button class="inv-btn sm" data-act="adv">${S.adv ? '✖ اقفل أدوات الأدمن' : '⚙️ أدوات الأدمن'}</button></div>` : '')
+      + (S.adv ? `<div class="inv-tabs">${tabs.map(([k, l]) => `<button class="inv-tab ${S.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}
+        <button class="inv-btn" data-act="reload" style="margin-inline-start:auto">🔄 تحديث</button></div>` : '');
     if(S.msg) h += `<div class="inv-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(S.err) return h + `<div class="inv-msg err">${esc(S.err)}</div>`;
     if(S.items === null) return h + `<div class="card"><p class="none">⏳ بيحمّل المخزن...</p></div>`;
     if(!S.items.length && S.tab !== 'items' && S.tab !== 'admin' && S.tab !== 'rep')
       return h + (S.brand === 'kidzzly' && S.tab === 'stock' ? vKidText() : '') + `<div class="card"><p class="none" style="margin-bottom:10px">لسه مفيش أصناف. ابدأ بإضافة الأصناف ورصيدها الحالي.</p><button class="inv-btn pri" data-tab="items">🏷️ ضيف أول صنف</button></div>`;
+    if(S.tab === 'now') return h + vNow();
     if(S.tab === 'stock' && S.brand === 'kidzzly'){ const pcs = active().reduce((a, i) => a + (Number(i.qty) || 0), 0); return h + vKidDash() + vKidText() + vKidMatrix() + vKidAfter(pcs) + (S.qpHide ? `<div style="margin:0 0 10px"><button class="inv-btn sm" data-act="qp-show">👁️ اظهر قطع QP</button></div>` : vKidQP()); }   // 🚚 قطع Kidzzly عند QP فوق المخزون
     return h + ({ stock:vStock, in:() => vMove('in'), out:() => vMove('out'), count:vCount, moves:vMoves, day:vDay, buy:vBuy, rep:vRep, items:vItems, admin:vAdmin, barcode:vBarcode }[S.tab])();
   }
@@ -9746,6 +9795,9 @@ th{background:#3d5553;color:#fff} td.r{text-align:right;font-weight:600} tr:nth-
   function wire(root){
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; S.msg = ''; S.editing = null; S.draft = null; draw(); if(S.tab === 'buy' && S.buy === null && !S.buyLoading) loadBuy(); if(S.tab === 'day' && !S.dayData && !S.dayLoading) loadDay(); if(S.tab === 'rep' && !S.rep && !repS.loading) loadRep(); });
     root.querySelectorAll('[data-invbrand]').forEach(b => b.onclick = () => setBrand(b.dataset.invbrand));
+    root.querySelectorAll('[data-sheet]').forEach(a => a.addEventListener('click', () => { try{ localStorage.setItem('ish_brand', S.brand); }catch(e){} }));
+    root.querySelectorAll('[data-act="adv"]').forEach(b => b.onclick = () => { S.adv = !S.adv; S.tab = S.adv ? 'stock' : 'now'; S.msg = ''; draw(); });
+    const nq = root.querySelector('#invNQ'); if(nq) nq.oninput = () => { S.nq = nq.value; draw(); };
     // 🖨️ تقارير الطباعة
     root.querySelectorAll('[data-reptype]').forEach(b => b.onclick = () => { repS.type = b.dataset.reptype; draw(); });
     const rd = root.querySelector('#repDay'); if(rd) rd.onchange = () => { repS.day = rd.value; S.rep = null; loadRep(); };
@@ -19355,7 +19407,9 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(cur()) mount(); };
-  window.addEventListener('hashchange', () => { if(cur()) setTimeout(mount, 0); });
+  window.addEventListener('hashchange', () => { if(!cur()) return;
+    try{ const b = localStorage.getItem('ish_brand'); if(b && b !== S.brand && !S.dirty && BRANDS.some(x => x.k === b)){ S.brand = b; S.mine = null; S.all = null; } }catch(e){}
+    setTimeout(mount, 0); });
   window.addEventListener('beforeunload', e => { if(cur() && S.dirty){ e.preventDefault(); e.returnValue = ''; } });
   const w = setInterval(() => { if(me().id && sb()){ clearInterval(w); if(cur()) mount(); } }, 700);
 })();
@@ -26353,5 +26407,42 @@ table.pr.np-t td.np-note{white-space:normal;text-align:right;font-size:11.5px;mi
 })();
 </script>
 
+
+<style>
+.ff4{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+.ff4 button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 10px;border-radius:14px;background:var(--fc);color:#fff;border:3px solid transparent;font-family:inherit;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.ff4 button .i{font-size:34px;line-height:1}.ff4 button b{font-size:18px}.ff4 button small{font-size:12.5px;opacity:.85}
+.ff4 button.on{border-color:var(--ink)}.ff4 button:hover{filter:brightness(1.08)}
+.ff-body{white-space:pre-wrap;line-height:1.9;font-size:15.5px}
+</style>
+<script>
+/* =====================================================================
+   🧯 Firefighting — مشاكلنا المتكررة وإزاي نحلها (لكل الناس)
+   كل مشكلة زرار، والخطوات جوّاها هتتكتب بعدين (TOPICS[].body)
+   ===================================================================== */
+(function(){
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isFF = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'firefighting';
+  const TOPICS = [
+    { k:'net', i:'🌐', t:'النت فاصل', d:'النت وقع أو بطيء', c:'#2b6cb0', body:'' },
+    { k:'printer', i:'🖨️', t:'مشاكل البرنتر', d:'مش بيطبع أو بيطبع غلط', c:'#6b4f2a', body:'' },
+    { k:'materials', i:'🧵', t:'مشاكل الخامات', d:'نقص أو عيب في الخامات', c:'#9a3b3b', body:'' }
+  ];
+  let open = '';
+  function draw(){
+    if(!isFF()) return;
+    const main = document.getElementById('main'); if(!main) return;
+    const T = TOPICS.find(x => x.k === open);
+    main.innerHTML = `<div class="pagehead"><h1>🧯 Firefighting</h1><p>لو حصلت مشكلة من دول، دوسي عليها وامشي على الخطوات.</p></div>
+      <div class="ff4">${TOPICS.map(x => `<button type="button" data-ff="${x.k}" class="${open === x.k ? 'on' : ''}" style="--fc:${x.c}"><span class="i">${x.i}</span><b>${esc(x.t)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>
+      ${T ? `<div class="card"><h3 style="margin-top:0">${T.i} ${esc(T.t)}</h3>${T.body ? `<div class="ff-body">${esc(T.body)}</div>` : '<p class="none">📝 لسه هنكتب الخطوات هنا.</p>'}</div>` : ''}`;
+    main.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { open = open === b.dataset.ff ? '' : b.dataset.ff; draw(); });
+  }
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); if(isFF()) draw(); };
+  window.addEventListener('hashchange', () => { if(isFF()) setTimeout(draw, 0); });
+  if(isFF()) setTimeout(draw, 0);
+})();
+</script>
 </body>
 </html>
