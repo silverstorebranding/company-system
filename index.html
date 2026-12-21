@@ -7854,7 +7854,7 @@ async function exportToSheet(btn) {
   });
   // أدمن أو حساب واخد كل الأقسام = يقدر يشوف أوردرات أي حد في الـ Squad
   const isFull = () => !!me && (me.is_admin || allSections().every(s => allowedSet().has(s.key)));
-  window.AuthGate = { logout, sb, me: () => me, realMe: () => realMe || me, openMenu: () => openMyMenu(), isFull, canSee: h => canSee(h), viewAs: id => viewAs(id), pickViewAs: () => pickViewAs() };
+  window.AuthGate = { logout, sb, me: () => me, realMe: () => (window.__viewAs ? me : (realMe || me)), /* 👁️ وقت "اتفرج كأنك" كل حاجة تتعرض بعيون الموظف */ openMenu: () => openMyMenu(), isFull, canSee: h => canSee(h), viewAs: id => viewAs(id), pickViewAs: () => pickViewAs() };
 
   function showWaiting(){
     const g = gate(`
