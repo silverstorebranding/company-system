@@ -15222,6 +15222,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     row.err = !api || !api.hasCreds() ? (e1 && !/not found|404|No .* matches/i.test(e1.message) ? e1.message + ' — ' : '') + 'مالقيتهاش (اعمل دخول QP من قسم 🚚 QP عشان أدوّر في كل الأوردرات)'
       : 'مش موجودة في QP';
   }
+  window.QPLookup = async s => { const r = { serial:String(s) }; await qpLookup(r); return r; };   // ↩️ مستخدمة في شيت المرتجعات
   /* 📂 شيت فيه أرقام بوالص → كلها تتضاف للليستة وتتجاب بياناتها من QP
      بيدوّر على عمود اسمه serial / رقم الشحنة / بوليصة، ولو مفيش بياخد أي خانة فيها رقم شحنة (6-9 أرقام) */
   async function importSerialSheet(file){
@@ -19359,6 +19360,61 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if(!any) return '<p style="color:var(--muted)">مفيش أعداد لسه.</p>';
     return h + '</table></div>';
   }
+  /* ↩️ بوالص المرتجعات: باركود البوليصة ← محتوى الأوردر من QP ← كام قطعة وأنهي مقاسات (ببلاش — من غير ذكاء اصطناعي)
+     الليستة متشاركة لكل البنات في اليوم: app_kv invret_scan:<يوم> */
+  const KIDS_B = ['kidzzly', 'bunny', 'rs kids'];
+  const rsKey = () => 'invret_scan:' + S.day;
+  async function rsLoad(){
+    if(S.rsDay === S.day && S.rs) return;
+    const { data } = await sb().from('app_kv').select('value').eq('key', rsKey()).maybeSingle();
+    S.rs = (data && data.value && data.value.list) || []; S.rsDay = S.day;
+  }
+  async function rsSave(){ await sb().from('app_kv').upsert({ key:rsKey(), value:{ list:S.rs }, updated_at:new Date().toISOString(), updated_by_name:me().full_name || me().username || '' }); }
+  function rsParse(q){
+    const c = String(q.shipment_contents || ''), price = q.total_amount || q.price || 0;
+    let brand = null; try{ brand = prGetBrand(q.notes); }catch(e){}
+    const kids = KIDS_B.includes(brand);
+    let x = { n:0, sizes:{}, unknown:[] };
+    try{ const OB = window.OrderBreakdown, t = window.piecesTag ? window.piecesTag(c) : 0;
+      if(OB && OB.explain) x = OB.explain(t > 0 && window.piecesStrip ? window.piecesStrip(c) : c, price, 'kidzzly') || x;
+      if(t > 0) x = { ...x, n:t }; }catch(e){}
+    const sizes = {}; Object.entries(x.sizes || {}).forEach(([k, v]) => { const n = v === '؟' ? 0 : (+v || 0); if(n) sizes[k] = n; });
+    return { brand:brand || '؟', kids, n:+x.n || 0, sizes, odd:!!((x.unknown || []).length) };
+  }
+  async function rsCode(raw){
+    const sr = (String(raw).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d{6,12}/) || [])[0];
+    if(!sr) return '❌ مش قادر أقرا رقم البوليصة';
+    await rsLoad();
+    if(S.rs.some(x => x.s === sr)) return '✋ ' + sr + ' اتصوّرت قبل كده';
+    if(!window.QPLookup) return '❌ افتحي صفحة 📤 رفع الأوردرات مرة الأول وارجعي';
+    const r = await window.QPLookup(sr);
+    const by = me().full_name || me().username || '';
+    if(!r.q){ S.rs.unshift({ s:sr, err:r.err || 'مش لاقيها في QP', at:Date.now(), by }); await rsSave(); draw(); return '⚠️ ' + sr + ': ' + (r.err || 'مش لاقيها في QP'); }
+    const q = r.q, P = rsParse(q);
+    S.rs.unshift({ s:sr, name:q.full_name || '', c:String(q.shipment_contents || '').slice(0, 400), ...P, at:Date.now(), by });
+    await rsSave(); draw();
+    return P.kids ? `✅ ${sr} — ${P.n || '؟'} قطعة${Object.keys(P.sizes).length ? ' (' + Object.entries(P.sizes).map(([k, v]) => 'مقاس ' + k + ': ' + v).join('، ') + ')' : ''}` : `✅ ${sr} — ${P.brand} (مش أطفال)`;
+  }
+  function rsPanel(){
+    if(cur().k !== 'returns') return '';
+    if(S.rsDay !== S.day || !S.rs){ setTimeout(async () => { await rsLoad(); draw(); }, 0); return '<p style="color:var(--muted)">⏳ بيجيب بوالص المرتجعات...</p>'; }
+    const L = S.rs, K = L.filter(x => x.kids), O = L.filter(x => !x.kids && !x.err), E = L.filter(x => x.err);
+    const pcs = K.reduce((a, x) => a + (x.n || 0), 0), sz = {};
+    K.forEach(x => Object.entries(x.sizes || {}).forEach(([k, v]) => sz[k] = (sz[k] || 0) + v));
+    const szs = Object.keys(sz).sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999));
+    let h = `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <h3 style="margin:0">↩️ بوالص المرتجعات — ${S.day}</h3><button class="ish-btn ok" data-ish="rscan">📷 صوّري بوليصة مرتجع</button></div>
+      <p style="margin:8px 0">📦 <b>${fmt(L.length)}</b> بوليصة · 🧸 أطفال: <b>${fmt(K.length)}</b> بوليصة = <b style="font-size:17px">${fmt(pcs)}</b> قطعة${O.length ? ` · غير أطفال (إيطالي وغيره): ${fmt(O.length)} بوليصة` : ''}${E.length ? ` · <span class="ish-warn">⚠️ ${fmt(E.length)} مالقيناهاش</span>` : ''}</p>
+      ${szs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${szs.map(k => `<span style="padding:5px 10px;border:1px solid var(--line);border-radius:16px;font-size:13.5px">مقاس ${esc(k)}: <b>${fmt(sz[k])}</b></span>`).join('')}</div>` : ''}`;
+    if(L.length) h += `<details><summary style="cursor:pointer;font-weight:700">📋 البوالص (${fmt(L.length)})</summary><div class="tablewrap" style="max-height:360px;overflow:auto;margin-top:6px"><table class="pr">
+      <tr><th>البوليصة</th><th>العميل</th><th>المحتوى</th><th>القطع</th><th>المقاسات</th><th></th></tr>
+      ${L.map(x => `<tr${x.err ? ' style="background:#fdecea"' : !x.kids ? ' style="opacity:.6"' : x.odd || !x.n ? ' style="background:#fff8e6"' : ''}><td>${esc(x.s)}</td><td>${esc(x.name || '')}</td>
+        <td style="text-align:right;max-width:280px;white-space:normal;font-size:12.5px">${x.err ? '⚠️ ' + esc(x.err) : (!x.kids ? '<b>' + esc(x.brand) + '</b> · ' : '') + esc(x.c || '')}</td>
+        <td><b>${x.kids ? (x.n ? fmt(x.n) : '؟') : '—'}</b></td><td style="font-size:12.5px">${x.kids ? Object.entries(x.sizes || {}).map(([k, v]) => esc(k) + ':' + v).join(' · ') : ''}</td>
+        <td><button class="ish-btn" data-rsdel="${esc(x.s)}" title="شيلها" style="padding:2px 8px">✖</button></td></tr>`).join('')}</table></div></details>`;
+    h += `<p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">الأعداد من محتوى الأوردر في QP. الصفوف الصفرا = المحتوى مش واضح، اتأكدي منها بعينك. لازم يكون معمول دخول QP على الجهاز ده.</p></div>`;
+    return h;
+  }
   function view(){
     const C = cur(), admin = !!me().is_admin, canMerge = false;   // 📤 البيكب والمرتجعات والبضاعة الجديدة: شيت واحد بتكتبي فيه بس (من غير تابات الدمج)
     if(!canMerge) S.tab = 'mine';
@@ -19384,6 +19440,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     }
     if(!S.mine) return h + '<p style="color:var(--muted)">⏳ ...</p>';
     const myTot = Object.values(S.q).reduce((a, n) => a + num(n), 0);
+    h += rsPanel();
     h += grid(it => { const v = S.q[it.id]; return { n:num(v), h:`<input inputmode="numeric" data-ishq="${esc(it.id)}" value="${v ? esc(v) : ''}" class="${num(v) ? 'has' : ''}">` }; }, { tot:true, allZ:true });
     const p = Object.values(S.mine.posted || {}).reduce((a, x) => a + num(x), 0);
     h += `<div class="ish-save"><button class="ish-btn ok" data-ish="save" ${S.busy ? 'disabled' : ''}>${S.busy ? '⏳' : '💾 حفظ'}</button>${admin ? `<button class="ish-btn ${C.dir < 0 ? 'red' : 'ok'}" data-ish="postall" ${S.busy ? 'disabled' : ''} title="بيجمع اللي كتبه كل الموظفين في اليوم ده ويسجّله في المخزن">${C.post} — الكل</button>` : ''}
@@ -19405,8 +19462,10 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     main.querySelectorAll('[data-ishq]').forEach(el => el.oninput = () => { el.value = el.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
       S.q[el.dataset.ishq] = el.value; S.dirty = true; el.classList.toggle('has', !!num(el.value));
       const t = main.querySelector('#ishMyTot'); if(t) t.textContent = fmt(Object.values(S.q).reduce((a, n) => a + num(n), 0)); });
+    main.querySelectorAll('[data-rsdel]').forEach(b => b.onclick = async () => { if(!confirm('تشيلي البوليصة ' + b.dataset.rsdel + ' من الليستة؟')) return; S.rs = (S.rs || []).filter(x => x.s !== b.dataset.rsdel); await rsSave(); draw(); });
     main.querySelectorAll('[data-ish]').forEach(b => b.onclick = async () => { const k = b.dataset.ish;
       if(k === 'postall'){ if(S.dirty && !confirm('فيه أعداد مش محفوظة عندك — هتترحّل من غيرها. تكمل؟')) return; S.all = null; await loadAll(); await post(); return; }
+      if(k === 'rscan'){ if(!window.BarScan) return flash('قارئ الباركود مش متحمّل، اعملي Refresh.', true); window.BarScan.open({ title:'↩️ صوّري بوالص المرتجعات', continuous:true, onCode:rsCode }); return; }
       if(k === 'print') printBlank(); else if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
   }
   function mount(){
