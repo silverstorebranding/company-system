@@ -15867,8 +15867,30 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       U.today = { day, all:L, open:L.filter(u => u.status === 'open'), fixed:L.filter(u => u.status === 'done' || u.status === 'merged'), failed:L.filter(u => u.status === 'failed'), err:'' };
     }catch(e){ U.today = { err: String(e.message || e) }; }
   }
+  /* ❌ اللي QP رفضه بيتحفظ على السيستم (app_kv: qp_rejects) — عشان لو عملت ريفرش أو "هات الأوردرات" تاني
+     مايرجعش يتحسب في "هيترفع" وهو هيترفض تاني. أول ما تعدّل أي خانة فيه بيرجع عادي */
+  const QREJ_KV = 'qp_rejects'; let QREJ = null;
+  const rejSig = r => [phoneOf(r.phone), String(r.name || '').trim(), String(r.address || '').trim(), numOf(r.amount), String(r.city || '').trim()].join('|');
+  async function loadRej(){
+    try{ const { data } = await sbc().from('app_kv').select('value').eq('key', QREJ_KV).maybeSingle();
+      const lim = Date.now() - 4 * 86400000;
+      QREJ = new Map((((data && data.value && data.value.list) || [])).filter(x => x && Date.parse(x.at) > lim).map(x => [x.k, x])); }catch(e){ QREJ = QREJ || new Map(); }
+  }
+  function applyRej(){
+    if(!QREJ) return 0; let n = 0;
+    (S.rows || []).forEach(r => { if(r.serial || r.upErr || r.forceOk) return; const x = QREJ.get(urgKey(r)); if(x && x.sig === rejSig(r)){ r.upErr = x.err; n++; } });
+    return n;
+  }
+  async function saveRej(failed, okRows){
+    try{ await loadRej();
+      okRows.forEach(r => QREJ.delete(urgKey(r)));
+      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '' }));
+      await sbc().from('app_kv').upsert({ key:QREJ_KV, value:{ list:[...QREJ.values()].slice(-400) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
+    }catch(e){}
+  }
   async function loadUrgent(){
     try{ await loadUrgOk(); }catch(e){}
+    try{ if(!QREJ) await loadRej(); if(applyRej()) dupCheck(); }catch(e){}
     loadUrgToday().then(() => { try{ if(upRoute() === 'qp-upload' && !U.sending) draw(); }catch(x){} }).catch(() => {});
     const { data, error } = await sbc().from('urgent_orders').select('*').in('status', ['open', 'done']).gte('created_at', new Date(Date.now() - 21 * 86400000).toISOString()).order('created_at', { ascending:false }).limit(1000);
     // ❌ اللي خدمة العملاء قالت عليه "مينفعش" — مايتعدّش تاني في "ابعت البايظة" (عشان العداد يتصفّر بعد ما تبعت)
@@ -16695,6 +16717,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     // 🧾 اللي فضل ومارفعش + السبب (عشان العدد يبقى واضح)
     const left = (S.rows || []).filter(r => !r.serial && !isPPArea(r)), why = {};
     S.lastFail = { at:new Date().toISOString(), rows: rows.filter(r => !r.serial && r.upErr) }; S.lastFailOpen = true;
+    saveRej(rows.filter(r => !r.serial && r.upErr), rows.filter(r => r.serial));
     left.forEach(r => { const p = r.upErr ? 'QP رفضه: ' + String(r.upErr).slice(0, 60) : urgWait(r) ? 'اتعدّل في Squad ومستني تضمه' : (problemsOf(r)[0] || (r.srcKey === 'squad' && sqBad(r) ? 'موبايل غلط' : 'مشكلة')); const k = String(p).replace(/^[^\u0600-\u06FFA-Za-z]+/, '').split(' — ')[0].slice(0, 70); why[k] = (why[k] || 0) + 1; });
     const leftTxt = left.length ? `\n📌 فضل ${left.length} مارفعوش: ` + Object.entries(why).map(([k, n]) => `${k} (${n})`).join(' · ') : '';
     if(left.length) setTimeout(() => alert(`اترفع ${ok} أوردر.${leftTxt}\n\nاللي QP رفضهم بأسبابهم في كارت "❌ QP رفضهم" فوق الصفحة، والباقي تحت في "فيها مشاكل".`), 300);
@@ -17183,11 +17206,11 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   }
   // ❌ اللي QP رفضه في آخر رفع — كل أوردر وسببه في مكان واحد
   function lastFailCard(){
-    const F = S.lastFail; if(!F) return '';
-    const L = (F.rows || []).filter(r => !r.serial && (S.rows || []).includes(r)); if(!L.length) return '';
+    const F = S.lastFail || { at:null };
+    const L = (S.rows || []).filter(r => !r.serial && r.upErr && !r.forceOk); if(!L.length) return '';
     const by = {}; L.forEach(r => { const k = String(r.upErr || 'مش معروف').slice(0, 120); (by[k] = by[k] || []).push(r); });
     return `<details class="card" ${S.lastFailOpen ? 'open' : ''} id="lastFail" style="border:2px solid #e0a3a3;background:#fff7f7;margin:0 0 12px">
-      <summary style="cursor:pointer;font-weight:800;color:#a12a2a;font-size:16px">❌ QP رفض ${L.length} أوردر في آخر رفع (${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })}) — دوس تشوفهم بأسبابهم</summary>
+      <summary style="cursor:pointer;font-weight:800;color:#a12a2a;font-size:16px">❌ QP رفض ${L.length} أوردر${F.at ? ` (آخر رفع ${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })})` : ''} — مش هيتحسبوا في "هيترفع" لحد ما تصلّحهم · دوس تشوفهم بأسبابهم</summary>
       ${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => `<div style="margin-top:10px"><div style="font-weight:800;color:#7a1f1f;margin-bottom:4px">السبب من QP: ${esc(k)} <b>(${rs.length})</b></div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff"><tr style="background:#fbe3e3"><th style="padding:5px">الاسم</th><th>الموبايل</th><th>العنوان</th><th>المدينة</th><th>المبلغ</th><th>المصدر</th></tr>
         ${rs.map(r => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(r.name || '—')}</td><td dir="ltr">${esc(String(r.phone || '—'))}</td><td>${esc(r.address || '—')}</td><td>${esc(r.city || '—')}</td><td>${esc(String(r.amount || '—'))}</td><td>${esc(r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey))}</td></tr>`).join('')}</table></div></div>`).join('')}
