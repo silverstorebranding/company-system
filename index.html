@@ -25818,7 +25818,7 @@ table.cs input{height:28px}
   const hasSec = (m, k) => Array.isArray(m.allowed_sections) && m.allowed_sections.includes(k);
   const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
   const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };
-  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير'], prodOK() && ['lands', '#/new-products/landings', '✏️ تعديل لاندات']].filter(Boolean);
+  window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير'], prodOK() && ['lands', '#/new-products/landings', '✏️ تعديل لاندات'], (prodOK() || ersalOK()) && ['cre', '#/new-products/creatives', '🎨 Creatives']].filter(Boolean);
     return `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, h, l]) => `<a href="${h}" class="${k === act ? 'on' : ''}">${l}</a>`).join('') : ''}</div>`; };
   /* 📸 التصوير: لكل يوم لينك (فولدر الصور / الدرايف) — app_kv np_photo_<YYYY-MM> = { days:{ 'YYYY-MM-DD':{ link, by, at } } } */
   const isPhoto = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'photo';
@@ -25862,6 +25862,59 @@ table.cs input{height:28px}
           <span class="ph-m" data-phm="${d}">${esc(P.msg[d] || '')}</span></div>`; }).join('')}</div></div>`;
     return h;
   }
+  /* 🎨 Creatives: زرارين (إيطالي / أطفالي) ← جوا كل واحد زرار لكل منتج بيفتح فولدر الدرايف بتاعه
+     app_kv np_creatives = { italy:[{ name, url }], kids:[...] } — صلاحية: app_kv_creatives.sql */
+  const isCre = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'creatives';
+  const CRE_KV = 'np_creatives', CRE_CATS = [['italy', '💍 إيطالي', '#b08d57'], ['kids', '🧸 أطفالي', '#4f8fd8']];
+  const CRE_DEF = () => ({ italy:[{ name:'طقم فص', url:'' }, { name:'طقم محبس', url:'' }, { name:'طقم ضهر حيه', url:'' }], kids:[] });
+  const C = { data:null, err:'', msg:'', cat:'' };
+  try{ C.cat = localStorage.getItem('np_cre_cat') || ''; }catch(e){}
+  async function loadCre(){
+    C.err = ''; C.data = null; draw();
+    try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', CRE_KV).maybeSingle(); if(error) throw error;
+      C.data = (data && data.value) || CRE_DEF(); CRE_CATS.forEach(([k]) => { if(!Array.isArray(C.data[k])) C.data[k] = []; }); }
+    catch(e){ C.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف app_kv_creatives.sql في Supabase مرة واحدة.' : (e.message || String(e)); C.data = CRE_DEF(); }
+    draw();
+  }
+  async function saveCre(note){
+    const { error } = await sb().from('app_kv').upsert({ key:CRE_KV, value:C.data, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+    C.msg = error ? '⚠️ ماتحفظش: ' + (/permission|policy|row-level/i.test(error.message) ? 'الأدمن يشغّل ملف app_kv_creatives.sql في Supabase' : error.message) : '✅ ' + note;
+    draw();
+  }
+  const askUrl = (name, cur) => { const u = prompt(`🔗 الصق لينك فولدر الدرايف بتاع "${name}":`, cur || ''); if(u === null) return null; const v = u.trim();
+    if(v && !/^https?:\/\//i.test(v)){ alert('اللينك لازم يبدأ بـ https://'); return null; } return v; };
+  function creView(){
+    let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختاري إيطالي أو أطفالي، ودوسي على المنتج يفتحلك فولدر الدرايف بتاعه.</p></div>`;
+    if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)}</div>`;
+    if(!C.data) return h + `<div class="card">⏳ بيحمّل...</div>`;
+    h += `<div class="cre-cats">${CRE_CATS.map(([k, l, c]) => `<button class="cre-cat${C.cat === k ? ' on' : ''}" style="--c:${c}" data-crecat="${k}">${l}<small>${ar(C.data[k].length)} منتج</small></button>`).join('')}</div>`;
+    if(C.msg) h += `<div style="font-size:13px;margin:4px 0 10px">${esc(C.msg)}</div>`;
+    if(!C.cat) return h + creCss;
+    const cat = CRE_CATS.find(x => x[0] === C.cat), L = C.data[C.cat];
+    h += `<div class="card"><h3 style="margin:0 0 10px">${cat[1]}</h3><div class="cre-grid">${L.map((x, i) => `<div class="cre-p" style="--c:${cat[2]}">
+        ${x.url ? `<a class="cre-go" href="${esc(x.url)}" target="_blank" rel="noopener">📁 ${esc(x.name)}</a>` : `<button class="cre-go off" data-creset="${i}">📁 ${esc(x.name)}<small>لسه مفيش لينك — دوسي تحطيه</small></button>`}
+        <div class="cre-x"><button data-creset="${i}" title="غيّري لينك الفولدر">🔗 اللينك</button><button data-creren="${i}" title="غيّري الاسم">✎</button>${me().is_admin ? `<button data-credel="${i}" title="امسحي">🗑️</button>` : ''}</div></div>`).join('')}
+      <button class="cre-add" data-creadd>➕ إضافة منتج</button></div></div>`;
+    return h + creCss;
+  }
+  const creCss = `<style>.cre-cats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+    .cre-cat{border:2.5px solid var(--c);background:var(--card,#fff);color:var(--c);border-radius:16px;padding:22px 10px;font-family:inherit;font-size:22px;font-weight:800;cursor:pointer}
+    .cre-cat small{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-top:4px}.cre-cat.on{background:var(--c);color:#fff}.cre-cat.on small{color:#fff;opacity:.85}
+    .cre-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+    .cre-p{border:1.5px solid var(--border);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
+    .cre-go{display:block;text-align:center;text-decoration:none;background:var(--c);color:#fff;border:none;border-radius:11px;padding:14px 8px;font-family:inherit;font-size:16.5px;font-weight:800;cursor:pointer}
+    .cre-go.off{background:transparent;color:var(--c);border:2px dashed var(--c)}.cre-go small{display:block;font-size:11.5px;font-weight:600;margin-top:2px}
+    .cre-x{display:flex;gap:6px;justify-content:center}.cre-x button{border:1px solid var(--border);background:transparent;border-radius:8px;padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer;color:var(--ink)}
+    .cre-add{border:2px dashed var(--border);background:transparent;border-radius:14px;min-height:96px;font-family:inherit;font-size:16px;font-weight:800;cursor:pointer;color:var(--ink)}</style>`;
+  function wireCre(main){
+    main.querySelectorAll('[data-crecat]').forEach(b => b.onclick = () => { C.cat = C.cat === b.dataset.crecat ? '' : b.dataset.crecat; C.msg = ''; try{ localStorage.setItem('np_cre_cat', C.cat); }catch(e){} draw(); });
+    const L = C.cat ? C.data[C.cat] : [];
+    main.querySelectorAll('[data-creset]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creset]; const u = askUrl(x.name, x.url); if(u === null) return; x.url = u; saveCre(u ? 'اتحفظ لينك ' + x.name : 'اتشال لينك ' + x.name); });
+    main.querySelectorAll('[data-creren]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creren]; const n = prompt('اسم المنتج:', x.name); if(!n || !n.trim()) return; x.name = n.trim(); saveCre('اتغيّر الاسم'); });
+    main.querySelectorAll('[data-credel]').forEach(b => b.onclick = () => { const i = +b.dataset.credel; if(!confirm(`تمسحي "${L[i].name}"؟`)) return; const n = L[i].name; L.splice(i, 1); saveCre('اتمسح ' + n); });
+    const ad = main.querySelector('[data-creadd]'); if(ad) ad.onclick = () => { const n = prompt('اسم المنتج الجديد:'); if(!n || !n.trim()) return; const u = askUrl(n.trim(), ''); if(u === null) return;
+      L.push({ name:n.trim(), url:u }); saveCre('اتضاف ' + n.trim()); };
+  }
   /* ✏️ تعديل لاندات: اللاندات اللي حملتها شغالة (من أدمن اللاندات) ← كل واحدة بزرار يفتح محرر جزء الطلب (الصور والأسامي والترتيب) */
   const isLands = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'landings';
   const LAND = 'https://dry-grass-6a70.bunnyandco11.workers.dev';
@@ -25886,6 +25939,7 @@ table.cs input{height:28px}
       .ld-card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#f3ede4}.ld-b{padding:10px 12px;display:flex;flex-direction:column;gap:6px}.ld-b small{color:var(--muted)}.ld-a{display:flex;gap:6px;flex-wrap:wrap}.ld-a a{text-decoration:none}</style>`;
   }
   async function load(){
+    if(isCre()) return loadCre();
     if(isLands()) return loadLands();
     if(isPhoto()) return loadPhoto();
     S.busy = true; S.err = ''; draw();
@@ -25944,6 +25998,7 @@ table.cs input{height:28px}
   }
   function draw(){
     if(!isNP()) return; const main = document.getElementById('main'); if(!main) return;
+    if(isCre()){ main.innerHTML = creView(); wireCre(main); return; }
     if(isLands()){ main.innerHTML = landsView(); return; }
     if(isPhoto()){ main.innerHTML = photoView();
       main.querySelectorAll('[data-phl]').forEach(i => { i.oninput = () => { P.edit[i.dataset.phl] = i.value; }; i.onkeydown = e => { if(e.key === 'Enter') savePhoto(i.dataset.phl); }; });
@@ -25960,7 +26015,7 @@ table.cs input{height:28px}
     const mo = document.getElementById('npMonth'); if(mo) mo.onchange = () => { S.month = mo.value; S.day = S.month === cairoDay().slice(0, 7) ? cairoDay() : S.month + '-01'; S.msg = ''; load(); };
     main.querySelectorAll('[data-npd]').forEach(t => t.onclick = () => { S.day = t.dataset.npd; S.msg = ''; draw(); window.scrollTo({ top:0, behavior:'smooth' }); });
   }
-  function mount(){ if(me().id && !prodOK() && ersalOK()){ location.hash = '#/ersal-focus'; return; }   // معاه إرسال فوكس بس ← يفتح على تبويبه
+  function mount(){ if(me().id && !prodOK() && ersalOK() && !isCre()){ location.hash = '#/ersal-focus'; return; }   // معاه إرسال فوكس بس ← يفتح على تبويبه
     document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/new-products')); draw(); load(); }
   const _render = render;
   render = function(){ _render.apply(this, arguments); if(isNP()) mount(); };
