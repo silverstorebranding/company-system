@@ -16694,9 +16694,10 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     }
     // 🧾 اللي فضل ومارفعش + السبب (عشان العدد يبقى واضح)
     const left = (S.rows || []).filter(r => !r.serial && !isPPArea(r)), why = {};
-    left.forEach(r => { const p = r.upErr ? 'QP رفضه' : urgWait(r) ? 'اتعدّل في Squad ومستني تضمه' : (problemsOf(r)[0] || (r.srcKey === 'squad' && sqBad(r) ? 'موبايل غلط' : 'مشكلة')); const k = String(p).replace(/^[^\u0600-\u06FFA-Za-z]+/, '').split(' — ')[0].slice(0, 40); why[k] = (why[k] || 0) + 1; });
+    S.lastFail = { at:new Date().toISOString(), rows: rows.filter(r => !r.serial && r.upErr) }; S.lastFailOpen = true;
+    left.forEach(r => { const p = r.upErr ? 'QP رفضه: ' + String(r.upErr).slice(0, 60) : urgWait(r) ? 'اتعدّل في Squad ومستني تضمه' : (problemsOf(r)[0] || (r.srcKey === 'squad' && sqBad(r) ? 'موبايل غلط' : 'مشكلة')); const k = String(p).replace(/^[^\u0600-\u06FFA-Za-z]+/, '').split(' — ')[0].slice(0, 70); why[k] = (why[k] || 0) + 1; });
     const leftTxt = left.length ? `\n📌 فضل ${left.length} مارفعوش: ` + Object.entries(why).map(([k, n]) => `${k} (${n})`).join(' · ') : '';
-    if(left.length) setTimeout(() => alert(`اترفع ${ok} أوردر.${leftTxt}\n\nتلاقيهم تحت في "فيها مشاكل".`), 300);
+    if(left.length) setTimeout(() => alert(`اترفع ${ok} أوردر.${leftTxt}\n\nاللي QP رفضهم بأسبابهم في كارت "❌ QP رفضهم" فوق الصفحة، والباقي تحت في "فيها مشاكل".`), 300);
     flash(fail ? `⚠️ اترفع ${ok} أوردر، و ${fail} فشلوا — السبب مكتوب جنب كل واحد، صلّحه ودوس ارفع تاني (اللي اترفع مش هيترفع تاني).` : `✅ اترفع ${ok} أوردر على QP — هتلاقيهم في Orders List.`, !!fail);
   }
 
@@ -16836,6 +16837,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
           // 🗂️ أهم 3 أنواع مشاكل فوق — الأوردر بيظهر مرة واحدة بس، في أول مجموعة تخصه (بالترتيب ده)
           const badPh = r => r.errs.some(e => /^الموبايل (غلط|فاضي)/.test(e));
           const G = [
+            { k:'qprej', c:'#a12a2a', t:'❌ QP رفضها وقت الرفع', hint:'السبب اللي QP قاله مكتوب في عمود الحالة جنب كل أوردر — صلّح الخانة ودوس ارفع تاني', list: probs.filter(x => x.r.upErr) },
             { k:'urgfix', c:'#23784a', t:'🏆✅ اتعدّلت في Squad (مشاكل بيانات الأوردر)', hint:'اتصلّحت واتراجعت — بص عليها ودوس "🏆✅ ضم اللي اتعدّل في Squad" اللي فوق خالص', list: probs.filter(x => urgWait(x.r)) },
             { k:'sqphone', c:'#6b46c1', t:'🏆📵 غلطات سكواد — رقم الموبايل غلط', hint:'مش هتترفع لحد ما الرقم يتصلّح — دوس 📨 تتبعت للي خدت الأوردر تعدّل الرقم، وأول ما تخلّص بيجيلك إشعار وترجع هنا متصلّحة', list: probs.filter(x => sqBad(x.r)) },
             { k:'text', c:'#8e44ad', t:'✍️ الاسم أو العنوان مش كلام (text)', hint:'الاسم فيه أرقام، أو العنوان أرقام بس / قصير أوي / حروف مكررة — صلّحه من الخانة أو كلّم العميل', list: probs.filter(x => x.r.textErr) },
@@ -17179,6 +17181,18 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       ${x ? `<details style="margin-top:4px"><summary style="cursor:pointer;font-weight:700;font-size:13px;color:#b03a2e">❌ ماتصلحش (${ar(x)})</summary>${T.failed.map(u => row(u, u.fail_reason ? `<br><small>السبب: ${esc(u.fail_reason)}${u.done_by_name ? ' — ' + esc(u.done_by_name) : ''}</small>` : '')).join('')}</details>` : ''}
     </div>`;
   }
+  // ❌ اللي QP رفضه في آخر رفع — كل أوردر وسببه في مكان واحد
+  function lastFailCard(){
+    const F = S.lastFail; if(!F) return '';
+    const L = (F.rows || []).filter(r => !r.serial && (S.rows || []).includes(r)); if(!L.length) return '';
+    const by = {}; L.forEach(r => { const k = String(r.upErr || 'مش معروف').slice(0, 120); (by[k] = by[k] || []).push(r); });
+    return `<details class="card" ${S.lastFailOpen ? 'open' : ''} id="lastFail" style="border:2px solid #e0a3a3;background:#fff7f7;margin:0 0 12px">
+      <summary style="cursor:pointer;font-weight:800;color:#a12a2a;font-size:16px">❌ QP رفض ${L.length} أوردر في آخر رفع (${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })}) — دوس تشوفهم بأسبابهم</summary>
+      ${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => `<div style="margin-top:10px"><div style="font-weight:800;color:#7a1f1f;margin-bottom:4px">السبب من QP: ${esc(k)} <b>(${rs.length})</b></div>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff"><tr style="background:#fbe3e3"><th style="padding:5px">الاسم</th><th>الموبايل</th><th>العنوان</th><th>المدينة</th><th>المبلغ</th><th>المصدر</th></tr>
+        ${rs.map(r => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(r.name || '—')}</td><td dir="ltr">${esc(String(r.phone || '—'))}</td><td>${esc(r.address || '—')}</td><td>${esc(r.city || '—')}</td><td>${esc(String(r.amount || '—'))}</td><td>${esc(r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey))}</td></tr>`).join('')}</table></div></div>`).join('')}
+      <div style="font-size:12.5px;color:#6b4a4a;margin-top:8px">صلّح البيانات من خانة الأوردر تحت في "فيها مشاكل" ← مجموعة "QP رفضها"، وبعدين دوس ارفع تاني.</div></details>`;
+  }
   function topFixBar(){
     if(S.src !== 'all' && !(S.rows && S.rows.length)) return '';
     const lock = upLocked(), rows = S.rows || [];
@@ -17192,7 +17206,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const D = canUpload() ? deferWaiting() : []; if(D === null) loadDelLog().then(draw);
     const deferN = (D || []).length;
     const b = (id, ic, txt, n, extra) => `<button class="up-stk" id="${id}" ${!n || lock || extra ? 'disabled' : ''}><span>${ic} ${txt}</span><b>${n}</b></button>`;
-    return `<div class="up-stack">
+    return `${lastFailCard()}<div class="up-stack">
       ${b('urgOkAll', '🏆', 'ضم أوردرات Squad (اللي اتعدّلت)' + `<small style="display:block;font-size:10.5px;opacity:.75;font-weight:400">اتصلّح في Squad: ${(U.list || []).filter(u => u.status === 'done').length} · اتضم ☁️ ${UOK.remote == null ? '؟' : UOK.remote}${UOK.err ? ' · ⚠️ ' + esc(UOK.err) : ''}</small>`, fixN)}
       ${b('upDupKeepMax', '🔀', 'ضم الأغلى من الأرقام المتكررة — والأرخص يتمسح', dupN)}
       ${canUpload() ? b('upDeferMerge', '⏸️', S.deferBusy ? 'بيجهّز المؤجلة...' : 'ضم الأوردرات المؤجلة', deferN, S.deferBusy) : ''}
@@ -17629,6 +17643,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-urgone]').forEach(b => b.onclick = () => sendUrgent([S.rows[Number(b.dataset.urgone)]]));
     if($('sqOwnAll')) $('sqOwnAll').onclick = () => sendToOwners(S.rows.filter(r => !r.serial && sqBad(r) && !r.forceOk));
     document.querySelectorAll('[data-sqown]').forEach(b => b.onclick = () => sendToOwners([S.rows[Number(b.dataset.sqown)]]));
+    if($('lastFail')) $('lastFail').ontoggle = () => { S.lastFailOpen = $('lastFail').open; };
     if($('urgAll')) $('urgAll').onclick = () => sendUrgent(S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r) && !urgWait(r) && !urgFailed(r)));
     if($('urgTo')) $('urgTo').onchange = e => { S.urgPick.to = e.target.value; };
     if($('urgNote')) $('urgNote').oninput = e => { S.urgPick.note = e.target.value; };
