@@ -13958,7 +13958,9 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       let m = j ? (j.detail || j.message || j.error || Object.entries(j).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join('، ') : (typeof v === 'object' ? JSON.stringify(v) : v))).join(' | ')) : txt.slice(0, 200);
       // 🧯 QP بيرجّع صفحة HTML لما السيرفر بتاعه يقع (500) — نكتب رسالة مفهومة بدل الكود
       if(!j && /<html|<!doctype/i.test(txt)) m = r.status >= 500 ? `سيرفر QP وقع (${r.status}) — المشكلة من عندهم مش من الأوردر` : `QP رجّع غلط (${r.status})`;
-      const er = new Error(m || ('HTTP ' + r.status)); er.status = r.status; throw er;
+      m = String(m == null ? '' : m).trim();
+      if(!m) m = `QP رجّع غلط ${r.status} من غير ما يكتب السبب` + (txt.trim() ? ` — الرد: ${txt.trim().slice(0, 150)}` : '');
+      const er = new Error(m); er.status = r.status; throw er;
     }
     return j;
   }
@@ -16710,7 +16712,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
         }
         r.serial = String((res && (res.serial || res.order_serial || (res.data && res.data.serial) || res.id)) || '✔');
         r.upErr = ''; ok++;
-      }catch(e){ r.upErr = e.message; r.forceOk = false; fail++; }
+      }catch(e){ r.upErr = String((e && e.message) || e || '').trim() || 'غلط من غير سبب'; r.forceOk = false; fail++; }
     }
     S.sending = false; S.prog = '';
     if(ok && !S.periodMode && (isEasy(S.src) || S.src === 'all')){ try{ await advancePtr(); }catch(e){} }
@@ -17223,7 +17225,8 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   // ❌ اللي QP رفضه في آخر رفع — كل أوردر وسببه في مكان واحد
   // 🗣️ سبب رفض QP بالعربي البسيط (QP بيرجّع اسم الخانة + الغلط بالإنجليزي)
   function qpWhy(m){
-    const t = String(m || ''), l = t.toLowerCase();
+    const t = String(m || '').trim(), l = t.toLowerCase();
+    if(!t) return '❔ QP ماكتبش سبب الرفض — دوس 🚀 ارفعه تاني عشان يظهر السبب';
     if(/وقع|failed to fetch|networkerror|timeout|\b5\d\d\b|سيرفر/.test(l)) return '🌐 مشكلة في QP أو النت — مش من الأوردر، دوس ارفع تاني';
     if(/429|too many|throttl/.test(l)) return '🐢 QP قفل من كتر الطلبات — دوس ارفع تاني بعد دقيقة';
     const f = /^\s*phone|phone\s*:/.test(l) || /موبايل|تليفون/.test(t) ? '📞 رقم الموبايل'
@@ -17275,7 +17278,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       <summary style="cursor:pointer;font-weight:900;color:#a12a2a;font-size:18px">❌ QP رفض ${L.length + miss.length} أوردر${miss.length ? ` (${miss.length} منهم مش في الشيت دلوقتي)` : ''}${F.at ? ` · آخر رفع ${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })}` : ''} — كل أوردر وسببه تحت</summary>
       ${L.length ? `<div class="rj-list">${Ls.map((r, i) => { const i0 = S.rows.indexOf(r); return `<div class="rj-o${r.serial ? ' ok' : ''}">
         <div class="rj-h">${r.serial ? '' : `<button class="rj-x" data-rjdel="${i0}" title="امسحه نهائي — مش هيترفع">✕ امسحه نهائي</button>`}<b class="rj-n">${i + 1}</b>${r.serial ? `<span class="rj-done">✅ اترفع على QP — ${esc(String(r.serial))}</span>` : `<span class="rj-why">${esc(r.rjMsg || ("❌ " + qpWhy(r.upErr)))}</span>`}</div>
-        ${r.serial ? '' : `<div class="rj-raw" dir="auto">QP كتب: ${esc(String(r.upErr || '').slice(0, 200))}</div>`}
+        ${r.serial || !String(r.upErr || '').trim() ? '' : `<div class="rj-raw" dir="auto">QP كتب: ${esc(String(r.upErr || '').trim().slice(0, 200))}</div>`}
         <div class="rj-f">
           <label>👤 الاسم ${inp(r, 'name', 120)}</label><label>📞 الموبايل ${inp(r, 'phone', 110)}</label>
           <label class="w">🏠 العنوان ${inp(r, 'address', 200)}</label><label>🏙️ المدينة ${citySel(r)}</label><label class="s">💰 المبلغ ${inp(r, 'amount', 60)}</label></div>
