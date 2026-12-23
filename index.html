@@ -15873,7 +15873,8 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   /* ❌ اللي QP رفضه بيتحفظ على السيستم (app_kv: qp_rejects) — عشان لو عملت ريفرش أو "هات الأوردرات" تاني
      مايرجعش يتحسب في "هيترفع" وهو هيترفض تاني. أول ما تعدّل أي خانة فيه بيرجع عادي */
   const QREJ_KV = 'qp_rejects'; let QREJ = null;
-  const rejSig = r => [phoneOf(r.phone), String(r.name || '').trim(), String(r.address || '').trim(), numOf(r.amount), String(r.city || '').trim()].join('|');
+  const rejSig = r => [phoneOf(r.phone), String(r.name || '').trim(), String(r.address || '').trim(), numOf(r.amount)].join('|');
+  const rejSigOld = r => rejSig(r) + '|' + String(r.city || '').trim();   // الشكل القديم (كان فيه المدينة) — عشان المحفوظ قبل كده
   async function loadRej(){
     try{ const { data } = await sbc().from('app_kv').select('value').eq('key', QREJ_KV).maybeSingle();
       const lim = Date.now() - 4 * 86400000;
@@ -15881,13 +15882,16 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   }
   function applyRej(){
     if(!QREJ) return 0; let n = 0;
-    (S.rows || []).forEach(r => { if(r.serial || r.upErr || r.forceOk) return; const x = QREJ.get(urgKey(r)); if(x && x.sig === rejSig(r)){ r.upErr = x.err; n++; } });
+    (S.rows || []).forEach(r => { if(r.serial || r.upErr || r.forceOk) return; const x = QREJ.get(urgKey(r)); if(!x) return;
+      // المدينة اتغيّرت عن وقت الرفض (اتصلّحت) ← مايترجعش مرفوض
+      const cityFixed = x.city != null && String(r.city || '').trim() && String(r.city || '').trim() !== String(x.city || '').trim();
+      if((x.sig === rejSig(r) || x.sig === rejSigOld(r)) && !cityFixed){ r.upErr = x.err; n++; } });
     return n;
   }
   async function saveRej(failed, okRows){
     try{ await loadRej();
       okRows.forEach(r => QREJ.delete(urgKey(r)));
-      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '', phone:phoneOf(r.phone), src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey), restoreOf:r.restoreOf || '' }));
+      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), city:String(r.city || '').trim(), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '', phone:phoneOf(r.phone), src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey), restoreOf:r.restoreOf || '' }));
       await sbc().from('app_kv').upsert({ key:QREJ_KV, value:{ list:[...QREJ.values()].slice(-400) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
     }catch(e){}
   }
@@ -16511,10 +16515,13 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     if(ai) e.push(ai);
     if(r.oneWord) e.push('العنوان كلمة واحدة بس');
     if(!(numOf(r.amount) > 0)) e.push('السعر غلط');
+    // 🏙️ QP بيرفض الأوردر من غير محافظة/مدينة — يبان هنا من الأول بدل ما يترفض وقت الرفع
+    if(qpCities && qpCities.length && !String(r.city || '').trim()) e.push('🏙️ المحافظة مش متحددة — اختارها من خانة المدينة في الشيت');
     r.errs = e;
     return r;
   }
   function dupCheck(){
+    try{ applyRej(); }catch(e){}   // ❌ اللي QP رفضه يفضل متعلّم مهما الشيت اتجاب تاني
     const seen = {};
     // الأوردرات اللي اتشالت لصالح الأغلى (losers) مش بتتعدّ، والفايز بيبقى سليم
     (S.rows || []).forEach(r => { const p = phoneOf(r.phone); if(p && !r.dupLoserOf) seen[p] = (seen[p] || 0) + 1; });
@@ -17760,7 +17767,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       dupCheck(); D.msg = `🧹 اتشال ${dups.length} أوردر مرفوعين قبل كده — ومش هيرجعوا تاني. الباقي ${S.rows.filter(r => !r.serial).length}.`;
       draw(); persistTaken();
     };
-    document.querySelectorAll('[data-upcity]').forEach(el => el.onchange = () => { S.rows[Number(el.dataset.upcity)].city = el.value; dupCheck(); draw(); });
+    document.querySelectorAll('[data-upcity]').forEach(el => el.onchange = () => { const r = S.rows[Number(el.dataset.upcity)]; r.city = el.value; if(r.upErr && /city|مدين|محافظ/i.test(r.upErr)){ r.upErr = ''; try{ QREJ && QREJ.delete(urgKey(r)); }catch(e){} } dupCheck(); draw(); });
     if($('upClear')) $('upClear').onclick = () => { S.sum = null; S.raw = ''; S.rows = null; S.note = ''; S.msg = ''; S.skipped = new Set(); S.cancelled = []; E.hiddenOld = 0; draw(); };
     if($('upNote')){
       $('upNote').oninput = e => { S.note = e.target.value; refreshReady(); };
@@ -17865,7 +17872,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       el.oninput = () => {
         const [i, k] = el.dataset.upf.split('.'), r = S.rows[Number(i)];
         if(k === 'contentsFull'){ r.contents = el.value; r.size = ''; } else r[k] = el.value;
-        r.upErr = ''; if(k === 'phone'){ r.dupLoserOf = null; r.dupWinner = false; }
+        if(r.upErr){ try{ QREJ && QREJ.delete(urgKey(r)); }catch(e){} } r.upErr = ''; if(k === 'phone'){ r.dupLoserOf = null; r.dupWinner = false; }
       };
       el.onchange = () => { dupCheck(); draw(); };
     });
