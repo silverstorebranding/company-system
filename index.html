@@ -15891,7 +15891,8 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   async function saveRej(failed, okRows){
     try{ await loadRej();
       okRows.forEach(r => QREJ.delete(urgKey(r)));
-      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), city:String(r.city || '').trim(), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '', phone:phoneOf(r.phone), src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey), restoreOf:r.restoreOf || '' }));
+      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), city:String(r.city || '').trim(), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '', phone:phoneOf(r.phone), src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey), restoreOf:r.restoreOf || '',
+      address:String(r.address || '').slice(0, 200), amount:numOf(r.amount), items:String(contentsOf(r) || '').slice(0, 300), orderAt:r.orderAt || r.sqAt || '', agent:r.agent || '' }));
       await sbc().from('app_kv').upsert({ key:QREJ_KV, value:{ list:[...QREJ.values()].slice(-400) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
     }catch(e){}
   }
@@ -17254,22 +17255,46 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       return '❔ مش في الشيت — اتصلّح واترفع، أو اتشال، أو محتاج "هات الأوردرات" تاني'; };
     if(!L.length && !miss.length) return `<div class="card" id="lastFail" style="border:3px solid #9fd3b4;background:#f3fbf6;margin:0 0 12px;font-weight:800;color:#1f5f3a">✅ مفيش أوردرات QP رافضها دلوقتي.</div>`;
     const src = r => r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey);
+    const fD = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) : '—'; };
+    const det = r => `<tr style="${r.serial ? 'background:#effaf3' : 'background:#fffdf7'}"><td></td><td colspan="7" style="padding:2px 8px 10px;font-size:13px;line-height:1.9;color:#3b3127">
+        ${r.serial ? '' : `<button class="up-btn ok" data-rjup="${S.rows.indexOf(r)}" ${S.sending ? 'disabled' : ''} style="float:left;margin:4px 0 0 4px;padding:8px 16px;font-weight:800">${S.rjBusy === r ? '⏳ بيرفع...' : '🚀 ارفعه'}</button>`}
+        <div>📦 <b>الطلب:</b> ${esc(contentsOf(r) || '—').replace(/\n/g, '<br>')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px 16px;color:#6b5a4a">
+          <span>🕒 <b>تاريخ الأوردر:</b> ${esc(fD(r.orderAt || r.sqAt))}</span>
+          <span>🏷️ <b>المصدر:</b> ${esc(src(r))}${r.page && r.srcKey !== 'squad' ? ' · ' + esc(r.page) : ''}</span>
+          ${r.agent ? `<span>👩‍💼 <b>الموظفة:</b> ${esc(r.agent)}</span>` : ''}
+          ${r.ref ? `<span>🔖 ${esc(r.ref)}</span>` : ''}
+          ${r.estatus ? `<span>📍 <b>حالته:</b> ${esc(r.estatus)}</span>` : ''}
+          <span>📝 <b>notes:</b> ${esc(finalNote(r) || '—')}</span>
+          ${r.note ? `<span>💬 <b>ملاحظة:</b> ${esc(r.note)}</span>` : ''}</div></td></tr>`;
     const inp = (r, f, w) => `<input data-rjf="${S.rows.indexOf(r)}|${f}" value="${esc(String(r[f] ?? ''))}" ${r.serial ? 'disabled' : ''} style="width:100%;min-width:${w}px;box-sizing:border-box;padding:5px 6px;border:1.5px solid #e0b4b4;border-radius:7px;font-family:inherit;font-size:13px"${f === 'phone' || f === 'amount' ? ' dir="ltr"' : ''}>`;
     const citySel = r => qpCities ? `<select data-rjf="${S.rows.indexOf(r)}|city" ${r.serial ? 'disabled' : ''} style="min-width:110px;padding:5px;border:1.5px solid ${r.city ? '#e0b4b4' : '#d9534f'};border-radius:7px;font-family:inherit;font-size:13px"><option value="">— اختار —</option>${qpCities.map(c => `<option ${c.name === r.city ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>` : inp(r, 'city', 100);
     const td = 'padding:7px 8px;vertical-align:top';
     const Ls = L.slice().sort((a, b) => qpWhy(a.upErr).localeCompare(qpWhy(b.upErr)));
     return `<details class="card" open id="lastFail" style="border:3px solid #d9534f;background:#fff7f7;margin:0 0 12px">
       <summary style="cursor:pointer;font-weight:900;color:#a12a2a;font-size:18px">❌ QP رفض ${L.length + miss.length} أوردر${miss.length ? ` (${miss.length} منهم مش في الشيت دلوقتي)` : ''}${F.at ? ` · آخر رفع ${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })}` : ''} — كل أوردر وسببه تحت</summary>
-      ${L.length ? `<div style="overflow-x:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:13.5px;background:#fff">
-        <tr style="background:#d9534f;color:#fff"><th style="${td}">#</th><th style="${td}">الاسم</th><th style="${td}">الموبايل</th><th style="${td}">العنوان</th><th style="${td}">المدينة</th><th style="${td}">المبلغ</th><th style="${td}">المصدر</th><th style="${td};min-width:200px">❌ ليه اترفض</th><th style="${td}"></th></tr>
-        ${Ls.map((r, i) => { const i0 = S.rows.indexOf(r); return r.serial
-          ? `<tr style="border-top:1px solid #cfe9d8;background:#effaf3"><td style="${td};font-weight:800">${i + 1}</td><td style="${td};font-weight:700">${esc(r.name || '—')}</td><td style="${td}" dir="ltr">${esc(String(r.phone || ''))}</td><td style="${td}">${esc(r.address || '')}</td><td style="${td}">${esc(r.city || '')}</td><td style="${td}">${esc(String(r.amount || ''))}</td><td style="${td}">${esc(src(r))}</td><td style="${td};color:#1f5f3a;font-weight:800" colspan="2">✅ اترفع على QP — ${esc(String(r.serial))}</td></tr>`
-          : `<tr style="border-top:1px solid #f1d0d0${i % 2 ? ';background:#fffafa' : ''}"><td style="${td};font-weight:800">${i + 1}</td><td style="${td}">${inp(r, 'name', 110)}</td><td style="${td}">${inp(r, 'phone', 110)}</td><td style="${td}">${inp(r, 'address', 180)}</td><td style="${td}">${citySel(r)}</td><td style="${td}">${inp(r, 'amount', 60)}</td><td style="${td}">${esc(src(r))}</td>
-          <td style="${td}"><b style="color:#a12a2a">${esc(r.rjMsg || qpWhy(r.upErr))}</b><br><small style="color:#7a5a5a" dir="auto">QP كتب: ${esc(String(r.upErr || '').slice(0, 160))}</small></td>
-          <td style="${td}"><button class="up-btn ok" data-rjup="${i0}" ${S.sending ? 'disabled' : ''} style="white-space:nowrap;padding:7px 12px;font-weight:800">${S.rjBusy === r ? '⏳ بيرفع...' : '🚀 ارفعه'}</button></td></tr>`; }).join('')}</table></div>` : ''}
+      ${L.length ? `<div class="rj-list">${Ls.map((r, i) => { const i0 = S.rows.indexOf(r); return `<div class="rj-o${r.serial ? ' ok' : ''}">
+        <div class="rj-h"><b class="rj-n">${i + 1}</b>${r.serial ? `<span class="rj-done">✅ اترفع على QP — ${esc(String(r.serial))}</span>` : `<span class="rj-why">${esc(r.rjMsg || ("❌ " + qpWhy(r.upErr)))}</span>`}</div>
+        ${r.serial ? '' : `<div class="rj-raw" dir="auto">QP كتب: ${esc(String(r.upErr || '').slice(0, 200))}</div>`}
+        <div class="rj-f">
+          <label>👤 الاسم ${inp(r, 'name', 120)}</label><label>📞 الموبايل ${inp(r, 'phone', 110)}</label>
+          <label class="w">🏠 العنوان ${inp(r, 'address', 200)}</label><label>🏙️ المدينة ${citySel(r)}</label><label class="s">💰 المبلغ ${inp(r, 'amount', 60)}</label></div>
+        <div class="rj-d">
+          <div>📦 <b>الطلب:</b> ${esc(contentsOf(r) || '—').replace(/\n/g, '<br>')}</div>
+          <div class="rj-m"><span>🕒 <b>تاريخ الأوردر:</b> ${esc(fD(r.orderAt || r.sqAt))}</span><span>🏷️ <b>المصدر:</b> ${esc(src(r))}${r.page && r.srcKey !== 'squad' ? ' · ' + esc(r.page) : ''}</span>
+            ${r.agent ? `<span>👩‍💼 <b>الموظفة:</b> ${esc(r.agent)}</span>` : ''}${r.ref ? `<span>🔖 ${esc(r.ref)}</span>` : ''}${r.estatus ? `<span>📍 <b>حالته:</b> ${esc(r.estatus)}</span>` : ''}
+            <span>📝 <b>notes:</b> ${esc(finalNote(r) || '—')}</span>${r.note ? `<span>💬 <b>ملاحظة:</b> ${esc(r.note)}</span>` : ''}</div></div>
+        ${r.serial ? '' : `<div class="rj-a"><button class="up-btn ok" data-rjup="${i0}" ${S.sending ? 'disabled' : ''}>${S.rjBusy === r ? '⏳ بيرفع...' : '🚀 ارفعه على QP'}</button></div>`}
+      </div>`; }).join('')}</div>
+      <style>.rj-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}.rj-o{background:#fff;border:2px solid #f0c4c4;border-radius:12px;padding:10px 12px}.rj-o.ok{border-color:#9fd3b4;background:#f3fbf6}
+      .rj-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rj-n{background:#d9534f;color:#fff;border-radius:50%;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:13px}.rj-o.ok .rj-n{background:#2f7d55}
+      .rj-why{color:#a12a2a;font-weight:900;font-size:14.5px}.rj-done{color:#1f5f3a;font-weight:900;font-size:14.5px}.rj-raw{font-size:12px;color:#7a5a5a;margin:2px 0 6px 34px}
+      .rj-f{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px;margin:6px 0}.rj-f label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:#6b4a4a}.rj-f label.w{grid-column:span 2}
+      .rj-d{font-size:13px;line-height:1.8;color:#3b3127;background:#fffdf7;border-radius:8px;padding:6px 10px}.rj-m{display:flex;flex-wrap:wrap;gap:2px 16px;color:#6b5a4a}
+      .rj-a{text-align:left;margin-top:8px}.rj-a button{padding:9px 20px;font-weight:900;font-size:14.5px}</style>` : ''}
       ${miss.length ? `<div style="margin-top:12px"><div style="font-weight:800;color:#7a1f1f;margin-bottom:4px">🔎 اترفضوا ومش ظاهرين في الشيت دلوقتي (${miss.length}) — راحوا فين:</div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff"><tr style="background:#fbe3e3"><th style="padding:5px">الاسم</th><th>الموبايل</th><th>المصدر</th><th>سبب QP</th><th>اترفض</th><th>حالته دلوقتي</th></tr>
-        ${miss.map(x => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(x.name || '—')}</td><td dir="ltr">${esc(x.phone || String(x.k).split('|')[1] || '—')}</td><td>${esc(x.src || '')}</td><td style="font-size:12.5px"><b style="color:#a12a2a">${esc(qpWhy(x.err))}</b><br><small style="color:#7a5a5a">${esc(String(x.err || '').slice(0, 90))}</small></td><td style="font-size:12px">${esc(new Date(x.at).toLocaleString('ar-EG', { weekday:'short', hour:'numeric', minute:'2-digit' }))}</td><td style="font-size:12.5px">${fate(x)}</td></tr>`).join('')}</table></div></div>` : ''}
+        ${miss.map(x => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(x.name || '—')}</td><td dir="ltr">${esc(x.phone || String(x.k).split('|')[1] || '—')}</td><td>${esc(x.src || '')}</td><td style="font-size:12.5px"><b style="color:#a12a2a">${esc(qpWhy(x.err))}</b><br><small style="color:#7a5a5a">${esc(String(x.err || '').slice(0, 90))}</small></td><td style="font-size:12px">${esc(new Date(x.at).toLocaleString('ar-EG', { weekday:'short', hour:'numeric', minute:'2-digit' }))}</td><td style="font-size:12.5px">${fate(x)}</td></tr>${x.items || x.address || x.orderAt ? `<tr style="background:#fffdf7"><td colspan="6" style="padding:2px 8px 10px;font-size:12.5px;line-height:1.8;color:#3b3127">${x.items ? `📦 <b>الطلب:</b> ${esc(x.items)}<br>` : ''}${x.address ? `🏠 ${esc(x.address)} · ` : ''}${x.amount ? `💰 ${esc(String(x.amount))} ج · ` : ''}${x.orderAt ? `🕒 ${esc(fD(x.orderAt))}` : ''}${x.agent ? ` · 👩‍💼 ${esc(x.agent)}` : ''}</td></tr>` : ''}`).join('')}</table></div></div>` : ''}
       <div style="font-size:12.5px;color:#6b4a4a;margin-top:8px">✏️ عدّل الخانة الغلط في السطر نفسه (المدينة / العنوان / ...) ودوس 🚀 ارفعه — لو اترفع هيقولك فوق ويتعلّم ✅ هنا.</div></details>`;
   }
   function topFixBar(){
