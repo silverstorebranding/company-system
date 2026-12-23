@@ -15475,7 +15475,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       need.forEach(x => { const a = map[phoneOf(x.phone)]; if(a) x.address = a; });
     }
     const rows = L.map(x => { const r = { name:x.name || '', phone:x.phone || '', address:x.address || '', amount:String(x.amount ?? '').replace(/\.00$/, ''),
-      agent:'', contents:x.contents || '', source:'', size:'', note:x.notes || '', city:x.city || '', srcKey:'restore', ref:'كان ' + x.serial, estatus:x.reason || '', restoreOf:String(x.serial) };
+      agent:'', contents:x.contents || '', source:'', size:'', note:x.notes || '', city:x.city || '', srcKey:'restore', ref:'كان ' + x.serial, estatus:x.reason || '', restoreOf:String(x.serial), delAt:x.at || '' };
       if(x.kept_on_qp) r.dupOk = true;   // 🔁 الأوردر القديم لسه على QP — ده أوردر جديد بسريال جديد، فمش تكرار
       if(!r.city) r.city = guessCity(r.address); return check(r); });
     return { rows, need:need.length };
@@ -15497,7 +15497,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     if(S.src !== 'all') switchSrc('all');
     S.userFetched = true;
     try{ await connect(); }catch(e){}
-    S.rows = (S.rows || []).concat(rows); dupCheck();
+    S.rows = (S.rows || []).concat(rows); try{ if(!QREJ) await loadRej(); applyRej(); }catch(e){} dupCheck();
     S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل لشيت الرفع — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من الأوردرات المؤجلة.`; S.msgErr = false;
     draw(); dupQP();
   }
@@ -15884,7 +15884,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   async function saveRej(failed, okRows){
     try{ await loadRej();
       okRows.forEach(r => QREJ.delete(urgKey(r)));
-      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '' }));
+      failed.filter(r => !/وقع|Failed to fetch|NetworkError|timeout/i.test(String(r.upErr || ''))).forEach(r => QREJ.set(urgKey(r), { k:urgKey(r), sig:rejSig(r), err:String(r.upErr).slice(0, 300), at:new Date().toISOString(), name:r.name || '', phone:phoneOf(r.phone), src: r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey), restoreOf:r.restoreOf || '' }));
       await sbc().from('app_kv').upsert({ key:QREJ_KV, value:{ list:[...QREJ.values()].slice(-400) }, updated_at:new Date().toISOString(), updated_by_name:(me() && (me().full_name || me().username)) || '' });
     }catch(e){}
   }
@@ -16155,6 +16155,9 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   }
   function onQP(r, idx){
     const L = idx && [...new Set(phoneKeys(r).flatMap(k => idx[k] || []))]; if(!L || !L.length) return null;
+    // ⏸️ أوردر مؤجل / مترجّع: البوليصة القديمة (أو أي أوردر قبل ما يتمسح) مش معناها إنه اترفع — بس أوردر جديد بعد المسح
+    if(r.restoreOf){ const d = Date.parse(r.delAt || ''); if(isNaN(d)) return null;
+      return L.find(q => String(q.serial) !== String(r.restoreOf) && new Date(q.order_date).getTime() >= d) || null; }
     const t = new Date(r.orderAt || r.sqAt || 0).getTime();
     return L.find(q => !t || isNaN(t) || new Date(q.order_date).getTime() >= t - 24 * 3600000) || null;   // اترفع بعد ما الأوردر اتعمل (أو قبله بيوم بالكتير) — الأوردرات الأقدم لنفس العميلة مش بتتحسب
   }
@@ -16166,7 +16169,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     let idx = null;
     try{ idx = await qpIndex(); }catch(e){}
     if(idx && S.rows && S.rows.length){
-      const drop = S.rows.filter(r => !r.serial && !r.urgentFix && !r.editReup && onQP(r, idx));
+      const drop = S.rows.filter(r => !r.serial && !r.urgentFix && !r.editReup && !r.dupOk && onQP(r, idx));
       if(drop.length){
         drop.forEach(r => { r.qpFound = onQP(r, idx); if(r.srcKey === 'squad' || isEasy(r.srcKey)) S.skipped.add(skipKey(r)); });
         S.rows = S.rows.filter(r => !drop.includes(r)); S.dropped = (S.dropped || []).concat(drop);
@@ -17207,13 +17210,24 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   // ❌ اللي QP رفضه في آخر رفع — كل أوردر وسببه في مكان واحد
   function lastFailCard(){
     const F = S.lastFail || { at:null };
-    const L = (S.rows || []).filter(r => !r.serial && r.upErr && !r.forceOk); if(!L.length) return '';
+    const L = (S.rows || []).filter(r => !r.serial && r.upErr && !r.forceOk);
+    // 🔎 اللي QP رفضه (محفوظ على السيستم) ومش ظاهر في الشيت دلوقتي — يتقال راح فين بدل ما يختفي
+    const inSheet = new Set((S.rows || []).map(urgKey)), lim = Date.now() - 2 * 86400000;
+    const miss = QREJ ? [...QREJ.values()].filter(x => Date.parse(x.at) > lim && !inSheet.has(x.k)) : [];
+    const fate = x => { const i = (S.dropped || []).findIndex(r => urgKey(r) === x.k), d = i >= 0 ? S.dropped[i] : null;
+      if(d) return `🔁 اتشال لإنه لقاه على QP${d.qpFound ? ' (' + esc(d.qpFound.serial) + ')' : ''} <button class="up-btn" data-undrop="${i}" style="padding:2px 8px;font-size:12px">↩️ رجّعه للشيت</button>`;
+      if(x.restoreOf && X.log && X.log.some(y => String(y.serial) === String(x.restoreOf) && isDeferred(y))) return '⏸️ لسه في الأوردرات المؤجلة — دوس "ضم الأوردرات المؤجلة"';
+      return '❔ مش في الشيت — اتصلّح واترفع، أو اتشال، أو محتاج "هات الأوردرات" تاني'; };
+    if(!L.length && !miss.length) return '';
     const by = {}; L.forEach(r => { const k = String(r.upErr || 'مش معروف').slice(0, 120); (by[k] = by[k] || []).push(r); });
     return `<details class="card" ${S.lastFailOpen ? 'open' : ''} id="lastFail" style="border:2px solid #e0a3a3;background:#fff7f7;margin:0 0 12px">
-      <summary style="cursor:pointer;font-weight:800;color:#a12a2a;font-size:16px">❌ QP رفض ${L.length} أوردر${F.at ? ` (آخر رفع ${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })})` : ''} — مش هيتحسبوا في "هيترفع" لحد ما تصلّحهم · دوس تشوفهم بأسبابهم</summary>
+      <summary style="cursor:pointer;font-weight:800;color:#a12a2a;font-size:16px">❌ QP رفض ${L.length + miss.length} أوردر${miss.length ? ` (${miss.length} منهم مش في الشيت دلوقتي)` : ''}${F.at ? ` (آخر رفع ${new Date(F.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' })})` : ''} — مش هيتحسبوا في "هيترفع" لحد ما تصلّحهم · دوس تشوفهم بأسبابهم</summary>
       ${Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => `<div style="margin-top:10px"><div style="font-weight:800;color:#7a1f1f;margin-bottom:4px">السبب من QP: ${esc(k)} <b>(${rs.length})</b></div>
         <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff"><tr style="background:#fbe3e3"><th style="padding:5px">الاسم</th><th>الموبايل</th><th>العنوان</th><th>المدينة</th><th>المبلغ</th><th>المصدر</th></tr>
         ${rs.map(r => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(r.name || '—')}</td><td dir="ltr">${esc(String(r.phone || '—'))}</td><td>${esc(r.address || '—')}</td><td>${esc(r.city || '—')}</td><td>${esc(String(r.amount || '—'))}</td><td>${esc(r.srcKey === 'squad' ? '🏆 ' + (r.page || '') : srcLabel(r.srcKey))}</td></tr>`).join('')}</table></div></div>`).join('')}
+      ${miss.length ? `<div style="margin-top:12px"><div style="font-weight:800;color:#7a1f1f;margin-bottom:4px">🔎 اترفضوا ومش ظاهرين في الشيت دلوقتي (${miss.length}) — راحوا فين:</div>
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px;background:#fff"><tr style="background:#fbe3e3"><th style="padding:5px">الاسم</th><th>الموبايل</th><th>المصدر</th><th>سبب QP</th><th>اترفض</th><th>حالته دلوقتي</th></tr>
+        ${miss.map(x => `<tr style="border-top:1px solid #f1d0d0"><td style="padding:5px">${esc(x.name || '—')}</td><td dir="ltr">${esc(x.phone || String(x.k).split('|')[1] || '—')}</td><td>${esc(x.src || '')}</td><td style="font-size:12px">${esc(String(x.err || '').slice(0, 90))}</td><td style="font-size:12px">${esc(new Date(x.at).toLocaleString('ar-EG', { weekday:'short', hour:'numeric', minute:'2-digit' }))}</td><td style="font-size:12.5px">${fate(x)}</td></tr>`).join('')}</table></div></div>` : ''}
       <div style="font-size:12.5px;color:#6b4a4a;margin-top:8px">صلّح البيانات من خانة الأوردر تحت في "فيها مشاكل" ← مجموعة "QP رفضها"، وبعدين دوس ارفع تاني.</div></details>`;
   }
   function topFixBar(){
