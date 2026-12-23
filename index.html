@@ -13950,6 +13950,9 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const t = await qpToken();
     const r = await fetch(QPI + path, { ...(opt || {}), headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t } });
     if(r.status === 401 && !retry){ qpTok = null; return qpCall(path, opt, true); }
+    // 🐢 QP بيقفل لو بعتنا طلبات كتير ورا بعض (429) — نستنى ونجرّب تاني بدل ما الأوردرات الباقية "تبوظ"
+    if(r.status === 429 && (opt && opt._rl || 0) < 4){ const n = (opt && opt._rl || 0) + 1, ra = +r.headers.get('retry-after');
+      await new Promise(z => setTimeout(z, (ra > 0 && ra < 120 ? ra * 1000 : 4000 * n))); return qpCall(path, { ...(opt || {}), _rl:n }, retry); }
     const txt = await r.text(); let j = null; try{ j = JSON.parse(txt); }catch(e){}
     if(!r.ok){
       let m = j ? (j.detail || j.message || j.error || Object.entries(j).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join('، ') : (typeof v === 'object' ? JSON.stringify(v) : v))).join(' | ')) : txt.slice(0, 200);
@@ -16675,6 +16678,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     for(let i = 0; i < rows.length; i++){
       const r = rows[i];
       S.prog = `بيرفع ${i + 1} من ${rows.length}...`; draw();
+      if(i) await new Promise(z => setTimeout(z, 350));   // 🐢 مسافة صغيرة بين كل أوردر والتاني عشان QP مايقفلش
       try{
         // المدينة: لو مكتوبة بتتبعت، ولو مش مكتوبة بتتبعت فاضية — ولو QP اعترض على الفاضية بنبعت من غيرها خالص
         const body = { full_name: r.name.trim(), phone: '0' + phoneOf(r.phone), address: r.address.trim(), total_amount: numOf(r.amount),
