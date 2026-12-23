@@ -22324,7 +22324,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 </style>
 <script>
 /* =====================================================================
-   📊 نسب التسليمات — يوم يوم طول الشهر لبراند واحد (إيطالي / Kidzzly)
+   📊 نسب التسليمات — يوم يوم طول الشهر لبراند واحد (إيطالي / Kidzzly / Bunny / SETRA)
    لكل يوم (حسب تاريخ الأوردر في QP): عدد الأوردرات، اتسلم كام ونسبته،
    وكام لسه تحت التسليم، وكام هولد، وكام متسلمش ومرجعش، وكام رجع فعلاً
    البراند بيتعرف من أول سطر في ملاحظة الأوردر (نفس prGetBrand بتاع تقرير الأرباح)
@@ -22337,6 +22337,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const BR = [
     { k:'italy',   l:'💍 إيطالي', test:b => ['dream','dream msg site','dream wa','msg','fastplt','cara silver','cara silver un','cara wa','squad','lo gel nails'].includes(b) },
     { k:'kidzzly', l:'🧸 Kidzzly', test:b => b === 'kidzzly' },
+    { k:'bunny',   l:'🐰 Bunny',   test:b => b === 'bunny' },
+    { k:'setra',   l:'🌿 SETRA',   test:b => b === 'setra' },
   ];
   // الأعمدة: المفتاح، العنوان، اللون
   const COLS = [
