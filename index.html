@@ -17731,7 +17731,12 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
       check(r); const bad = (r.errs || []).filter(x => !/^❌ QP/.test(x));
       if(bad.length){ r.rjMsg = '⚠️ لسه فيه: ' + bad.join(' · '); draw(); return; }
       const keep = r.upErr; S.rjBusy = r; r.upErr = ''; r.forceOk = false; draw();
-      try{ await sendToQP([r]); } finally { S.rjBusy = null; if(!r.serial && !r.upErr) r.upErr = keep; S.rejWork && S.rejWork.add(r); dupCheck(); draw(); } });
+      const t0 = Date.now();
+      try{ await sendToQP([r]); } catch(e){ r.upErr = r.upErr || String(e.message || e); }
+      finally { S.rjBusy = null;
+        if(!r.serial && !r.upErr){ r.upErr = keep; r.rjMsg = '⚠️ ماتبعتش لـ QP — ' + (upLocked() ? lockTxt() : 'حاجة وقفته، جرّب تاني'); }
+        else if(!r.serial) r.rjMsg = '❌ QP رفضه تاني (' + new Date().toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit', second:'2-digit' }) + '): ' + qpWhy(r.upErr);
+        S.rejWork && S.rejWork.add(r); dupCheck(); draw(); } });
     if($('lastFail')) $('lastFail').ontoggle = () => { S.lastFailOpen = $('lastFail').open; };
     if($('urgAll')) $('urgAll').onclick = () => sendUrgent(S.rows.filter(r => !r.serial && !isPPArea(r) && !isReady(r) && !urgWait(r) && !urgFailed(r)));
     if($('urgTo')) $('urgTo').onchange = e => { S.urgPick.to = e.target.value; };
