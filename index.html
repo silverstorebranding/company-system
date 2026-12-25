@@ -3062,10 +3062,13 @@ const Squad = (function(){
   };
   const MIN_RATE = 0.5;
   // 💰 عمولة الأوردر المتسلم حسب سعره (بأثر رجعي على كل الأوردرات):
-  //   625 أو أقل = 10 · من 626 لـ 1100 = 15 · من 1101 لـ 1500 = 20 · من 1501 لـ 2000 = 25 (اتغيّرت 25 ديسمبر 2026)
+  //   625 أو أقل = 10 · من 626 لـ 1100 = 15 · من 1101 لـ 1500 = 20 · من 1501 لـ 2000 = 25 (من أول ديسمبر 2026 — قبله: 15 / 20 / 25 / 35)
   //   أكتر من 2000 = الأدمن بيكتب عمولته بإيده (manual_commission) — ولحد ما يكتبها = 0
   const HIGH_PRICE = 625, MANUAL_FROM = 2000;
-  const COMM_TIERS = [ [625, 10], [1100, 15], [1500, 20], [2000, 25] ];
+  const COMM_TIERS = [ [625, 10], [1100, 15], [1500, 20], [2000, 25] ];          // 📅 من أول ديسمبر 2026
+  const COMM_TIERS_OLD = [ [625, 15], [1100, 20], [1500, 25], [2000, 35] ];      // قبل أول ديسمبر 2026 (بيفضل زي ما اتصرف)
+  const TIERS_FROM = Date.parse('2026-12-01T00:00:00+02:00');   // أول ديسمبر بتوقيت مصر
+  const tiersFor = o => { const t = Date.parse(o && o.created_at); return !isNaN(t) && t < TIERS_FROM ? COMM_TIERS_OLD : COMM_TIERS; };
   const isManualComm = o => Number(o && o.amount) > MANUAL_FROM;
   // 🚫 أي أوردر قيمته أقل من 100 ج مالوش أي عمولة (لا تسليم ولا قيد التنفيذ)
   const NO_COMM_BELOW = 100;
@@ -3074,7 +3077,7 @@ const Squad = (function(){
     const amt = Number(o && o.amount) || 0;
     if(amt < NO_COMM_BELOW) return 0;
     if(amt > MANUAL_FROM) return Number(o.manual_commission) || 0;
-    const t = COMM_TIERS.find(([mx]) => amt <= mx)[1];
+    const t = tiersFor(o).find(([mx]) => amt <= mx)[1];
     return (o && isErsalSrc(o.page_name)) ? Math.max(30, t) : t;   // إرسال صفحة مالهاش أقل من 30 (زي ما كانت)
   };
 
@@ -3606,7 +3609,7 @@ const Squad = (function(){
       amount: payload.amount ? Number(payload.amount) : null,
       order_details: payload.order_details,
       size: payload.size || null,
-      commission: isNewRule(order) ? deliveredFor(payload) : oldCommission(payload.amount)
+      commission: isNewRule(order) ? deliveredFor({ ...payload, created_at:order.created_at }) : oldCommission(payload.amount)
     };
     let { data: upd, error } = await sb.from('orders').update(patch).eq('id', order.id).select('id');
     if(missingSizeCol(error)){
