@@ -19231,6 +19231,7 @@ table.gs td.act a{text-decoration:none;font-size:13px;margin:0 2px}
 table.gs tr.gs-sec td{background:#fef7e0;font-weight:800;padding:0 10px;font-size:13px;color:#7a4a00;text-align:right}
 table.gs tr.gs-sec td span{position:sticky;right:48px}
 table.gs tr.gs-sec.p td{background:#fce8e6;color:#a50e0e}
+table.gs tr.gs-sec.g td{background:#e8f0fe;color:#174ea6}
 table.gs tr.cf td:not(.rn){background:#fffbf0}
 table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
 .ug-sheet table{border-collapse:collapse;width:100%;font-size:13px}
@@ -22691,10 +22692,25 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         if(o.status && o.status !== 'pending') return; const k = 's:' + o.id; if(S.st.done[k]) return;
         const pg = String(o.page_name || '').trim();
         const note = PN[pg] || (/^إرسال صفحة - ./.test(pg) ? 'ارسال صفحة ' + pg.replace(/^إرسال صفحة - /, '').trim() : '') || (/setra|sitra|سيترا|ستيرا/i.test(pg) ? 'setra' : '') || (/bunny|باني/i.test(pg) ? 'bunny' : '') || pg;
-        rows.push({ k, kind:'squad', src:'🏆 Squad · ' + (pg || '—') + (names[o.agent_id] ? ' · ' + names[o.agent_id] : ''), at:o.created_at, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '',
+        rows.push({ k, kind:'squad', page:pg, src:'🏆 Squad · ' + (pg || '—') + (names[o.agent_id] ? ' · ' + names[o.agent_id] : ''), at:o.created_at, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '',
           city: guessCity(o.customer_address || ''), amount:String(o.amount ?? ''), contents:[o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || '', o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' '), notes: note, sel:true });
       });
-      rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+      // ✏️ أوردرات اتعدّلت في Squad (🚨 مشاكل بيانات / 📋 الشيت) ولسه مااترفعتش — بتاخد مكان الأوردر الأصلي أو بتتضاف لوحدها
+      try{ const { data:UD } = await sb().from('urgent_orders').select('*').eq('status', 'done').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('done_at', { ascending:true }).limit(1000);
+        (UD || []).forEach(u => { const D = u.data || {}, F = { ...D, ...(u.fixed || {}) };
+          const k = D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : D.seq ? 'e:' + D.srcKey + ':' + D.seq : 'u:' + u.id;
+          if(S.st.done[k] || S.st.done['u:' + u.id]) return;
+          let r = rows.find(x => x.k === k) || rows.find(x => p9(x.phone) && p9(x.phone) === p9(D.phone));
+          if(!r){ r = { k, kind:'edit', at:D.orderAt || u.created_at, sel:true, notes:D.qpNote || D.note || '', contents:'', city:'' }; rows.push(r); }
+          Object.assign(r, { name:F.name || r.name || '', phone:F.phone || r.phone || '', address:F.address || r.address || '', amount:String(F.amount ?? r.amount ?? ''), contents:F.contents || r.contents || '',
+            city: F.city || r.city || guessCity(F.address || ''), notes: r.notes || D.qpNote || '', edited:{ id:u.id, by:u.done_by_name || '', at:u.done_at }, grp:'✏️ اتعدّلت في Squad ومستنية الرفع', src:(D.srcLabel || r.src || '—') });
+          if(r.kind !== 'edit') r.kind = 'edit'; r.urgId = u.id; }); }catch(e){}
+      // 📚 كل مجموعة تحت بعض (حسب المصدر) — وجوه كل مجموعة بالوقت
+      rows.forEach(r => { if(!r.grp) r.grp = r.kind === 'squad' ? '🏆 Squad · ' + (r.page || '—') : '🌐 ' + r.src; });
+      const gFirst = {}; rows.forEach(r => { const t = new Date(r.at).getTime() || 0; if(!(r.grp in gFirst) || t < gFirst[r.grp]) gFirst[r.grp] = t; });
+      const gN = {}; rows.forEach(r => gN[r.grp] = (gN[r.grp] || 0) + 1);
+      const gRank = g => /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : 1;
+      rows.sort((a, b) => gRank(a.grp) - gRank(b.grp) || gN[b.grp] - gN[a.grp] || a.grp.localeCompare(b.grp, 'ar') || new Date(a.at) - new Date(b.at));
       // 🚚 اللي موبايله اترفع على QP بعد ما الأوردر اتعمل (من النظام القديم أو بإيدك) — بيتعلّم ومش هيترفع إلا لو علّمته
       S.prog = 'بيقارن بـ QP...'; draw();
       try{ const A = window.QP && window.QP.api; if(A && A.hasCreds()){ const f = new Date(new Date(from).getTime() - 3 * 864e5);
@@ -22738,6 +22754,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       try{ const j = await qp('order', { method:'POST', body:JSON.stringify(body) });
         r.serial = String((j && (j.serial || j.order_serial || (j.data && j.data.serial) || j.id)) || '✔'); r.err = ''; ok++;
         S.st.done[r.k] = { s:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' };
+        if(r.urgId){ S.st.done['u:' + r.urgId] = S.st.done[r.k]; try{ const { data:u0 } = await sb().from('urgent_orders').select('fixed').eq('id', r.urgId).maybeSingle();
+          await sb().from('urgent_orders').update({ status:'merged', fixed:{ ...((u0 && u0.fixed) || {}), __up:{ serial:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' } } }).eq('id', r.urgId); }catch(e){} }
       }catch(e){ r.err = String(e.message || e); bad++; }
     }
     try{ await saveState(); }catch(e){}
@@ -22773,9 +22791,10 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       return p.length ? `<span style="color:${blocking(problems(r)).length ? '#a50e0e' : '#8a5a00'};font-weight:600" title="${esc(p.join(' · '))}">⚠️ ${esc(p.join(' · '))}</span>` : '<b style="color:#188038">✅ جاهز</b>'; };
     h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
-      ${V.map((r, n) => { const i = R.indexOf(r); return `<tr style="${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
+      ${V.map((r, n) => { const i = R.indexOf(r), G = V.filter(x => x.grp === r.grp), sep = n === 0 || V[n - 1].grp !== r.grp;
+        return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span></td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
         <td class="act">${r.serial ? '✔' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px">`}</td>
-        <td class="txt">${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
+        <td class="txt">${r.edited ? `<small style="color:#6b46c1;font-weight:700">✏️ ${esc(r.edited.by || '')} </small>` : ''}${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
         ${['name', 'phone', 'city', 'address', 'amount', 'contents', 'notes'].map(k => cell(r, i, k)).join('')}</tr>`; }).join('')}</tbody></table></div>`;
     return h;
   }
