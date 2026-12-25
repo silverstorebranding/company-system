@@ -22859,8 +22859,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const C = { res:null, err:'' };
   const oldKey = r => r.srcKey === 'squad' && r.sqId ? 's:' + r.sqId : r.seq && r.srcKey && r.srcKey !== 'restore' ? 'e:' + r.srcKey + ':' + r.seq : '';
   // ✔ / ✘ لكل أوردر في البديل: موجود في الأساسي ولا لأ — ولو الأساسي متحمّل في نفس الجلسة بنقارن بالأوردرات بتاعته فعلاً، غير كده بقواعد الأساسي نفسها
-  function compare(){
-    C.err = ''; C.res = null;
+  async function compare(){
+    C.err = ''; C.res = null; C.busy = true; draw();
     try{
       if(!S.rows){ C.err = 'دوس "📦 هات كل الأوردرات" فوق الأول، وبعدين قارن.'; return draw(); }
       const O0 = window.__upOld && window.__upOld.rows(), live = Array.isArray(O0) && O0.length > 0, O = live ? O0.filter(r => !r.serial) : [];
@@ -22882,16 +22882,32 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const onlyO = live ? O.filter(r => { const k = oldKey(r); return !(k && S.rows.some(x => x.k === k)) && !S.rows.some(x => p9(x.phone) && p9(x.phone) === p9(r.phone)); })
         .map(r => ({ r, why: r.restoreOf || /مؤجل/.test(String(r.estatus || '')) ? '⏸️ مؤجل اتضم في الأساسي' : r.srcKey === 'restore' ? '♻️ اتمسح ورجع' : !isNaN(new Date(r.orderAt || r.sqAt).getTime()) && new Date(r.orderAt || r.sqAt).getTime() < new Date(S.st.from).getTime() ? '📅 أقدم من تاريخ بداية البديل' : '❓ مش لاقيه في البديل',
           src: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : (r.srcKey || '') })) : [];
+      // 📤 من غير ما الأساسي يبقى مفتوح: الأساسي بيجيب كل أوردر بعد "وقفنا فين" مهما كان قديم — فاللي قبل تاريخ بداية البديل يبقى في الأساسي بس
+      if(!live){ try{ const from = new Date(S.st.from).toISOString(), qs = [];
+        Object.entries(PTR).forEach(([src, n]) => { let q = sb().from('easy_orders').select('seq, source, status, received_at, payload').gt('seq', n).lt('received_at', from).order('seq', { ascending:true }).limit(1000);
+          q = src === 'dream' ? q.or('source.is.null,source.eq.dream') : q.eq('source', src); qs.push(q); });
+        const R = await Promise.all(qs), seen = new Set(S.rows.map(r => r.k));
+        R.forEach(x => (x.data || []).forEach(e => { const o = e.payload || {}, src = e.source || 'dream'; if(isCancel(e.status) || isCancel(o.status) || seen.has('e:' + src + ':' + e.seq)) return;
+          onlyO.push({ r:{ name:o.full_name || '', phone:o.phone || '', at:o.created_at || e.received_at, amount:String(o.total_cost ?? o.cost ?? '') }, src, why:`📅 أقدم من تاريخ بداية البديل (${fT(o.created_at || e.received_at)}) — الأساسي بيجيبه لإنه بعد "وقفنا فين"` }); })); }catch(e){} }
       C.res = { L, live, onlyO, at:new Date() };
     }catch(e){ C.err = 'حصلت مشكلة في المقارنة: ' + (e.message || e); }
-    draw();
+    C.busy = false; draw();
   }
   function cmpHtml(){
     let h = `<div class="card" style="margin-top:16px" id="u2CmpBox"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">🔍 قارن بالأساسي</h3>
       <button class="kd-btn" id="u2Cmp" style="background:#6b46c1;color:#fff;border-color:#6b46c1">🔍 قارن دلوقتي</button>
       <span style="font-size:12.5px;color:var(--muted)">شيت بكل أوردرات البديل — ✔ موجود في الأساسي · ✘ مش موجود (وليه).</span></div>`;
     if(C.err) h += `<div class="mono-note" style="background:#fff4e0;color:#8a5a00;margin-top:8px">${esc(C.err)}</div>`;
+    if(C.busy) h += `<div class="mono-note" style="margin-top:8px">⏳ بيقارن...</div>`;
     if(C.res){ const X = C.res, nY = X.L.filter(x => x.inOld).length, nN = X.L.length - nY;
+      // 🧮 الحكم: مين فيهم كل الأوردرات اللي هتترفع منه موجودة جوه التاني
+      const willA = X.L.filter(x => !x.r.serial && !x.r.cx && !x.r.onQP && !x.r.taken), aOut = willA.filter(x => !x.inOld), oOut = X.onlyO;
+      const why = L => { const m = {}; L.forEach(x => { const k = String(x.why).split(' ')[0]; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).map(([k, n]) => k + ' ' + n).join(' · '); };
+      const line = (ok, t1, t2, L) => `<div style="padding:9px 12px;border-radius:9px;margin:6px 0;font-size:14.5px;background:${ok ? '#e6f4ea' : '#fdecea'};color:${ok ? '#137333' : '#a50e0e'}">${ok ? '✅ ' + t1 : '❌ ' + t2 + ` <small style="font-weight:400">(${esc(why(L))})</small>`}</div>`;
+      h += `<div style="margin-top:10px"><b style="font-size:15px">🧮 الحكم:</b>
+        ${line(!oOut.length, '<b>البديل</b> فيه كل الأوردرات اللي الأساسي هيرفعها.', `<b>الأساسي</b> فيه <b>${oOut.length}</b> أوردر هيترفعوا ومش موجودين في البديل.`, oOut)}
+        ${line(!aOut.length, '<b>الأساسي</b> فيه كل الأوردرات اللي البديل هيرفعها.', `<b>البديل</b> فيه <b>${aOut.length}</b> أوردر هيترفعوا ومش موجودين في الأساسي.`, aOut)}
+        <div style="font-size:14px;font-weight:700;margin-top:4px">${!oOut.length && !aOut.length ? '🤝 الاتنين زي بعض بالظبط.' : !oOut.length ? '👉 الأساسي كله جوه البديل — البديل هو الأشمل.' : !aOut.length ? '👉 البديل كله جوه الأساسي — الأساسي هو الأشمل.' : '👉 كل واحد فيه حاجات مش في التاني — شوف الجدولين تحت.'}</div></div>`;
       h += `<div style="margin:10px 0 6px;font-size:14px;display:flex;gap:14px;flex-wrap:wrap"><b>📥 ${X.L.length} أوردر في البديل</b><b style="color:#188038">✔ في الأساسي ${nY}</b><b style="color:#c5221f">✘ مش في الأساسي ${nN}</b>
         <small style="color:var(--muted)">${X.live ? '(قارنت بشيت الأساسي المفتوح)' : '(قارنت بقواعد الأساسي: "وقفنا فين" + الملغي + اللي على QP — لو عايز تقارن بشيته بالظبط افتحه ودوس "هات" هناك الأول)'} · ${esc(X.at.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }))}</small></div>
         <div class="gs-wrap" style="max-height:65vh"><table class="gs" style="width:1260px"><colgroup><col style="width:38px"><col style="width:60px"><col style="width:380px"><col style="width:150px"><col style="width:120px"><col style="width:170px"><col style="width:130px"><col style="width:80px"><col style="width:130px"></colgroup>
@@ -22899,7 +22915,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         ${X.L.map((x, i) => `<tr style="${x.inOld ? '' : 'background:#fff5f5'}"><td class="rn">${i + 1}</td><td class="txt" style="text-align:center;font-size:17px;font-weight:800;color:${x.inOld ? '#188038' : '#c5221f'}">${x.inOld ? '✔' : '✘'}</td>
           <td class="txt" title="${esc(x.why)}">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td><td class="txt" title="${esc(x.r.src)}">${esc(x.r.src)}</td>
           <td class="txt">${esc(fT(x.r.at))}</td><td class="txt">${esc(x.r.amount)}</td><td class="txt" style="direction:ltr">${esc(x.r.seq || String(x.r.k).split(':').pop())}</td></tr>`).join('')}</tbody></table></div>`;
-      if(X.live) h += `<h4 style="margin:14px 0 4px;color:#b06000">📤 في الأساسي ومش في البديل — ${X.onlyO.length}</h4>` + (X.onlyO.length ? `<div class="gs-wrap" style="max-height:40vh"><table class="gs" style="width:900px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th></tr></thead><tbody>
+      h += `<h4 style="margin:14px 0 4px;color:#b06000">📤 في الأساسي ومش في البديل — ${X.onlyO.length}</h4>` + (X.onlyO.length ? `<div class="gs-wrap" style="max-height:40vh"><table class="gs" style="width:900px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th></tr></thead><tbody>
         ${X.onlyO.map((x, i) => `<tr><td class="rn">${i + 1}</td><td class="txt">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td><td class="txt">${esc(x.src)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:#188038">👌 مفيش.</p>');
     }
     return h + '</div>';
