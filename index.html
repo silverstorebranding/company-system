@@ -22796,7 +22796,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const upd = L.filter(r => r.serial);
     if(upd.length){ try{ const by = me().full_name || me().username || '', entry = { id:Date.now().toString(36), at:new Date().toISOString(), n:upd.length, total:upd.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0),
         notes:'🆕 البديل — ' + [...new Set(upd.map(r => String(r.notes).trim()))].join(' / '), by, qp:true, alt:true,
-        orders:upd.map(r => ({ serial:String(r.serial), name:r.name, phone:phone11(r.phone), address:r.address, amount:Number(digits(r.amount)) || 0, notes:String(r.notes).trim(), contents:r.contents, city:r.city || '', src:r.src })) };
+        orders:upd.map(r => ({ serial:String(r.serial), k:r.k, conf:r.conf || '', name:r.name, phone:phone11(r.phone), address:r.address, amount:Number(digits(r.amount)) || 0, notes:String(r.notes).trim(), contents:r.contents, city:r.city || '', src:r.src })) };
       const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const old = (data && data.value && data.value.list) || [], from = Date.now() - 3 * 864e5;
       const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
@@ -22963,7 +22963,63 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
             <div class="gs-wrap" style="max-height:50vh"><table class="gs" style="width:1180px"><colgroup><col style="width:38px"><col style="width:100px"><col style="width:150px"><col style="width:115px"><col style="width:280px"><col style="width:75px"><col style="width:120px"><col style="width:200px"><col style="width:140px"></colgroup>
             <thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>رقم الشحنة</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>الطلب</th><th>المصدر</th></tr></thead><tbody>
             ${x.orders.map((o, j) => `<tr><td class="rn">${j + 1}</td><td class="txt" style="direction:ltr;font-weight:700">${esc(o.serial)}</td><td class="txt">${esc(o.name)}</td><td class="txt" style="direction:ltr">${esc(o.phone)}</td><td class="txt" title="${esc(o.address)}">${esc(o.address)}</td>
-              <td class="txt">${Number(o.amount || 0).toLocaleString('ar-EG')}</td><td class="txt">${esc(o.notes)}</td><td class="txt" title="${esc(o.contents)}">${esc(o.contents)}</td><td class="txt">${esc(o.src || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`; }).join('')}</div>`;
+              <td class="txt">${Number(o.amount || 0).toLocaleString('ar-EG')}</td><td class="txt">${esc(o.notes)}</td><td class="txt" title="${esc(o.contents)}">${esc(o.contents)}</td><td class="txt">${esc(o.src || '')}</td></tr>`).join('')}</tbody></table></div>${x.alt ? undoHtml(x, key) : ''}</div>` : ''}</div>`; }).join('')}</div>`;
+  }
+  /* ↩️ رجّع أوردرات اترفعت من البديل بالغلط: بتتمسح من QP (لو لسه ماتسلّمتش للمندوب) وبترجع للشيت تاني */
+  const UN = { sel:new Set(), conf:{}, busy:false, msg:'', loaded:'' };
+  const CONF_L = { ok:'🟢 أكّد', wait:'🟠 لسه ماأكدش', fail:'📵 الرسالة ماوصلتش', cx:'🔴 لغى', '':'— مش محتاج تأكيد' };
+  const histFind = k => (H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).find((y, i) => (y.id || ('h' + i)) === k);
+  const keyOf = o => o.k || (S.st && Object.keys(S.st.done).find(k => S.st.done[k] && String(S.st.done[k].s) === String(o.serial) && !/^u:/.test(k))) || '';
+  async function loadUndoConf(x, key){
+    if(UN.loaded === key) return; UN.loaded = key; UN.sel = new Set();
+    if(!S.st) await loadState();
+    const need = x.orders.filter(o => !o.conf && /^e:/.test(keyOf(o)));
+    if(need.length){ try{ const seqs = need.map(o => Number(keyOf(o).split(':')[2])).filter(Boolean);
+      const { data } = await sb().from('easy_orders').select('seq, source, status, payload').in('seq', seqs);
+      (data || []).forEach(e => { const st = String(e.status || '').toLowerCase(), o = (e.payload || {});
+        UN.conf['e:' + (e.source || 'dream') + ':' + e.seq] = isCancel(e.status) || isCancel(o.status) ? 'cx' : /confirm|process|pickup|deliver|shipping/.test(st) ? 'ok' : st === 'failed' ? 'fail' : 'wait'; }); }catch(e){} }
+    draw();
+  }
+  const confOf = o => o.conf || UN.conf[keyOf(o)] || '';
+  function undoHtml(x, key){
+    if(UN.loaded !== key){ setTimeout(() => loadUndoConf(x, key), 0); }
+    const L = x.orders, nW = L.filter(o => ['wait', 'fail'].includes(confOf(o))).length;
+    return `<div style="margin-top:10px;border:2px solid #f1b8b4;border-radius:10px;padding:10px;background:#fff7f6"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+        <b style="color:#a50e0e">↩️ رجّع أوردرات من الرفعة دي</b><small style="color:var(--muted)">بتتمسح من QP وترجع للشيت فوق تاني — علّم اللي عايز ترجّعه</small>
+        ${nW ? `<button class="kd-btn" data-u2unw="${esc(key)}" style="padding:4px 10px;font-size:12.5px">🟠 علّم اللي لسه ماأكدوش (${nW})</button>` : ''}
+        <button class="kd-btn" data-u2undo="${esc(key)}" ${UN.sel.size && !UN.busy ? '' : 'disabled'} style="background:#c5221f;color:#fff;border-color:#c5221f;padding:5px 14px">↩️ رجّعهم (${UN.sel.size})</button></div>
+      ${UN.msg ? `<div class="mono-note" style="white-space:pre-line">${esc(UN.msg)}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 14px;font-size:13px">${L.map(o => `<label style="cursor:pointer;display:flex;gap:6px;align-items:center">
+        <input type="checkbox" data-u2uns="${esc(o.serial)}" ${UN.sel.has(String(o.serial)) ? 'checked' : ''}><b style="direction:ltr">${esc(o.serial)}</b> ${esc(o.name)} <span style="color:${{ ok:'#188038', wait:'#b06000', fail:'#a50e0e', cx:'#a50e0e' }[confOf(o)] || '#888'};font-weight:700">${CONF_L[confOf(o)]}</span></label>`).join('')}</div>
+      ${(x.undone || []).length ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">↩️ اترجع قبل كده: ${x.undone.map(u => esc(u.serial + ' ' + u.name)).join(' · ')}</div>` : ''}</div>`;
+  }
+  async function doUndo(key){
+    const x = histFind(key); if(!x) return;
+    const L = x.orders.filter(o => UN.sel.has(String(o.serial))); if(!L.length) return;
+    if(!confirm(`هيتمسح من QP ${L.length} أوردر ويرجعوا للشيت تاني:\n${L.slice(0, 12).map(o => '• ' + o.serial + ' — ' + o.name).join('\n')}${L.length > 12 ? '\n...' : ''}\n\nتكمل؟`)) return;
+    UN.busy = true; UN.msg = '⏳ بيمسح من QP...'; draw();
+    if(!S.st) await loadState();
+    const ok = [], bad = [], by = me().full_name || me().username || '';
+    for(const o of L){
+      try{ await qp('order/' + encodeURIComponent(o.serial), { method:'DELETE' }); ok.push(o); }catch(e){ bad.push(o.serial + ' — ' + (e.status === 404 ? 'مش لاقيه على QP' : e.message)); }
+      await new Promise(z => setTimeout(z, 300));
+    }
+    const set = new Set(ok.map(o => String(o.serial)));
+    Object.keys(S.st.done).forEach(k => { const d = S.st.done[k]; if(d && set.has(String(d.s))){
+      if(/^u:/.test(k)) sb().from('urgent_orders').update({ status:'done' }).eq('id', k.slice(2)).then(() => {}, () => {});
+      delete S.st.done[k]; } });
+    // ⏸️ المؤجلين اللي اترجعوا → يرجعوا مؤجلين تاني
+    if(ok.length){ try{ await loadDefLog(); let ch = 0; DF.log.forEach(y => { if(y.restored && set.has(String(y.restored))){ delete y.restored; delete y.restored_at; ch++; } });
+      if(ch) await sb().from('app_kv').upsert({ key:'qp_deleted_log', value:{ list:DF.log }, updated_at:new Date().toISOString(), updated_by_name:by }); }catch(e){} }
+    try{ await saveState(); }catch(e){}
+    // 🕘 السجل: الأوردرات اللي اترجعت بتتشال من الرفعة (عشان "اترفع النهارده" يبقى صح)
+    if(ok.length){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const list = (data && data.value && data.value.list) || [];
+      const e = list.find(y => y.id === x.id && y.at === x.at); if(e){ e.orders = (e.orders || []).filter(o => !set.has(String(o.serial))); e.n = e.orders.length; e.total = e.orders.reduce((a, o) => a + (Number(o.amount) || 0), 0);
+        e.undone = (e.undone || []).concat(ok.map(o => ({ serial:o.serial, name:o.name, at:new Date().toISOString(), by }))); }
+      await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
+    UN.busy = false; UN.sel = new Set(); UN.loaded = '';
+    const m = `↩️ اتمسح ${ok.length} من QP ورجعوا للشيت فوق.${bad.length ? `\n⚠️ ماتمسحش ${bad.length} (غالباً المندوب استلمه أو اتمسح قبل كده):\n` + bad.join('\n') : ''}`;
+    if(ok.length) await fetchAll(); UN.msg = m; S.msg = m; S.err = !!bad.length; draw();
   }
   function histSheet(x){
     if(!window.XLSX || !x || !x.orders) return;
@@ -23046,6 +23102,10 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
     if($('u2Cmp')) $('u2Cmp').onclick = compare;
     if($('u2Def')) $('u2Def').onclick = openDef;
+    main.querySelectorAll('[data-u2uns]').forEach(c => c.onclick = e => { e.stopPropagation(); const v = c.dataset.u2uns; c.checked ? UN.sel.add(v) : UN.sel.delete(v); draw(); });
+    main.querySelectorAll('[data-u2undo]').forEach(b => b.onclick = e => { e.stopPropagation(); doUndo(b.dataset.u2undo); });
+    main.querySelectorAll('[data-u2unw]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = histFind(b.dataset.u2unw);
+      (x ? x.orders : []).forEach(o => { if(['wait', 'fail'].includes(confOf(o))) UN.sel.add(String(o.serial)); }); draw(); });
     if($('u2Rej')) $('u2Rej').onclick = () => { S.onlyRej = !S.onlyRej; draw(); };
     main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def]); });
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
