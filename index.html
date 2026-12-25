@@ -22798,7 +22798,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   // المؤجلين مقسومين حسب يوم المسح (الأحدث الأول) — "آخر مرة" = أحدث يوم
   function defBatches(){
     const inRows = new Set((S.rows || []).concat(DF.rows).filter(r => r.restoreOf).map(r => r.restoreOf));
-    const L = (DF.log || []).filter(x => isDef(x) && !inRows.has(String(x.serial)) && !S.st.done['d:' + x.serial]), G = {};
+    const L = (DF.log || []).filter(x => isDef(x) && !inRows.has(String(x.serial)) && !(S.st && S.st.done['d:' + x.serial])), G = {};
     L.forEach(x => { const d = cairoDay(x.at); (G[d] = G[d] || []).push(x); });
     return Object.keys(G).sort().reverse().map(d => ({ d, list:G[d], amt:G[d].reduce((a, x) => a + (Number(digits(x.amount)) || 0), 0) }));
   }
@@ -22937,7 +22937,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
-        <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين</button>
+        <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
+          const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
         <button class="kd-btn" id="u2Up" ${nReady && !S.sending && !S.busy ? '' : 'disabled'} style="background:${nReady ? '#1a73e8' : '#9aa'};color:#fff;border-color:transparent;font-size:16px;padding:11px 20px">🚀 ارفع الأوردرات${nReady ? ` (${nReady})` : ''}</button>
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
