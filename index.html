@@ -22678,6 +22678,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         let pr = await sb().rpc('up_profiles', {}); pr = pr.error ? (await sb().from('profiles').select('id, username, full_name')).data : pr.data;
         (pr || []).forEach(p => names[p.id] = p.full_name || p.username || ''); }catch(e){ S.msg = '⚠️ Squad: ' + (e.message || e); S.err = true; }
       const rows = [];
+      // 📍 "وقفنا فين" بتاع الرفع الأساسي لكل مصدر — أي أوردر رقمه أقل منه يبقى الأساسي خده قبل كده (اترفع أو اتمسح أو اتأجل من هناك)
+      const PTR = {}; try{ const { data:pk } = await sb().from('app_kv').select('key, value').like('key', 'easy_last_seq%');
+        (pk || []).forEach(x => { const m = /^easy_last_seq(?::(.+))?$/.exec(x.key); if(m) PTR[m[1] || 'dream'] = Number((x.value || {}).n) || 0; }); }catch(e){}
       (eo || []).forEach(x => {
         const o = x.payload || {}, cx = isCancel(x.status) || isCancel(o.status);
         const src = x.source || 'dream', s0 = SRC[src] || {}, k = 'e:' + src + ':' + x.seq; if(S.st.done[k]) return;
@@ -22689,8 +22692,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         const note = String(s0.note || '').trim() || src;
         const kid = /kid|كيدز/i.test(src + ' ' + note);
         const gov = String(o.government || '').trim(), addr = String(o.address || '').trim();
-        rows.push({ k, kind:'easy', conf, cx, src: s0.label || src, at: o.created_at || x.received_at, estatus: x.status || '', name:o.full_name || '', phone:o.phone || '', address: gov && !addr.includes(gov) ? addr + ' - ' + gov : addr,
-          city: guessCity(gov + ' ' + addr), amount: String(o.total_cost ?? o.cost ?? ''), contents: kid && qty && window.piecesLine ? window.piecesLine(qty, items) : items, notes: note, sel:!cx });
+        const taken = !cx && PTR[src] > 0 && Number(x.seq) <= PTR[src];
+        rows.push({ k, kind:'easy', seq:x.seq, taken, conf, cx, src: s0.label || src, at: o.created_at || x.received_at, estatus: x.status || '', name:o.full_name || '', phone:o.phone || '', address: gov && !addr.includes(gov) ? addr + ' - ' + gov : addr,
+          city: guessCity(gov + ' ' + addr), amount: String(o.total_cost ?? o.cost ?? ''), contents: kid && qty && window.piecesLine ? window.piecesLine(qty, items) : items, notes: note, sel:!cx && !taken });
       });
       (sq || []).forEach(o => {
         const cx = o.status === 'cancelled'; if(o.status && o.status !== 'pending' && !cx) return; const k = 's:' + o.id; if(S.st.done[k]) return;
@@ -22715,19 +22719,21 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         (UF || []).filter(u => (u.data && u.data.conf) || /^🟠/.test(String(u.problem || ''))).forEach(u => { const D = u.data || {}, k = D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : 'e:' + D.srcKey + ':' + D.seq;
           const r = rows.find(x => x.k === k); if(r && !r.serial){ r.cx = true; r.conf = 'cx'; r.sel = false; r.cxWhy = (u.fail_reason || 'العميل لغى') + (u.done_by_name ? ' — ' + u.done_by_name : ''); } }); }catch(e){} }catch(e){}
       // 📚 كل مجموعة تحت بعض (حسب المصدر) — وجوه كل مجموعة بالوقت
- rows.forEach(r => { if(r.cx) r.grp = '🔴 اتكنسلت — مش هتترفع'; });
+      rows.forEach(r => { if(r.cx) r.grp = '🔴 اتكنسلت — مش هتترفع'; else if(r.taken && !r.urgId) r.grp = '📍 الرفع الأساسي خدهم قبل كده — مش متعلّمين'; else r.taken = false; });
       rows.forEach(r => { if(!r.grp) r.grp = r.kind === 'squad' ? '🏆 Squad · ' + (r.page || '—') : '🌐 ' + r.src; });
       const gFirst = {}; rows.forEach(r => { const t = new Date(r.at).getTime() || 0; if(!(r.grp in gFirst) || t < gFirst[r.grp]) gFirst[r.grp] = t; });
       const gN = {}; rows.forEach(r => gN[r.grp] = (gN[r.grp] || 0) + 1);
-      const gRank = g => /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : /^🔴/.test(g) ? 3 : 1;
+      const gRank = g => /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : /^🔴/.test(g) ? 3 : /^📍/.test(g) ? 4 : 1;
       rows.sort((a, b) => gRank(a.grp) - gRank(b.grp) || gN[b.grp] - gN[a.grp] || a.grp.localeCompare(b.grp, 'ar') || new Date(a.at) - new Date(b.at));
       // 🚚 اللي موبايله اترفع على QP بعد ما الأوردر اتعمل (من النظام القديم أو بإيدك) — بيتعلّم ومش هيترفع إلا لو علّمته
       S.prog = 'بيقارن بـ QP...'; draw();
+      S.qpChk = '⚠️ ماقدرتش أقارن بـ QP (افتح صفحة QP واتأكد إنه متوصّل) — فممكن يبقى فيه أوردرات اترفعت قبل كده ومش متعلّمة';
       try{ const A = window.QP && window.QP.api; if(A && A.hasCreds()){ const f = new Date(new Date(from).getTime() - 3 * 864e5);
         const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
-        rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } }); } }catch(e){}
+        rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
+        S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
       S.rows = rows; S.prog = '';
-      if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.`;
+      if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
     S.busy = false; draw();
   }
@@ -22788,7 +22794,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const O = window.__upOld && window.__upOld.rows();
     if(!S.rows){ C.err = 'دوس "📦 هات كل الأوردرات" هنا الأول.'; return draw(); }
     if(!O){ C.err = 'افتح 📤 رفع الأوردرات (الأساسي) ودوس "هات كل الأوردرات" هناك الأول — وبعدين ارجع هنا ودوس قارن (من غير ما تعمل ريفرش).'; return draw(); }
-    const ON = O.filter(r => !r.serial), AN = S.rows.filter(r => !r.serial);
+    const ON = O.filter(r => !r.serial), AN = S.rows.filter(r => !r.serial && !r.cx && !r.onQP && !r.taken);
     const aK = new Map(AN.map(r => [r.k, r])), aP = new Map(); AN.forEach(r => { const k = p9(r.phone); if(k.length === 9 && !aP.has(k)) aP.set(k, r); });
     const oK = new Map(), oP = new Map(); ON.forEach(r => { const k = oldKey(r); if(k) oK.set(k, r); const p = p9(r.phone); if(p.length === 9 && !oP.has(p)) oP.set(p, r); });
     const oPAll = new Set(O.map(r => p9(r.phone)));
@@ -22810,7 +22816,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         : r.srcKey === 'squad' && r.estatus ? `🏆 حالته في Squad "${r.estatus}" — البديل بيجيب قيد التنفيذ بس`
         : '❓ مش لاقيه في البديل — ممكن يكون ملغي في EasyOrders أو مدموج مع أوردر تاني بنفس الموبايل';
       return { r, why, src: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : (r.srcKey || '') }; });
-    C.res = { a:AN.length, o:ON.length, onlyA, onlyO, at:new Date() }; draw();
+    C.res = { a:AN.length, o:ON.length, onlyA, onlyO, at:new Date(), skip:{ cx:S.rows.filter(r => r.cx && !r.serial).length, qp:S.rows.filter(r => r.onQP && !r.cx && !r.serial).length, tk:S.rows.filter(r => r.taken && !r.onQP && !r.cx && !r.serial).length } }; draw();
   }
   function cmpHtml(){
     let h = `<div class="card" style="margin-top:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">🔍 قارن بالأساسي</h3>
@@ -22822,7 +22828,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th><th>تاريخ الأوردر</th><th>السعر</th></tr></thead><tbody>
         ${L.map((x, i) => `<tr><td class="rn">${i + 1}</td><td class="txt" style="font-weight:600" title="${esc(x.why)}">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td>
           <td class="txt" title="${esc(x.src || x.r.src || '')}">${esc(x.src || x.r.src || '')}</td><td class="txt">${esc(fT(x.r.at || x.r.orderAt || x.r.sqAt))}</td><td class="txt">${esc(x.r.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:6px 0;color:#188038">👌 مفيش.</p>';
-      h += `<div style="margin-top:10px;font-size:14px">🆕 البديل: <b>${X.a}</b> أوردر لسه مااترفعش · 📤 الأساسي: <b>${X.o}</b> · <small style="color:var(--muted)">قارنت ${esc(X.at.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }))}</small></div>
+      h += `<div style="margin-top:10px;font-size:14px">🆕 البديل: <b>${X.a}</b> أوردر مستني الرفع · 📤 الأساسي: <b>${X.o}</b> · <span style="color:var(--muted);font-size:12.5px">(ماحسبتش من البديل: 🔴 ملغي ${X.skip.cx} · 🚚 على QP ${X.skip.qp} · 📍 الأساسي خدهم قبل كده ${X.skip.tk})</span> · <small style="color:var(--muted)">قارنت ${esc(X.at.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }))}</small></div>
         <h4 style="margin:12px 0 0;color:#1a73e8">🆕 في البديل بس — ${X.onlyA.length}</h4>${tbl(X.onlyA)}
         <h4 style="margin:12px 0 0;color:#b06000">📤 في الأساسي بس — ${X.onlyO.length}</h4>${tbl(X.onlyO)}`; }
     return h + '</div>';
@@ -22868,8 +22874,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
   function view(){ return viewMain() + histHtml() + cmpHtml(); }
   function viewMain(){
-    const R = S.rows, V = R ? R.filter(r => !(S.hideQP && r.onQP && !r.sel && !r.serial)) : [];
-    const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => r.onQP && !r.serial).length : 0;
+    const old = r => (r.onQP || r.taken) && !r.cx;
+    const R = S.rows, V = R ? R.filter(r => !(S.hideQP && old(r) && !r.sel && !r.serial)) : [];
+    const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => old(r) && !r.serial).length : 0;
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
@@ -22877,11 +22884,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
     if(S.prog) h += `<div class="mono-note">⏳ ${esc(S.prog)}</div>`;
-    if(S.msg) h += `<div class="mono-note" style="background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
+    if(S.msg) h += `<div class="mono-note" style="white-space:pre-line;background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
     const nBad = R.filter(r => !r.serial && r.sel && blocking(problems(r)).length).length, nUp = R.filter(r => r.serial).length;
     h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin:4px 0 8px;align-items:center"><b>📥 ${R.length} أوردر</b><b style="color:#188038">✅ جاهز ${nReady}</b><b style="color:#a50e0e">⚠️ فيه مشكلة ${nBad}</b>${nUp ? `<b style="color:#1a73e8">🚀 اترفع ${nUp}</b>` : ''}<span style="color:#ccc">|</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = R.filter(r => r.conf === c && !r.serial).length; return n ? `<b style="color:${CONF[c][1]}">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
-      ${nQP ? `<label style="cursor:pointer"><input type="checkbox" id="u2HideQP" ${S.hideQP ? 'checked' : ''}> اخفي اللي على QP قبل كده (${nQP})</label>` : ''}</div>`;
+      ${nQP ? `<label style="cursor:pointer"><input type="checkbox" id="u2HideQP" ${S.hideQP ? 'checked' : ''}> اخفي اللي اترفع/اتاخد قبل كده — 🚚 على QP أو 📍 الأساسي خده (${nQP})</label>` : ''}</div>`;
     if(!V.length) return h + '<div class="card"><p style="margin:0;color:var(--muted)">مفيش أوردرات 👌</p></div>';
     const LET = 'ABCDEFGHIJKLMNOP';
     const cell = (r, i, k) => { if(r.serial) return `<td class="txt">${esc(r[k])}</td>`;
@@ -22915,7 +22922,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2Up')) $('u2Up').onclick = upload;
     if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
-    if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !(S.hideQP && r.onQP)) r.sel = e.target.checked; }); draw(); };
+    if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
     if($('u2Cmp')) $('u2Cmp').onclick = compare;
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
     main.querySelectorAll('[data-u2h]').forEach(d => d.onclick = () => { H.open = H.open === d.dataset.u2h ? '' : d.dataset.u2h; draw(); });
