@@ -16637,10 +16637,28 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const fT = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); };
     const list = L => L.length ? `<details style="margin-top:6px;font-size:12.5px"><summary style="cursor:pointer;color:var(--muted)">شوف الأسماء ▾</summary><div style="max-height:220px;overflow:auto;margin-top:4px">${L.map(r =>
       `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed #e3e3e3"><span>${esc(r.name || '')} · <span style="direction:ltr;display:inline-block">${esc(r.phone || '')}</span>${String(r.estatus || '').toLowerCase() === 'failed' ? ' · <b style="color:#a12a2a">📵 الرسالة ماوصلتش</b>' : ''}${isReady(r) ? '' : ' · <b style="color:#c0392b">⚠️ فيه مشكلة</b>'}</span><span style="color:var(--muted);white-space:nowrap">${esc(srcLabel(r.srcKey))} · ${esc(fT(r.orderAt))}</span></div>`).join('')}</div></details>` : '';
+    // ⚠️ اللي فيهم مشاكل في كل مجموعة — دوس تفتحهم وتشوف مشكلة كل أوردر
+    const whyAll = r => { if(r.upErr && !r.forceOk) return ['❌ QP رفضه: ' + qpWhy(r.upErr)];
+      if(isPPArea(r)) return ['🛵 منطقة مناديب الدفع المقدم'];
+      if(urgWait(r)) return ['🏆 اتصلّح في الشيت ومستني تدوس "ضم أوردرات Squad اللي اتعدّلت"'];
+      const P = problemsOf(r).slice(); if(r.srcKey === 'squad' && sqBad(r) && !P.length) P.push('📵 الموبايل غلط');
+      if(r.urgent && r.urgent.status === 'open') P.push('📋 في الشيت عند خدمة العملاء — مستنيين يصلّحوه');
+      return P.length ? P : ['مشكلة']; };
+    const probList = (k, L) => !L.length ? '' : `<details data-cfprob="${k}" ${(S.cfProbOpen || {})[k] ? 'open' : ''} style="margin:0 0 8px;background:#fff;border:1.5px solid #e6b4ad;border-radius:10px;padding:6px 10px">
+      <summary style="cursor:pointer;color:#c0392b;font-weight:800;font-size:13.5px">⚠️ ${L.length} فيهم مشاكل — دوس تشوف مشكلة كل واحد ▾</summary>
+      <div style="max-height:320px;overflow:auto;margin-top:6px">${L.map((r, i) => { const ph = phoneOf(r.phone);
+        return `<div style="padding:7px 0;border-top:1px dashed #f0d2cd;font-size:12.5px;line-height:1.6">
+          <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${i + 1}. ${esc(r.name || '—')}</b><span style="color:var(--muted)">${esc(srcLabel(r.srcKey))}${r.orderAt || r.sqAt ? ' · ' + esc(fT(r.orderAt || r.sqAt)) : ''}</span></div>
+          <div style="color:var(--muted)">📞 <span style="direction:ltr;display:inline-block">${esc(r.phone || '—')}</span> · 🏙️ ${esc(r.city || '—')} · 💰 ${esc(r.amount || '—')}</div>
+          <div style="color:var(--muted)">🏠 ${esc(r.address || '—')}</div>
+          ${whyAll(r).map(w => `<div style="color:#b3261e;font-weight:700">• ${esc(String(w))}</div>`).join('')}
+          ${ph ? `<div style="margin-top:3px"><a class="up-btn" style="padding:2px 9px;font-size:12px;text-decoration:none" href="tel:0${esc(ph)}">📞 اتصل</a> <a class="up-btn" style="padding:2px 9px;font-size:12px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/20${esc(ph)}">💬 واتساب</a></div>` : ''}</div>`; }).join('')}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">تصلّحهم من جدول الأوردرات تحت، أو ابعتهم للشيت بالزرار البنفسجي فوق.</div></details>`;
     const box = (k, ic, t, col, bg, L, extra) => { const rd = L.filter(isReady), held = !!S.confHold[k];
       return `<div style="flex:1 1 260px;border:2px solid ${col};background:${bg};border-radius:14px;padding:10px 12px">
         <div style="font-size:16px;font-weight:800;color:${col}">${ic} ${t} <b style="background:${col};color:#fff;border-radius:10px;padding:0 9px">${L.length}</b></div>
-        <div style="font-size:12.5px;color:#555;margin:3px 0 8px">${rd.length} جاهزين للرفع${L.length - rd.length ? ` · ${L.length - rd.length} فيهم مشاكل (صلّحهم تحت)` : ''}${extra || ''}</div>
+        <div style="font-size:12.5px;color:#555;margin:3px 0 8px">${rd.length} جاهزين للرفع${extra || ''}</div>
+        ${probList(k, L.filter(r => !isReady(r)))}
         ${L.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
           <button class="up-btn" data-cfup="${k}" ${rd.length && !S.sending ? '' : 'disabled'} style="background:${col};border-color:${col};color:#fff">🚀 ارفعهم كلهم (${rd.length})</button>
           <button class="up-btn" data-cfhold="${k}" style="${held ? 'background:#fff3cd;border-color:#d69e2e;color:#7a4a00' : ''}">${held ? '⏸ مش هيترفعوا مع الباقي — دوس ترجّعهم' : '⏸ ماترفعهمش مع الباقي'}</button></div>` : ''}
@@ -17844,6 +17862,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-rjxk]').forEach(b => b.onclick = async () => { const x = QREJ && QREJ.get(b.dataset.rjxk); if(!x) return;
       if(!confirm(`تشيل أوردر ${x.name || ''} من قايمة QP رفض نهائي؟`)) return;
       QREJ.delete(x.k); await saveQrej(); draw(); });
+    document.querySelectorAll('[data-cfprob]').forEach(d => d.ontoggle = () => { (S.cfProbOpen = S.cfProbOpen || {})[d.dataset.cfprob] = d.open; });
     if($('cfSheet')) $('cfSheet').onclick = () => {
       const W = (S.rows || []).filter(r => !r.serial && needsConf(r) && confKind(r) === 'wait');
       const P = (S.rows || []).filter(r => !r.serial && !isReady(r) && !urgWait(r) && !isPPArea(r) && !W.includes(r));
