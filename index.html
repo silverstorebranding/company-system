@@ -22736,7 +22736,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
       (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]) rows.unshift(r); });
-      S.rows = rows; S.prog = '';
+      S.rows = dupBlock(rows); S.prog = '';
       if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
     S.busy = false; draw();
@@ -22791,6 +22791,18 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
   }
 
+  // 🔁 الموبايل المتكرر: كل الأوردرات اللي ليها نفس الموبايل بتتجمع تحت بعض في مجموعة لوحدها (بعد ✏️ و ⏸️ على طول)
+  function dupBlock(rows){
+    rows.forEach(r => { if(r.grp0){ r.grp = r.grp0; delete r.grp0; } });
+    const live = r => !r.serial && !r.cx && !r.taken && !r.onQP, cnt = {};
+    rows.forEach(r => { const k = p9(r.phone); if(live(r) && k.length === 9) cnt[k] = (cnt[k] || 0) + 1; });
+    const isD = r => live(r) && cnt[p9(r.phone)] > 1; if(!rows.some(isD)) return rows;
+    const D = rows.filter(isD), first = {}; D.forEach((r, i) => { const k = p9(r.phone); if(!(k in first)) first[k] = i; });
+    D.sort((a, b) => first[p9(a.phone)] - first[p9(b.phone)] || new Date(a.at) - new Date(b.at));
+    D.forEach(r => { r.grp0 = r.grp0 || r.grp; r.grp = `🔁 الموبايل متكرر — راجعهم (${Object.values(cnt).filter(n => n > 1).length} موبايل)`; });
+    const rest = rows.filter(r => !isD(r)), at = rest.findIndex(r => !/^(✏️|⏸️)/.test(r.grp || ''));
+    return at < 0 ? rest.concat(D) : rest.slice(0, at).concat(D, rest.slice(at));
+  }
   /* ---------- ⏸️ ضم المؤجلين (اللي اتمسحوا من QP بسبب "اتأجل") — نفس قايمة المؤجلين بتاعة الرفع الأساسي ---------- */
   const DF = { open:false, log:null, busy:false, rows:[] };
   const DEF_R = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش', '🔁 يترفع تاني بسريال جديد']), DEF_SINCE = '2026-12-08T22:00:00Z';
@@ -22818,7 +22830,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       return { k:'d:' + x.serial, kind:'defer', restoreOf:String(x.serial), src:'⏸️ مؤجل — كان ' + x.serial, grp:`⏸️ مؤجلين — اتمسحوا ${new Date(cairoDay(x.at) + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}`, at:x.at, name:x.name || '', phone:String(x.phone || ''), address:addr,
         city:x.city || guessCity(addr), amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', notes:x.notes || '', sel:true, delWhy:x.reason, delBy:x.by || '' }; });
     DF.rows = DF.rows.concat(rows);
-    S.rows = rows.concat(S.rows || []); DF.busy = false; DF.open = false;
+    S.rows = dupBlock(rows.concat(S.rows || [])); DF.busy = false; DF.open = false;
     S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل فوق في الشيت — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من المؤجلين (في النظامين).`; S.err = false; draw();
   }
   async function markDefDone(ok){
