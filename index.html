@@ -22896,7 +22896,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         Object.entries(PTR).forEach(([src, n]) => { let q = sb().from('easy_orders').select('seq, source, status, received_at, payload').gt('seq', n).gte('received_at', T.toISOString()).order('seq', { ascending:true }).limit(1000);
           q = src === 'dream' ? q.or('source.is.null,source.eq.dream') : q.eq('source', src); qs.push(q); });
         const R = await Promise.all(qs), seen = new Set(S.rows.map(r => r.k));
-        R.forEach(x => (x.data || []).forEach(e => { const o = e.payload || {}, src = e.source || 'dream', k = 'e:' + src + ':' + e.seq; if(isCancel(e.status) || isCancel(o.status) || seen.has(k)) return;
+        R.forEach(x => (x.data || []).forEach(e => { const o = e.payload || {}, src = e.source || 'dream', k = 'e:' + src + ':' + e.seq; if(isCancel(e.status) || isCancel(o.status) || seen.has(k)) return; seen.add(k);
           const dn = S.st.done[k]; onlyO.push({ r:{ name:o.full_name || '', phone:o.phone || '', at:o.created_at || e.received_at, amount:String(o.total_cost ?? o.cost ?? '') }, src,
             why: dn ? (dn.del ? '✕ اتمسح من البديل — بس الأساسي لسه هيجيبه' : `🚀 اترفع من البديل (${dn.s || ''}) — بس الأساسي لسه هيجيبه ⚠️ خلي بالك من التكرار`) : '⏭️ مش في شيت البديل' }); })); }catch(e){} }
       C.res = { L, live, onlyO, at:new Date(), T };
@@ -22928,6 +22928,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
           <td class="txt">${esc(fT(x.r.at))}</td><td class="txt">${esc(x.r.amount)}</td><td class="txt" style="direction:ltr">${esc(x.r.seq || String(x.r.k).split(':').pop())}</td></tr>`).join('')}</tbody></table></div>`;
       h += `<h4 style="margin:14px 0 4px;color:#b06000">📤 في الأساسي ومش في البديل — ${X.onlyO.length}</h4>` + (X.onlyO.length ? `<div class="gs-wrap" style="max-height:40vh"><table class="gs" style="width:900px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th></tr></thead><tbody>
         ${X.onlyO.map((x, i) => `<tr><td class="rn">${i + 1}</td><td class="txt">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td><td class="txt">${esc(x.src)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:#188038">👌 مفيش.</p>');
+      const AO = X.L.filter(x => !x.inOld);
+      h += `<h4 style="margin:14px 0 4px;color:#1a73e8">🆕 في البديل ومش في الأساسي — ${AO.length}</h4>` + (AO.length ? `<div class="gs-wrap" style="max-height:40vh"><table class="gs" style="width:1000px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th><th>السعر</th></tr></thead><tbody>
+        ${AO.map((x, i) => `<tr><td class="rn">${i + 1}</td><td class="txt" title="${esc(x.why)}">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td><td class="txt" title="${esc(x.r.src)}">${esc(x.r.src)}</td><td class="txt">${esc(x.r.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:#188038">👌 مفيش.</p>');
     }
     return h + '</div>';
   }
