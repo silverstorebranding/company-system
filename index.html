@@ -3871,6 +3871,8 @@ const Squad = (function(){
   }
 
   function Bar(){
+    // 🔒 الموظفين يشوفوا الشهر الحالي بس — الشهور اللي فاتت للأدمن بس
+    if(!isAdminUser() && state.month !== sqCurMonth()){ state.month = sqCurMonth(); setTimeout(() => { state.myOrders = null; state.board = null; loadMyOrders(); loadLeaderboard(); }, 0); }
     const uname = sqProf()?.full_name || sqProf()?.username || '';
     const tabs = [
       { key:'dashboard', label:'لوحتي' },
@@ -3893,7 +3895,7 @@ const Squad = (function(){
     return `
       <div class="sq-bar">
         <div class="sq-tabs">${tabs.map(t => `<button class="sq-tab ${state.view===t.key?'active':''}" data-sqnav="${t.key}">${t.label}</button>`).join('')}</div>
-        <label class="sq-month ${state.month !== sqCurMonth() ? 'old' : ''}">📅 <select id="sqMonth">${(() => { const L = []; const d = new Date(); d.setDate(1);
+        ${!isAdminUser() ? `<span class="sq-month">📅 ${monthLabelSq(sqCurMonth())} (الشهر الحالي)</span>` : ''}<label class="sq-month ${state.month !== sqCurMonth() ? 'old' : ''}" ${isAdminUser() ? '' : 'style="display:none"'}>📅 <select id="sqMonth">${(() => { const L = []; const d = new Date(); d.setDate(1);
           for(let i = 0; i < 12; i++){ const m = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); L.push(`<option value="${m}" ${state.month === m ? 'selected' : ''}>${monthLabelSq(m)}${i === 0 ? ' (الحالي)' : ''}</option>`); d.setMonth(d.getMonth() - 1); }
           return L.join(''); })()}</select></label>
         <div class="sq-user"><span>${esc(uname)}</span><button class="sq-logout" id="sq-logout">خروج</button></div>
@@ -4875,10 +4877,10 @@ const Squad = (function(){
       <div class="sq-team-c cs"><h4>🎧 مبيعات خدمة العملاء كلهم <small>(التسليمات · ${esc(new Date((state.month || sqCurMonth()) + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' }))})</small></h4>
         <div class="sq-team-n">${money(Math.round(T.v))}</div><div class="sq-team-l">✅ ${T.d.toLocaleString('ar-EG')} أوردر اتسلم من ${T.n.toLocaleString('ar-EG')} · ${B.length} موظفات</div>
         <div class="sq-team-r"><span>نسبة تسليماتهم كلهم</span><b>${pct(T.d, T.n)}</b></div>
-        <div class="sq-team-r"><span>عمولتهم كلهم (المستحقة)</span><b>${money(Math.round(T.due))} <small>= ${pct(T.due, T.v)} من التسليمات</small></b></div>
-        <div class="sq-team-r sm"><span title="عمولة اللي اتسلم + 5 ج على كل أوردر ماتسلمش (قيد التنفيذ / اندلفرد / ملغي) + عمولة المكتب — لكل الموظفين من غير شرط نسبة الـ50%">العمولة الإجمالية (من غير شرط الـ50%)</span><b>${money(Math.round(T.c))}</b></div>
-        ${B.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:13px"><thead><tr style="color:var(--muted);font-size:12px;text-align:right"><th style="padding:4px 2px;font-weight:600">👩‍💼 الموظفة</th><th style="padding:4px 2px;font-weight:600">باعت (اتسلم)</th><th style="padding:4px 2px;font-weight:600">✅ أوردرات</th><th style="padding:4px 2px;font-weight:600">💰 عمولتها (المستحقة)</th></tr></thead><tbody>
-          ${[...B].sort((x, y) => (y.delValue || 0) - (x.delValue || 0)).map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 2px;font-weight:700">${esc(r.name || '')}</td><td style="padding:5px 2px"><b>${money(Math.round(r.delValue || 0))}</b></td><td style="padding:5px 2px">${(r.delivered || 0).toLocaleString('ar-EG')} من ${(r.total || 0).toLocaleString('ar-EG')} <small style="color:var(--muted)">(${pct(r.delivered, r.total)})</small></td><td style="padding:5px 2px"><b>${money(Math.round(r.dueComm || 0))}</b>${Math.round(r.totalComm || 0) !== Math.round(r.dueComm || 0) ? `<br><small style="color:var(--muted)" title="من غير شرط الـ50%">إجمالي ${money(Math.round(r.totalComm || 0))}</small>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+        ${admin ? `<div class="sq-team-r"><span>عمولتهم كلهم (المستحقة)</span><b>${money(Math.round(T.due))} <small>= ${pct(T.due, T.v)} من التسليمات</small></b></div>
+        <div class="sq-team-r sm"><span title="عمولة اللي اتسلم + 5 ج على كل أوردر ماتسلمش (قيد التنفيذ / اندلفرد / ملغي) + عمولة المكتب — لكل الموظفين من غير شرط نسبة الـ50%">العمولة الإجمالية (من غير شرط الـ50%)</span><b>${money(Math.round(T.c))}</b></div>` : ''}
+        ${B.length ? `<table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:13px"><thead><tr style="color:var(--muted);font-size:12px;text-align:right"><th style="padding:4px 2px;font-weight:600">👩‍💼 الموظفة</th><th style="padding:4px 2px;font-weight:600">باعت (اتسلم)</th><th style="padding:4px 2px;font-weight:600">✅ أوردرات</th>${admin ? '<th style="padding:4px 2px;font-weight:600">💰 عمولتها (المستحقة)</th>' : ''}</tr></thead><tbody>
+          ${[...B].sort((x, y) => (y.delValue || 0) - (x.delValue || 0)).map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:5px 2px;font-weight:700">${esc(r.name || '')}</td><td style="padding:5px 2px"><b>${money(Math.round(r.delValue || 0))}</b></td><td style="padding:5px 2px">${(r.delivered || 0).toLocaleString('ar-EG')} من ${(r.total || 0).toLocaleString('ar-EG')} <small style="color:var(--muted)">(${pct(r.delivered, r.total)})</small></td>${admin ? `<td style="padding:5px 2px"><b>${money(Math.round(r.dueComm || 0))}</b>${Math.round(r.totalComm || 0) !== Math.round(r.dueComm || 0) ? `<br><small style="color:var(--muted)" title="من غير شرط الـ50%">إجمالي ${money(Math.round(r.totalComm || 0))}</small>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table>` : ''}</div>
       ${admin ? `<div class="sq-team-c qp"><h4>🚚 مبيعات QP <small>(التسليمات${M ? ` · من ${dt(M.from)} لـ ${dt(M.to)}` : ' · من أول الشهر لليوم'})</small></h4>${qpSide}</div>` : ''}
     </div>`;
   }
@@ -4905,7 +4907,7 @@ const Squad = (function(){
             <th title="الموبايل مش لاقيه في QP">❓ مش في QP</th>
             <th title="اتسلم في QP بس لسه متعلّم قيد التنفيذ هنا — اعمل 🔄 مطابقة مع QP عشان يتحسب">✔ اتسلم في QP<small>محتاج مطابقة</small></th>
             <th>🚫 ملغي</th>
-            <th>قيمة اللي اتسلم</th><th>العمولة الإجمالية</th><th>العمولة المستحقة</th>${state.fbApplied ? '<th title="من 💰 مكافأة المتابعة — اتسجلت في الرواتب">💰 المتابعة</th>' : ''}
+            <th>قيمة اللي اتسلم</th>${isAdminUser() ? '<th>العمولة الإجمالية</th><th>العمولة المستحقة</th>' : ''}${state.fbApplied ? '<th title="من 💰 مكافأة المتابعة — اتسجلت في الرواتب">💰 المتابعة</th>' : ''}
           </tr></thead>
           <tbody>${rows.map((r,i) => `
           <tr>
@@ -4918,8 +4920,8 @@ const Squad = (function(){
             <td class="num sq-metric">${r.delivered}</td>
             ${QCOLS.map(([k, c]) => qCell(r, k, c)).join('')}
             <td class="num sq-metric green">${money(r.delValue)}${valBreak(r, true)}</td>
-            <td class="num sq-metric dim">${r.totalComm} ج${commBreak(r, false, true)}</td>
-            <td class="num sq-metric gold">${r.dueComm} ج${r.active ? '' : '<small class="sq-under50">تحت 50%</small>'}${commBreak(r, true, true)}</td>${state.fbApplied ? (a => `<td class="num sq-metric" style="font-weight:800;color:${a ? (a.kind === 'deduction' ? '#c0392b' : '#2f7d55') : 'inherit'}">${a ? (a.kind === 'deduction' ? '−' : '+') + money(a.amount) : '<span class="z">—</span>'}</td>`)(state.fbApplied[r.id]) : ''}
+            ${isAdminUser() ? `<td class="num sq-metric dim">${r.totalComm} ج${commBreak(r, false, true)}</td>
+            <td class="num sq-metric gold">${r.dueComm} ج${r.active ? '' : '<small class="sq-under50">تحت 50%</small>'}${commBreak(r, true, true)}</td>` : ''}${state.fbApplied ? (a => `<td class="num sq-metric" style="font-weight:800;color:${a ? (a.kind === 'deduction' ? '#c0392b' : '#2f7d55') : 'inherit'}">${a ? (a.kind === 'deduction' ? '−' : '+') + money(a.amount) : '<span class="z">—</span>'}</td>`)(state.fbApplied[r.id]) : ''}
           </tr>`).join('')}</tbody>
           ${(() => {
             const T = rows.reduce((a, r) => ({ total:a.total + r.total, ren:a.ren + (r.renewals || 0), delivered:a.delivered + r.delivered, delValue:a.delValue + (r.delValue || 0), totalComm:a.totalComm + r.totalComm, dueComm:a.dueComm + r.dueComm }), { total:0, ren:0, delivered:0, delValue:0, totalComm:0, dueComm:0 });
@@ -4927,7 +4929,7 @@ const Squad = (function(){
             return `<tfoot><tr><td class="rk"></td><td class="nm">الإجمالي</td>
               <td class="num">${T.total}${T.ren ? `<small style="display:block;color:#2f7d55">♻️ فيهم ${T.ren} تجديد</small>` : ''}</td><td class="num">${T.delivered}</td>
               ${BQ_KEYS.map(k => `<td class="num">${sum(k)}</td>`).join('')}
-              <td class="num">${money(T.delValue)}</td><td class="num">${Math.round(T.totalComm * 100) / 100} ج</td><td class="num">${Math.round(T.dueComm * 100) / 100} ج</td>${state.fbApplied ? (v => `<td class="num" style="color:${v < 0 ? '#c0392b' : '#2f7d55'}">${v ? (v < 0 ? '−' : '+') + money(Math.abs(v)) : ''}</td>`)(Object.values(state.fbApplied).filter(a => a && +a.amount > 0).reduce((s, a) => s + (a.kind === 'deduction' ? -a.amount : a.amount), 0)) : ''}</tr></tfoot>`;
+              <td class="num">${money(T.delValue)}</td>${isAdminUser() ? `<td class="num">${Math.round(T.totalComm * 100) / 100} ج</td><td class="num">${Math.round(T.dueComm * 100) / 100} ج</td>` : ''}${state.fbApplied ? (v => `<td class="num" style="color:${v < 0 ? '#c0392b' : '#2f7d55'}">${v ? (v < 0 ? '−' : '+') + money(Math.abs(v)) : ''}</td>`)(Object.values(state.fbApplied).filter(a => a && +a.amount > 0).reduce((s, a) => s + (a.kind === 'deduction' ? -a.amount : a.amount), 0)) : ''}</tr></tfoot>`;
           })()}
         </table>` : `<div class="sq-empty">لسه مفيش أوردرات متسجلة من حد.</div>`}
       </div>`;
@@ -5241,7 +5243,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
       loadLeaderboard(); loadMyOrders(); if(state.view === 'agent-orders' && state.viewAgent) openAgent(state.viewAgent.id, state.viewAgent.name);
     });
     const msel = document.getElementById('sqMonth');
-    if(msel) msel.onchange = () => { state.month = msel.value; setState({ myOrders:null, board:null }); loadMyOrders(); loadLeaderboard(); if(state.view === 'agent-orders' && state.viewAgent) openAgent(state.viewAgent.id, state.viewAgent.name); };
+    if(msel) msel.onchange = () => { state.month = isAdminUser() ? msel.value : sqCurMonth(); setState({ myOrders:null, board:null }); loadMyOrders(); loadLeaderboard(); if(state.view === 'agent-orders' && state.viewAgent) openAgent(state.viewAgent.id, state.viewAgent.name); };
     document.querySelectorAll('[data-sqnav]').forEach(btn => {
       btn.onclick = () => {
         const v = btn.getAttribute('data-sqnav');
