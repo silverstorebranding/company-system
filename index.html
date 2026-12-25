@@ -22725,7 +22725,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const gFirst = {}; rows.forEach(r => { const t = new Date(r.at).getTime() || 0; if(!(r.grp in gFirst) || t < gFirst[r.grp]) gFirst[r.grp] = t; });
       const gN = {}; rows.forEach(r => gN[r.grp] = (gN[r.grp] || 0) + 1);
       const gRank = g => /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : /^🔴/.test(g) ? 3 : /^📍/.test(g) ? 4 : 1;
-      rows.sort((a, b) => gRank(a.grp) - gRank(b.grp) || gN[b.grp] - gN[a.grp] || a.grp.localeCompare(b.grp, 'ar') || new Date(a.at) - new Date(b.at));
+      // جوه كل مجموعة: 🟢 أكّد الأول، وبعده اللي مش محتاج تأكيد، وتحتهم 🟠 لسه ماأكدش، وبعدين 📵 — وكل واحدة بالوقت
+      const cRank = r => ({ ok:0, '':1, wait:2, fail:3, cx:4 })[r.conf || ''] ?? 1;
+      rows.sort((a, b) => gRank(a.grp) - gRank(b.grp) || gN[b.grp] - gN[a.grp] || a.grp.localeCompare(b.grp, 'ar') || cRank(a) - cRank(b) || new Date(a.at) - new Date(b.at));
       // 🚚 اللي موبايله اترفع على QP بعد ما الأوردر اتعمل (من النظام القديم أو بإيدك) — بيتعلّم ومش هيترفع إلا لو علّمته
       S.prog = 'بيقارن بـ QP...'; draw();
       S.qpChk = '⚠️ ماقدرتش أقارن بـ QP (افتح صفحة QP واتأكد إنه متوصّل) — فممكن يبقى فيه أوردرات اترفعت قبل كده ومش متعلّمة';
