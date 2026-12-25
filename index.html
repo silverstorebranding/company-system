@@ -19232,6 +19232,7 @@ table.gs tr.gs-sec td{background:#fef7e0;font-weight:800;padding:0 10px;font-siz
 table.gs tr.gs-sec td span{position:sticky;right:48px}
 table.gs tr.gs-sec.p td{background:#fce8e6;color:#a50e0e}
 table.gs tr.gs-sec.g td{background:#e8f0fe;color:#174ea6}
+table.gs thead tr.gs-h0 th{top:0}
 table.gs tr.cf td:not(.rn){background:#fffbf0}
 table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
 .ug-sheet table{border-collapse:collapse;width:100%;font-size:13px}
@@ -22767,12 +22768,58 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       }catch(e){ r.err = String(e.message || e); bad++; }
     }
     try{ await saveState(); }catch(e){}
+    // 🕘 سجل الرفع — نفس سجل الرفع الأساسي (app_kv: up_history) عشان يبان في الاتنين وتتعد في "اترفع النهارده"
+    const upd = L.filter(r => r.serial);
+    if(upd.length){ try{ const by = me().full_name || me().username || '', entry = { id:Date.now().toString(36), at:new Date().toISOString(), n:upd.length, total:upd.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0),
+        notes:'🆕 البديل — ' + [...new Set(upd.map(r => String(r.notes).trim()))].join(' / '), by, qp:true, alt:true,
+        orders:upd.map(r => ({ serial:String(r.serial), name:r.name, phone:phone11(r.phone), address:r.address, amount:Number(digits(r.amount)) || 0, notes:String(r.notes).trim(), contents:r.contents, city:r.city || '', src:r.src })) };
+      const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const old = (data && data.value && data.value.list) || [], from = Date.now() - 3 * 864e5;
+      const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
+      await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
     S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
   }
 
+  /* ---------- 🕘 سجل الرفع ---------- */
+  const H = { list:null, open:'' };
+  async function loadHist(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); H.list = (data && data.value && data.value.list) || []; }catch(e){ H.list = []; } draw(); }
+  function histHtml(){
+    if(H.list === null){ H.list = undefined; loadHist(); }
+    const L = (H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 40);
+    if(!L.length) return `<div class="card" style="margin-top:16px"><h3 style="margin:0">🕘 سجل الرفع</h3><p style="color:var(--muted);margin:6px 0 0">${H.list ? 'لسه مفيش رفعات.' : '⏳ بيحمّل...'}</p></div>`;
+    return `<div class="card" style="margin-top:16px"><h3 style="margin:0 0 8px">🕘 سجل الرفع — دوس على أي رفعة تشوف أوردراتها <small style="font-weight:400;color:var(--muted);font-size:12.5px">(من النظامين — 🆕 = من البديل)</small></h3>
+      ${L.map((x, i) => { const key = x.id || ('h' + i), op = H.open === key, has = x.orders && x.orders.length;
+        return `<div style="border-top:1px solid var(--line)"><div ${has ? `data-u2h="${esc(key)}"` : ''} style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 4px;${has ? 'cursor:pointer' : ''};${op ? 'background:#f1f8f3' : ''}">
+          <span>${has ? (op ? '🔽' : '◀️') : ''} ${x.alt ? '🆕' : x.qp ? '🚀' : '⬇️'}</span><b>${esc(new Date(x.at).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }))}</b>
+          <span><b>${x.n || (x.orders || []).length}</b> أوردر</span><span>${Number(x.total || 0).toLocaleString('ar-EG')} ج</span><span style="color:var(--muted);font-size:12.5px">👤 ${esc(x.by || '')}</span>
+          <span style="color:var(--muted);font-size:12px;flex:1;min-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.notes || '')}</span></div>
+          ${op ? `<div style="padding:4px 0 10px">${window.XLSX ? `<button class="kd-btn" data-u2hx="${esc(key)}" style="margin-bottom:6px">⬇️ نزّل شيت الرفعة دي</button>` : ''}
+            <div class="gs-wrap" style="max-height:50vh"><table class="gs" style="width:1180px"><colgroup><col style="width:38px"><col style="width:100px"><col style="width:150px"><col style="width:115px"><col style="width:280px"><col style="width:75px"><col style="width:120px"><col style="width:200px"><col style="width:140px"></colgroup>
+            <thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>رقم الشحنة</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>الطلب</th><th>المصدر</th></tr></thead><tbody>
+            ${x.orders.map((o, j) => `<tr><td class="rn">${j + 1}</td><td class="txt" style="direction:ltr;font-weight:700">${esc(o.serial)}</td><td class="txt">${esc(o.name)}</td><td class="txt" style="direction:ltr">${esc(o.phone)}</td><td class="txt" title="${esc(o.address)}">${esc(o.address)}</td>
+              <td class="txt">${Number(o.amount || 0).toLocaleString('ar-EG')}</td><td class="txt">${esc(o.notes)}</td><td class="txt" title="${esc(o.contents)}">${esc(o.contents)}</td><td class="txt">${esc(o.src || '')}</td></tr>`).join('')}</tbody></table></div></div>` : ''}</div>`; }).join('')}</div>`;
+  }
+  function histSheet(x){
+    if(!window.XLSX || !x || !x.orders) return;
+    const aoa = [['رقم الشحنة', 'العميل', 'الموبايل', 'العنوان', 'السعر', 'notes', 'الطلب', 'المدينة', 'المصدر']].concat(x.orders.map(o => [String(o.serial), o.name, String(o.phone), o.address, o.amount, o.notes, o.contents, o.city || '', o.src || '']));
+    const ws = XLSX.utils.aoa_to_sheet(aoa), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'رفعة');
+    XLSX.writeFile(wb, `رفعة ${new Date(x.at).toLocaleDateString('en-CA')} ${new Date(x.at).toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' }).replace(':', '-')} (${x.orders.length}).xlsx`);
+  }
+  /* ---------- ✕ امسح الأوردر نهائي (مش هيترفع ومش هيظهر تاني) ---------- */
+  async function removeRow(i){
+    const r = S.rows[i]; if(!r || r.serial) return;
+    if(!confirm(`تمسح أوردر "${r.name || r.phone || '—'}" نهائي؟\nمش هيترفع ومش هيظهر تاني في الشيت ده.`)) return;
+    const by = me().full_name || me().username || '', rec = { del:true, at:new Date().toISOString(), by, name:r.name || '', phone:phone11(r.phone) };
+    S.st.done[r.k] = rec;
+    if(r.urgId){ S.st.done['u:' + r.urgId] = rec; try{ await sb().from('urgent_orders').update({ status:'failed', fail_reason:'اتمسح من رفع الأوردرات البديل — ' + by, done_at:new Date().toISOString() }).eq('id', r.urgId); }catch(e){} }
+    S.rows.splice(i, 1);
+    try{ await saveState(); S.msg = `🗑️ اتمسح أوردر ${r.name || r.phone || ''} نهائي.`; S.err = false; }catch(e){ S.msg = 'ماتمسحش: ' + (e.message || e); S.err = true; }
+    draw();
+  }
+
   /* ---------- الشكل ---------- */
-  const COLS = [['☑', 38], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
-  function view(){
+  const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
+  function view(){ return viewMain() + histHtml(); }
+  function viewMain(){
     const R = S.rows, V = R ? R.filter(r => !(S.hideQP && r.onQP && !r.sel && !r.serial)) : [];
     const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => r.onQP && !r.serial).length : 0;
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
@@ -22802,7 +22849,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
       ${V.map((r, n) => { const i = R.indexOf(r), G = V.filter(x => x.grp === r.grp), sep = n === 0 || V[n - 1].grp !== r.grp;
         return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span></td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
-        <td class="act">${r.serial ? '✔' : r.cx ? '—' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px">`}</td>
+        <td class="act">${r.serial ? '✔' : `${r.cx ? '' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px;vertical-align:middle">`}<button data-u2del="${i}" title="امسحه نهائي — مش هيترفع" style="color:#c5221f;border-color:#f1b8b4;padding:0 6px;margin-inline-start:4px">✕</button>`}</td>
         <td class="txt" style="font-weight:700;color:${(CONF[r.conf] || ['', '#888'])[1]}" title="${esc(r.cxWhy || '')}">${r.conf ? CONF[r.conf][0] : '<span style="color:#999">— مش محتاج تأكيد</span>'}</td>
         <td class="txt">${r.edited ? `<small style="color:#6b46c1;font-weight:700">✏️ ${esc(r.edited.by || '')} </small>` : ''}${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
         ${['name', 'phone', 'city', 'address', 'amount', 'contents', 'notes'].map(k => cell(r, i, k)).join('')}</tr>`; }).join('')}</tbody></table></div>`;
@@ -22821,6 +22868,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !(S.hideQP && r.onQP)) r.sel = e.target.checked; }); draw(); };
+    main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
+    main.querySelectorAll('[data-u2h]').forEach(d => d.onclick = () => { H.open = H.open === d.dataset.u2h ? '' : d.dataset.u2h; draw(); });
+    main.querySelectorAll('[data-u2hx]').forEach(b => b.onclick = () => { const k = b.dataset.u2hx; histSheet((H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).find((x, i) => (x.id || ('h' + i)) === k)); });
     main.querySelectorAll('[data-u2sel]').forEach(c => c.onchange = () => { S.rows[+c.dataset.u2sel].sel = c.checked; draw(); });
     main.querySelectorAll('input[data-u2]').forEach(el => { el.oninput = () => { S.rows[+el.dataset.u2][el.dataset.k] = el.value; }; el.onchange = () => { S.rows[+el.dataset.u2].err = ''; draw(); }; });
     main.querySelectorAll('select[data-u2]').forEach(el => el.onchange = () => { S.rows[+el.dataset.u2].city = el.value; S.rows[+el.dataset.u2].err = ''; draw(); });
