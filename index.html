@@ -22647,7 +22647,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   async function loadState(){
     const { data } = await sb().from('app_kv').select('*').eq('key', KV).maybeSingle();
     const v = (data && data.value) || {}; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    S.st = { from: v.from || d0.toISOString(), done: v.done || {}, ed: v.ed || {}, rej: v.rej || {} };
+    S.st = { from: v.from || d0.toISOString(), done: v.done || {}, ed: v.ed || {}, rej: v.rej || {}, back: v.back || {} };
   }
   const EDF = ['name', 'phone', 'city', 'address', 'amount', 'contents', 'notes'];
   let edT = null;
@@ -22659,7 +22659,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     // اللي اترفع قبل تاريخ البداية بـ 10 أيام مالوش لازمة يتحفظ
     const lim = new Date(S.st.from).getTime() - 10 * 864e5; Object.keys(S.st.done).forEach(k => { if(new Date(S.st.done[k].at).getTime() < lim) delete S.st.done[k]; });
     // ✏️ التعديلات و ❌ رفض QP بتاع أوردر خلص (اترفع / اتمسح) مالهمش لازمة — والقديم أوي (أكتر من 30 يوم) بيتشال
-    const old30 = Date.now() - 30 * 864e5; ['ed', 'rej'].forEach(f => { S.st[f] = S.st[f] || {}; Object.keys(S.st[f]).forEach(k => { if(S.st.done[k] || new Date(S.st[f][k].at || 0).getTime() < old30) delete S.st[f][k]; }); });
+    const old30 = Date.now() - 30 * 864e5; ['ed', 'rej', 'back'].forEach(f => { S.st[f] = S.st[f] || {}; Object.keys(S.st[f]).forEach(k => { if(S.st.done[k] || new Date(S.st[f][k].at || 0).getTime() < old30) delete S.st[f][k]; }); });
     await sb().from('app_kv').upsert({ key:KV, value:S.st, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
   }
 
@@ -22672,17 +22672,27 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       await loadState();
       try{ await cities(); }catch(e){ S.msg = '⚠️ مش قادر يجيب مدن QP: ' + e.message; S.err = true; }
       const from = S.st.from;
-      const [kv, eo] = await Promise.all([
+      // ↩️ الأوردرات اللي اترجعت من QP بترجع دايماً — حتى لو أقدم من تاريخ البداية أو الأساسي "خدها"
+      const BK = S.st.back || (S.st.back = {}), UNN = new Set(); let qFrom = from;
+      try{ const { data:hk } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle();
+        ((hk && hk.value && hk.value.list) || []).forEach(e => (e.undone || []).forEach(u => { if(Date.now() - new Date(u.at).getTime() > 7 * 864e5) return;
+          if(u.k){ if(!S.st.done[u.k] && !BK[u.k]) BK[u.k] = { s:u.serial, at:u.at, from:new Date(new Date(e.at).getTime() - 3 * 864e5).toISOString() }; }
+          else if(u.name){ UNN.add(norm(u.name)); const t = new Date(new Date(e.at).getTime() - 3 * 864e5).toISOString(); if(t < qFrom) qFrom = t; } })); }catch(e){}
+      Object.values(BK).forEach(b => { if(b.from && b.from < qFrom) qFrom = b.from; });
+      const isBack = (k, name) => !!BK[k] || (UNN.size && UNN.has(norm(name)));
+      const [kv, eo0] = await Promise.all([
         sb().from('app_kv').select('key, value').in('key', ['easy_sources', 'squad_page_notes']),
-        pages(() => sb().from('easy_orders').select('seq, source, status, received_at, payload').gte('received_at', from).order('received_at', { ascending:true })),
+        pages(() => sb().from('easy_orders').select('seq, source, status, received_at, payload').gte('received_at', qFrom).order('received_at', { ascending:true })),
       ]);
+      const eo = (eo0 || []).filter(x => !(x.received_at < from) || isBack('e:' + (x.source || 'dream') + ':' + x.seq, (x.payload || {}).full_name));
       const K = {}; (kv.data || []).forEach(x => K[x.key] = x.value || {});
       const SRC = {}; ((K.easy_sources && K.easy_sources.list) || []).forEach(x => SRC[x.key] = x);
       const PN = (K.squad_page_notes && K.squad_page_notes.map) || {};
       // 🏆 Squad
       let sq = [], names = {};
-      try{ let r = await sb().rpc('up_orders', { p_from:from, p_off:0, p_lim:5000 }); sq = r.error ? null : r.data;
-        if(!sq) sq = await pages(() => sb().from('orders').select('*').gt('created_at', from).order('created_at', { ascending:true }));
+      try{ let r = await sb().rpc('up_orders', { p_from:qFrom, p_off:0, p_lim:5000 }); sq = r.error ? null : r.data;
+        if(!sq) sq = await pages(() => sb().from('orders').select('*').gt('created_at', qFrom).order('created_at', { ascending:true }));
+        sq = (sq || []).filter(o => o.created_at > from || isBack('s:' + o.id, o.customer_name));
         let pr = await sb().rpc('up_profiles', {}); pr = pr.error ? (await sb().from('profiles').select('id, username, full_name')).data : pr.data;
         (pr || []).forEach(p => names[p.id] = p.full_name || p.username || ''); }catch(e){ S.msg = '⚠️ Squad: ' + (e.message || e); S.err = true; }
       const rows = [];
@@ -22712,6 +22722,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         rows.push({ k, kind:'squad', page:pg, cx, conf: cx ? 'cx' : '', src:'🏆 Squad · ' + (pg || '—') + (names[o.agent_id] ? ' · ' + names[o.agent_id] : ''), at:o.created_at, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '',
           city: guessCity(o.customer_address || ''), amount:String(o.amount ?? ''), contents:[o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || '', o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' '), notes: note, sel:!cx });
       });
+      rows.forEach(r => { if(isBack(r.k, r.name)){ r.back = true; r.taken = false; r.sel = !r.cx && r.conf !== 'wait' && r.conf !== 'fail'; } });
       // ✏️ أوردرات اتعدّلت في Squad (🚨 مشاكل بيانات / 📋 الشيت) ولسه مااترفعتش — بتاخد مكان الأوردر الأصلي أو بتتضاف لوحدها
       try{ const { data:UD } = await sb().from('urgent_orders').select('*').eq('status', 'done').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('done_at', { ascending:true }).limit(1000);
         (UD || []).forEach(u => { const D = u.data || {}, F = { ...D, ...(u.fixed || {}) };
@@ -22728,11 +22739,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         (UF || []).filter(u => (u.data && u.data.conf) || /^🟠/.test(String(u.problem || ''))).forEach(u => { const D = u.data || {}, k = D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : 'e:' + D.srcKey + ':' + D.seq;
           const r = rows.find(x => x.k === k); if(r && !r.serial){ r.cx = true; r.conf = 'cx'; r.sel = false; r.cxWhy = (u.fail_reason || 'العميل لغى') + (u.done_by_name ? ' — ' + u.done_by_name : ''); } }); }catch(e){} }catch(e){}
       // 📚 كل مجموعة تحت بعض (حسب المصدر) — وجوه كل مجموعة بالوقت
-      rows.forEach(r => { if(r.cx) r.grp = '🔴 اتكنسلت — مش هتترفع'; else if(r.taken && !r.urgId) r.grp = '📍 الرفع الأساسي خدهم قبل كده — مش متعلّمين'; else r.taken = false; });
+      rows.forEach(r => { if(r.back && !r.cx){ r.grp = '↩️ اترجعوا من QP'; return; } if(r.cx) r.grp = '🔴 اتكنسلت — مش هتترفع'; else if(r.taken && !r.urgId) r.grp = '📍 الرفع الأساسي خدهم قبل كده — مش متعلّمين'; else r.taken = false; });
       rows.forEach(r => { if(!r.grp) r.grp = r.kind === 'squad' ? '🏆 Squad · ' + (r.page || '—') : '🌐 ' + r.src; });
       const gFirst = {}; rows.forEach(r => { const t = new Date(r.at).getTime() || 0; if(!(r.grp in gFirst) || t < gFirst[r.grp]) gFirst[r.grp] = t; });
       const gN = {}; rows.forEach(r => gN[r.grp] = (gN[r.grp] || 0) + 1);
-      const gRank = g => /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : /^🔴/.test(g) ? 3 : /^📍/.test(g) ? 4 : 1;
+      const gRank = g => /^↩️/.test(g) ? -1 : /^✏️/.test(g) ? 0 : /^🏆/.test(g) ? 2 : /^🔴/.test(g) ? 3 : /^📍/.test(g) ? 4 : 1;
       // جوه كل مجموعة: 🟢 أكّد الأول، وبعده اللي مش محتاج تأكيد، وتحتهم 🟠 لسه ماأكدش، وبعدين 📵 — وكل واحدة بالوقت
       const cRank = r => ({ ok:0, '':1, wait:2, fail:3, cx:4 })[r.conf || ''] ?? 1;
       rows.sort((a, b) => gRank(a.grp) - gRank(b.grp) || gN[b.grp] - gN[a.grp] || a.grp.localeCompare(b.grp, 'ar') || cRank(a) - cRank(b) || new Date(a.at) - new Date(b.at));
@@ -22741,7 +22752,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       S.qpChk = '⚠️ ماقدرتش أقارن بـ QP (افتح صفحة QP واتأكد إنه متوصّل) — فممكن يبقى فيه أوردرات اترفعت قبل كده ومش متعلّمة';
       try{ const A = window.QP && window.QP.api; if(A && A.hasCreds()){ const f = new Date(new Date(from).getTime() - 3 * 864e5);
         const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
-        rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
+        rows.forEach(r => { if(r.back) return; const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
       (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]) rows.unshift(r); });
       // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
@@ -22787,7 +22798,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         S.st.done[r.k] = { s:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' };
         if(r.urgId){ S.st.done['u:' + r.urgId] = S.st.done[r.k]; try{ const { data:u0 } = await sb().from('urgent_orders').select('fixed').eq('id', r.urgId).maybeSingle();
           await sb().from('urgent_orders').update({ status:'merged', fixed:{ ...((u0 && u0.fixed) || {}), __up:{ serial:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' } } }).eq('id', r.urgId); }catch(e){} }
-        if(S.st.rej) delete S.st.rej[r.k]; if(S.st.ed) delete S.st.ed[r.k];
+        if(S.st.rej) delete S.st.rej[r.k]; if(S.st.ed) delete S.st.ed[r.k]; if(S.st.back) delete S.st.back[r.k];
       }catch(e){ r.err = String(e.message || e); r.rejAt = new Date().toISOString(); bad++; r.sel = false; S.st.rej = S.st.rej || {}; S.st.rej[r.k] = { err:r.err, at:r.rejAt, by: me().full_name || me().username || '', name:r.name, phone:r.phone }; }
     }
     try{ await saveState(); }catch(e){}
@@ -23005,6 +23016,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       await new Promise(z => setTimeout(z, 300));
     }
     const set = new Set(ok.map(o => String(o.serial)));
+    S.st.back = S.st.back || {}; const bFrom = new Date(new Date(x.at).getTime() - 3 * 864e5).toISOString();
+    ok.forEach(o => { o.k0 = keyOf(o); if(o.k0) S.st.back[o.k0] = { s:o.serial, at:new Date().toISOString(), from:bFrom }; });
     Object.keys(S.st.done).forEach(k => { const d = S.st.done[k]; if(d && set.has(String(d.s))){
       if(/^u:/.test(k)) sb().from('urgent_orders').update({ status:'done' }).eq('id', k.slice(2)).then(() => {}, () => {});
       delete S.st.done[k]; } });
@@ -23015,11 +23028,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     // 🕘 السجل: الأوردرات اللي اترجعت بتتشال من الرفعة (عشان "اترفع النهارده" يبقى صح)
     if(ok.length){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const list = (data && data.value && data.value.list) || [];
       const e = list.find(y => y.id === x.id && y.at === x.at); if(e){ e.orders = (e.orders || []).filter(o => !set.has(String(o.serial))); e.n = e.orders.length; e.total = e.orders.reduce((a, o) => a + (Number(o.amount) || 0), 0);
-        e.undone = (e.undone || []).concat(ok.map(o => ({ serial:o.serial, name:o.name, at:new Date().toISOString(), by }))); }
+        e.undone = (e.undone || []).concat(ok.map(o => ({ serial:o.serial, k:o.k0 || '', name:o.name, phone:o.phone, at:new Date().toISOString(), by }))); }
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
     UN.busy = false; UN.sel = new Set(); UN.loaded = '';
     const m = `↩️ اتمسح ${ok.length} من QP ورجعوا للشيت فوق.${bad.length ? `\n⚠️ ماتمسحش ${bad.length} (غالباً المندوب استلمه أو اتمسح قبل كده):\n` + bad.join('\n') : ''}`;
-    if(ok.length) await fetchAll(); UN.msg = m; S.msg = m; S.err = !!bad.length; draw();
+    if(ok.length){ S.onlyRej = false; await fetchAll(); scrollTo(0, 0); } UN.msg = m; S.msg = m + (ok.length ? '\n👆 هتلاقيهم فوق خالص في مجموعة "↩️ اترجعوا من QP" — واللي لسه ماأكدش مش متعلّم ☑.' : ''); S.err = !!bad.length; draw();
   }
   function histSheet(x){
     if(!window.XLSX || !x || !x.orders) return;
