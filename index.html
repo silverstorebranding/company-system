@@ -22647,11 +22647,19 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   async function loadState(){
     const { data } = await sb().from('app_kv').select('*').eq('key', KV).maybeSingle();
     const v = (data && data.value) || {}; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    S.st = { from: v.from || d0.toISOString(), done: v.done || {} };
+    S.st = { from: v.from || d0.toISOString(), done: v.done || {}, ed: v.ed || {}, rej: v.rej || {} };
   }
+  const EDF = ['name', 'phone', 'city', 'address', 'amount', 'contents', 'notes'];
+  let edT = null;
+  function keepEdit(r, f){ if(!r || !EDF.includes(f)) return; S.st.ed = S.st.ed || {};
+    S.st.ed[r.k] = { ...(S.st.ed[r.k] || {}), [f]:r[f], at:new Date().toISOString(), by: me().full_name || me().username || '' }; r.myEd = S.st.ed[r.k];
+    if(r.err){ r.err = ''; r.sel = true; if(S.st.rej) delete S.st.rej[r.k]; }   // ✏️ صلّحته → يرجع متعلّم ويترفع مع الباقي
+    clearTimeout(edT); edT = setTimeout(() => saveState().catch(() => {}), 800); }
   async function saveState(){
     // اللي اترفع قبل تاريخ البداية بـ 10 أيام مالوش لازمة يتحفظ
     const lim = new Date(S.st.from).getTime() - 10 * 864e5; Object.keys(S.st.done).forEach(k => { if(new Date(S.st.done[k].at).getTime() < lim) delete S.st.done[k]; });
+    // ✏️ التعديلات و ❌ رفض QP بتاع أوردر خلص (اترفع / اتمسح) مالهمش لازمة — والقديم أوي (أكتر من 30 يوم) بيتشال
+    const old30 = Date.now() - 30 * 864e5; ['ed', 'rej'].forEach(f => { S.st[f] = S.st[f] || {}; Object.keys(S.st[f]).forEach(k => { if(S.st.done[k] || new Date(S.st[f][k].at || 0).getTime() < old30) delete S.st[f][k]; }); });
     await sb().from('app_kv').upsert({ key:KV, value:S.st, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
   }
 
@@ -22736,6 +22744,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
       (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]) rows.unshift(r); });
+      // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
+      rows.forEach(r => { const e = S.st.ed && S.st.ed[r.k]; if(e){ EDF.forEach(f => { if(f in e) r[f] = e[f]; }); r.myEd = e; }
+        const j = S.st.rej && S.st.rej[r.k]; if(j && !r.serial){ r.err = j.err; r.rejAt = j.at; r.sel = false; } });
       S.rows = dupBlock(rows); S.prog = '';
       if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
@@ -22776,7 +22787,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         S.st.done[r.k] = { s:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' };
         if(r.urgId){ S.st.done['u:' + r.urgId] = S.st.done[r.k]; try{ const { data:u0 } = await sb().from('urgent_orders').select('fixed').eq('id', r.urgId).maybeSingle();
           await sb().from('urgent_orders').update({ status:'merged', fixed:{ ...((u0 && u0.fixed) || {}), __up:{ serial:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' } } }).eq('id', r.urgId); }catch(e){} }
-      }catch(e){ r.err = String(e.message || e); bad++; }
+        if(S.st.rej) delete S.st.rej[r.k]; if(S.st.ed) delete S.st.ed[r.k];
+      }catch(e){ r.err = String(e.message || e); r.rejAt = new Date().toISOString(); bad++; r.sel = false; S.st.rej = S.st.rej || {}; S.st.rej[r.k] = { err:r.err, at:r.rejAt, by: me().full_name || me().username || '', name:r.name, phone:r.phone }; }
     }
     try{ await saveState(); }catch(e){}
     try{ await markDefDone(L.filter(r => r.restoreOf && r.serial)); }catch(e){}
@@ -22788,7 +22800,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const old = (data && data.value && data.value.list) || [], from = Date.now() - 3 * 864e5;
       const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
-    S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
+    S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} و QP رفض ${bad} — دوس "❌ QP رفض" فوق تشوفهم ومشاكلهم.` : `✅ اترفع ${ok} أوردر على QP.`; if(bad) S.onlyRej = true; S.err = !!bad; draw();
   }
 
   // 🔁 الموبايل المتكرر: كل الأوردرات اللي ليها نفس الموبايل بتتجمع تحت بعض في مجموعة لوحدها (بعد ✏️ و ⏸️ على طول)
@@ -22976,17 +22988,22 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   function view(){ return viewMain() + histHtml() + cmpHtml(); }
   function viewMain(){
     const old = r => (r.onQP || r.taken) && !r.cx;
-    const R = S.rows, V = R ? R.filter(r => !(S.hideQP && old(r) && !r.sel && !r.serial)) : [];
+    const isRej = r => r.err && !r.serial, nRej = S.rows ? S.rows.filter(isRej).length : 0; if(!nRej) S.onlyRej = false;
+    const R = S.rows, V = R ? R.filter(r => S.onlyRej ? isRej(r) : !(S.hideQP && old(r) && !r.sel && !r.serial)) : [];
     const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => old(r) && !r.serial).length : 0;
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
+        ${nRej ? `<button class="kd-btn" id="u2Rej" style="background:${S.onlyRej ? '#c5221f' : '#fdecea'};color:${S.onlyRej ? '#fff' : '#a50e0e'};border-color:#f1b8b4;font-size:15px;padding:10px 16px">${S.onlyRej ? '↩️ ارجع للشيت كله' : `❌ QP رفض (${nRej})`}</button>` : ''}
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
           const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
         <button class="kd-btn" id="u2Up" ${nReady && !S.sending && !S.busy ? '' : 'disabled'} style="background:${nReady ? '#1a73e8' : '#9aa'};color:#fff;border-color:transparent;font-size:16px;padding:11px 20px">🚀 ارفع الأوردرات${nReady ? ` (${nReady})` : ''}</button>
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
     h += defHtml();
+    if(S.onlyRej && nRej) h += `<div class="card" style="border:2px solid #f1b8b4;background:#fff7f6"><h3 style="margin:0 0 6px;color:#a50e0e">❌ أوردرات QP رفضها — ${nRej}</h3>
+      <div style="font-size:13.5px;line-height:1.9">${S.rows.filter(isRej).map(r => `<div style="border-bottom:1px dashed #f1b8b4;padding:3px 0"><b>${esc(r.name || '—')}</b> <span style="direction:ltr;display:inline-block">${esc(r.phone)}</span> · ${esc(r.src)} — <b style="color:#a50e0e">${esc(r.err)}</b>${r.rejAt ? ` <small style="color:var(--muted)">(${esc(fT(r.rejAt))})</small>` : ''}</div>`).join('')}</div>
+      <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">صلّح الخانات في الشيت تحت وعلّم ☑ ودوس "🚀 ارفع" تاني — أو امسح الأوردر بالـ ✕.</p></div>`;
     if(S.prog) h += `<div class="mono-note">⏳ ${esc(S.prog)}</div>`;
     if(S.msg) h += `<div class="mono-note" style="white-space:pre-line;background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
@@ -23029,13 +23046,14 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
     if($('u2Cmp')) $('u2Cmp').onclick = compare;
     if($('u2Def')) $('u2Def').onclick = openDef;
+    if($('u2Rej')) $('u2Rej').onclick = () => { S.onlyRej = !S.onlyRej; draw(); };
     main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def]); });
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
     main.querySelectorAll('[data-u2h]').forEach(d => d.onclick = () => { H.open = H.open === d.dataset.u2h ? '' : d.dataset.u2h; draw(); });
     main.querySelectorAll('[data-u2hx]').forEach(b => b.onclick = () => { const k = b.dataset.u2hx; histSheet((H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).find((x, i) => (x.id || ('h' + i)) === k)); });
     main.querySelectorAll('[data-u2sel]').forEach(c => c.onchange = () => { S.rows[+c.dataset.u2sel].sel = c.checked; draw(); });
-    main.querySelectorAll('input[data-u2]').forEach(el => { el.oninput = () => { S.rows[+el.dataset.u2][el.dataset.k] = el.value; }; el.onchange = () => { S.rows[+el.dataset.u2].err = ''; draw(); }; });
-    main.querySelectorAll('select[data-u2]').forEach(el => el.onchange = () => { S.rows[+el.dataset.u2].city = el.value; S.rows[+el.dataset.u2].err = ''; draw(); });
+    main.querySelectorAll('input[data-u2]').forEach(el => { el.oninput = () => { S.rows[+el.dataset.u2][el.dataset.k] = el.value; }; el.onchange = () => { const r = S.rows[+el.dataset.u2]; keepEdit(r, el.dataset.k); draw(); }; });
+    main.querySelectorAll('select[data-u2]').forEach(el => el.onchange = () => { const r = S.rows[+el.dataset.u2]; r.city = el.value; keepEdit(r, 'city'); draw(); });
   }
   async function mount(){
     document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/up2'));
