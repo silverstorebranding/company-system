@@ -570,6 +570,7 @@ body:has(#vaBanner){padding-top:38px}
     <div class="grp fav" id="favGrp"><div class="grp-title">⭐ الأساسي</div>
       <a class="navlink" href="#/squad">🏆 Squad</a>
       <a class="navlink" href="#/qp-upload">📤 رفع الأوردرات</a>
+      <a class="navlink" href="#/up2">🆕 رفع الأوردرات البديل</a>
       <a class="navlink" href="#/qp-delete">📷 البوالص</a>
       <a class="navlink" href="#/pickup">📦 مراجعة البيكب</a>
       <a class="navlink" href="#/dept/warehouse">🏬 المخزن</a>
@@ -7701,7 +7702,7 @@ async function exportToSheet(btn) {
     { title:'المالية', items:[
       { key:'accounts',  label:'💼 الحسابات (Italy + Kidzzly + المجمّعة)',  routes:['accounts','accounts-kidzzly','accounts-socky','accounts-all','accounts-sheet'] },
       { key:'meta_ads', label:'📊 Ads (Meta)', routes:['meta-ads'] },
-      { key:'qp_upload', label:'📤 رفع الأوردرات', routes:['qp-upload'] },
+      { key:'qp_upload', label:'📤 رفع الأوردرات', routes:['qp-upload', 'up2'] },
       { key:'qp_delete', label:'🗑️ مسح بوالص من QP', routes:['qp-delete'] },
       { key:'pickup_review', label:'📦 مراجعة البيكب', routes:['pickup'] },
       { key:'where', label:'📍 احنا فين؟ (فلوسنا فين)', routes:['where'] },
@@ -18101,7 +18102,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
 /* ⭐ ترتيب القايمة: الأساسي فوق (Squad / رفع الأوردرات / مبيعات مباشرة / الحسابات / المخزن)
    وأي لينك تاني اتحط جنب Squad (زي EOD وتحليل المكونات) يرجع لمجموعة "العمل" */
 (function(){
-  const FAV = ['#/squad', '#/qp-upload', '#/accounts', '#/dept/warehouse'];
+  const FAV = ['#/squad', '#/qp-upload', '#/up2', '#/accounts', '#/dept/warehouse'];   // 🆕 رفع الأوردرات البديل تحت رفع الأوردرات على طول
   // ⬇️ أقسام بتتحط في آخر القايمة تحت
   const BOTTOM = ['#/qp-delete', '#/pickup', '#/direct', '#/suppliers', '#/transfers'];
   function arrangeBottom(){
@@ -22584,6 +22585,228 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   render = function(){ _render.apply(this, arguments); if(isDR()) mount(); };
   window.addEventListener('hashchange', () => { if(isDR()) setTimeout(mount, 0); });
   const w = setInterval(() => { if(api() && document.getElementById('main')){ clearInterval(w); if(isDR()) mount(); } }, 700);
+})();
+</script>
+
+<script>
+/* =====================================================================
+   🆕 رفع الأوردرات البديل — نظام جديد منفصل تمامًا عن 📤 رفع الأوردرات القديم
+   - "هات كل الأوردرات": كل أوردرات EasyOrders (كل المصادر) + Squad من تاريخ البداية لحد دلوقتي، في شيت واحد
+   - اللي اترفع من هنا بيتعلّم (app_kv: up2_state) ومش بيظهر تاني · اللي موبايله على QP بيتعلّم "على QP" ومش متعلّم للرفع
+   - "ارفع الأوردرات": بيرفع المتعلّم ☑ والسليم بس على QP (Integration API)
+   ===================================================================== */
+(function(){
+  const sb = () => window.__sbClient || (window.AuthGate && window.AuthGate.sb);
+  const me = () => (window.AuthGate && window.AuthGate.me && window.AuthGate.me()) || {};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isU2 = () => (location.hash.replace('#/', '') || 'home').split('/')[0] === 'up2';
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const fT = v => { const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); };
+  const digits = s => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g, '');
+  const phone11 = s => { let d = digits(s); if(/^20(1\d{9})$/.test(d)) d = d.slice(2); if(/^0020(1\d{9})$/.test(d)) d = d.slice(4); if(/^1\d{9}$/.test(d)) d = '0' + d; return d; };
+  const phoneOk = s => /^01[0125]\d{8}$/.test(phone11(s));
+  const p9 = s => phone11(s).slice(-9);
+  const KV = 'up2_state';
+  const S = { st:null, rows:null, busy:false, msg:'', err:false, prog:'', cities:null, hideQP:true, sending:false };
+
+  /* ---------- QP ---------- */
+  const QPI = 'https://api.qpxpress.com/integration/';
+  let tok = null;
+  const creds = () => { try{ return JSON.parse(localStorage.getItem('qp_int_creds') || 'null') || JSON.parse(localStorage.getItem('qp_creds') || 'null'); }catch(e){ return null; } };
+  async function token(force){
+    if(tok && !force) return tok;
+    const c = creds(); if(!c || !c.u) throw new Error('محتاج دخول QP على الجهاز ده (من قسم 🚚 QP).');
+    const r = await fetch(QPI + 'token', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ username:c.u, password:c.p }) });
+    const j = await r.json().catch(() => ({})); if(!r.ok || !(j.token || j.access)) throw new Error('بيانات دخول QP غلط.');
+    return tok = j.token || j.access;
+  }
+  async function qp(path, opt, n = 0){
+    const t = await token();
+    const r = await fetch(QPI + path, { ...(opt || {}), headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + t } });
+    if(r.status === 401 && !n){ tok = null; return qp(path, opt, 1); }
+    if(r.status === 429 && n < 5){ await new Promise(z => setTimeout(z, 4000 * (n + 1))); return qp(path, opt, n + 1); }
+    const txt = await r.text(); let j = null; try{ j = JSON.parse(txt); }catch(e){}
+    if(!r.ok){ let m = j ? (j.detail || j.message || j.error || Object.entries(j).map(([k, v]) => k + ': ' + (Array.isArray(v) ? v.join('، ') : typeof v === 'object' ? JSON.stringify(v) : v)).join(' | ')) : '';
+      if(!m) m = r.status >= 500 ? `سيرفر QP وقع (${r.status})` : `QP رجّع غلط ${r.status}`; const e = new Error(String(m)); e.status = r.status; throw e; }
+    return j;
+  }
+  const norm = s => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').toLowerCase().trim();
+  async function cities(){ if(S.cities) return S.cities; const j = await qp('cities');
+    return S.cities = (Array.isArray(j) ? j : (j && (j.results || j.data)) || []).map(c => String(c.name || c.city || '').trim()).filter(Boolean); }
+  function guessCity(text){
+    if(!S.cities) return ''; const t = ' ' + norm(text).split(/[\s,،\-\/]+/).map(w => w.replace(/^ال/, '')).join(' ') + ' '; let best = '';
+    S.cities.forEach(c => { const n = norm(c).split(/\s+/).map(w => w.replace(/^ال/, '')).join(' '); if(n && t.includes(' ' + n + ' ') && n.length > norm(best).length) best = c; });
+    return best;
+  }
+
+  /* ---------- الحالة المحفوظة ---------- */
+  async function loadState(){
+    const { data } = await sb().from('app_kv').select('*').eq('key', KV).maybeSingle();
+    const v = (data && data.value) || {}; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    S.st = { from: v.from || d0.toISOString(), done: v.done || {} };
+  }
+  async function saveState(){
+    // اللي اترفع قبل تاريخ البداية بـ 10 أيام مالوش لازمة يتحفظ
+    const lim = new Date(S.st.from).getTime() - 10 * 864e5; Object.keys(S.st.done).forEach(k => { if(new Date(S.st.done[k].at).getTime() < lim) delete S.st.done[k]; });
+    await sb().from('app_kv').upsert({ key:KV, value:S.st, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+  }
+
+  /* ---------- هات كل الأوردرات ---------- */
+  async function pages(build){ let out = [], off = 0; for(;;){ const r = await build().range(off, off + 999); if(r.error) throw r.error; out = out.concat(r.data || []); if(!r.data || r.data.length < 1000 || out.length >= 20000) break; off += 1000; } return out; }
+  const isCancel = s => /cancel|ملغ|refus|رفض|return/i.test(String(s || ''));
+  async function fetchAll(){
+    S.busy = true; S.msg = ''; S.err = false; S.prog = 'بيجيب الأوردرات...'; draw();
+    try{
+      await loadState();
+      try{ await cities(); }catch(e){ S.msg = '⚠️ مش قادر يجيب مدن QP: ' + e.message; S.err = true; }
+      const from = S.st.from;
+      const [kv, eo] = await Promise.all([
+        sb().from('app_kv').select('key, value').in('key', ['easy_sources', 'squad_page_notes']),
+        pages(() => sb().from('easy_orders').select('seq, source, status, received_at, payload').gte('received_at', from).order('received_at', { ascending:true })),
+      ]);
+      const K = {}; (kv.data || []).forEach(x => K[x.key] = x.value || {});
+      const SRC = {}; ((K.easy_sources && K.easy_sources.list) || []).forEach(x => SRC[x.key] = x);
+      const PN = (K.squad_page_notes && K.squad_page_notes.map) || {};
+      // 🏆 Squad
+      let sq = [], names = {};
+      try{ let r = await sb().rpc('up_orders', { p_from:from, p_off:0, p_lim:5000 }); sq = r.error ? null : r.data;
+        if(!sq) sq = await pages(() => sb().from('orders').select('*').gt('created_at', from).order('created_at', { ascending:true }));
+        let pr = await sb().rpc('up_profiles', {}); pr = pr.error ? (await sb().from('profiles').select('id, username, full_name')).data : pr.data;
+        (pr || []).forEach(p => names[p.id] = p.full_name || p.username || ''); }catch(e){ S.msg = '⚠️ Squad: ' + (e.message || e); S.err = true; }
+      const rows = [];
+      (eo || []).forEach(x => {
+        const o = x.payload || {}; if(isCancel(x.status) || isCancel(o.status)) return;
+        const src = x.source || 'dream', s0 = SRC[src] || {}, k = 'e:' + src + ':' + x.seq; if(S.st.done[k]) return;
+        const qty = (o.cart_items || []).reduce((t, it) => t + (Number(it.quantity) || 1), 0);
+        const items = (o.cart_items || []).map(it => { const nm = (it.product && it.product.name) || it.name || ''; const pp = ((it.variant && it.variant.variation_props) || []).map(p => String(p.variation_prop || '')).filter(v => v && !/^#[0-9a-f]{3,8}$/i.test(v)).join(' / '); const q = Number(it.quantity) || 1;
+          return `${nm}${pp ? ' (' + pp + ')' : ''}${q > 1 ? ' × ' + q : ''}`.trim(); }).filter(Boolean).join(' + ');
+        const note = String(s0.note || '').trim() || src;
+        const kid = /kid|كيدز/i.test(src + ' ' + note);
+        const gov = String(o.government || '').trim(), addr = String(o.address || '').trim();
+        rows.push({ k, kind:'easy', src: s0.label || src, at: o.created_at || x.received_at, estatus: x.status || '', name:o.full_name || '', phone:o.phone || '', address: gov && !addr.includes(gov) ? addr + ' - ' + gov : addr,
+          city: guessCity(gov + ' ' + addr), amount: String(o.total_cost ?? o.cost ?? ''), contents: kid && qty && window.piecesLine ? window.piecesLine(qty, items) : items, notes: note, sel:true });
+      });
+      (sq || []).forEach(o => {
+        if(o.status && o.status !== 'pending') return; const k = 's:' + o.id; if(S.st.done[k]) return;
+        const pg = String(o.page_name || '').trim();
+        const note = PN[pg] || (/^إرسال صفحة - ./.test(pg) ? 'ارسال صفحة ' + pg.replace(/^إرسال صفحة - /, '').trim() : '') || (/setra|sitra|سيترا|ستيرا/i.test(pg) ? 'setra' : '') || (/bunny|باني/i.test(pg) ? 'bunny' : '') || pg;
+        rows.push({ k, kind:'squad', src:'🏆 Squad · ' + (pg || '—') + (names[o.agent_id] ? ' · ' + names[o.agent_id] : ''), at:o.created_at, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '',
+          city: guessCity(o.customer_address || ''), amount:String(o.amount ?? ''), contents:[o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || '', o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' '), notes: note, sel:true });
+      });
+      rows.sort((a, b) => new Date(a.at) - new Date(b.at));
+      // 🚚 اللي موبايله اترفع على QP بعد ما الأوردر اتعمل (من النظام القديم أو بإيدك) — بيتعلّم ومش هيترفع إلا لو علّمته
+      S.prog = 'بيقارن بـ QP...'; draw();
+      try{ const A = window.QP && window.QP.api; if(A && A.hasCreds()){ const f = new Date(new Date(from).getTime() - 3 * 864e5);
+        const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
+        rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } }); } }catch(e){}
+      S.rows = rows; S.prog = '';
+      if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.`;
+    }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
+    S.busy = false; draw();
+  }
+
+  /* ---------- الفحص ---------- */
+  function problems(r){
+    const p = [];
+    if(String(r.name).trim().length < 2) p.push('الاسم فاضي');
+    if(!phoneOk(r.phone)) p.push(digits(r.phone) ? `الموبايل غلط (${phone11(r.phone).length} رقم)` : 'الموبايل فاضي');
+    if(String(r.address).trim().split(/\s+/).length < 2) p.push('العنوان ناقص');
+    if(!r.city) p.push('المحافظة مش متحددة');
+    else if(S.cities && !S.cities.includes(r.city)) p.push('المحافظة مش من مدن QP');
+    if(!(Number(digits(r.amount)) > 0)) p.push('السعر فاضي');
+    if(!String(r.contents).trim()) p.push('الطلب فاضي');
+    if(!String(r.notes).trim()) p.push('notes فاضية');
+    if(r.estatus === 'failed') p.push('📵 رسالة التأكيد ماوصلتش');
+    return p;
+  }
+  const dupSet = () => { const c = {}; (S.rows || []).filter(r => !r.serial).forEach(r => { const k = p9(r.phone); if(k.length === 9) c[k] = (c[k] || 0) + 1; }); return c; };
+  const blocking = p => p.filter(x => !/^📵/.test(x));
+  const ready = r => !r.serial && r.sel && !blocking(problems(r)).length;
+
+  /* ---------- الرفع ---------- */
+  const tzIso = () => { const d = new Date(), o = -d.getTimezoneOffset(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + ':' + pad(Math.abs(o) % 60); };
+  async function upload(){
+    if(S.sending) return; const L = (S.rows || []).filter(ready); if(!L.length) return;
+    const tot = L.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0);
+    if(!confirm(`هيترفع على QP دلوقتي ${L.length} أوردر — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
+    S.sending = true; let ok = 0, bad = 0;
+    for(let i = 0; i < L.length; i++){
+      const r = L[i]; S.prog = `بيرفع ${i + 1} من ${L.length}...`; draw(); if(i) await new Promise(z => setTimeout(z, 400));
+      const body = { full_name:String(r.name).trim(), phone:phone11(r.phone), address:String(r.address).trim(), total_amount:Number(digits(r.amount)), notes:String(r.notes).trim(),
+        order_date:tzIso(), shipment_contents:String(r.contents).trim(), weight:'1.00', city:r.city };
+      try{ const j = await qp('order', { method:'POST', body:JSON.stringify(body) });
+        r.serial = String((j && (j.serial || j.order_serial || (j.data && j.data.serial) || j.id)) || '✔'); r.err = ''; ok++;
+        S.st.done[r.k] = { s:r.serial, at:new Date().toISOString(), by: me().full_name || me().username || '' };
+      }catch(e){ r.err = String(e.message || e); bad++; }
+    }
+    try{ await saveState(); }catch(e){}
+    S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
+  }
+
+  /* ---------- الشكل ---------- */
+  const COLS = [['☑', 38], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
+  function view(){
+    const R = S.rows, V = R ? R.filter(r => !(S.hideQP && r.onQP && !r.sel && !r.serial)) : [];
+    const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => r.onQP && !r.serial).length : 0;
+    let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
+      <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
+        <button class="kd-btn" id="u2Up" ${nReady && !S.sending && !S.busy ? '' : 'disabled'} style="background:${nReady ? '#1a73e8' : '#9aa'};color:#fff;border-color:transparent;font-size:16px;padding:11px 20px">🚀 ارفع الأوردرات${nReady ? ` (${nReady})` : ''}</button>
+        <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
+      </div>`;
+    if(S.prog) h += `<div class="mono-note">⏳ ${esc(S.prog)}</div>`;
+    if(S.msg) h += `<div class="mono-note" style="background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
+    if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
+    const nBad = R.filter(r => !r.serial && r.sel && blocking(problems(r)).length).length, nUp = R.filter(r => r.serial).length;
+    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin:4px 0 8px;align-items:center"><b>📥 ${R.length} أوردر</b><b style="color:#188038">✅ جاهز ${nReady}</b><b style="color:#a50e0e">⚠️ فيه مشكلة ${nBad}</b>${nUp ? `<b style="color:#1a73e8">🚀 اترفع ${nUp}</b>` : ''}
+      ${nQP ? `<label style="cursor:pointer"><input type="checkbox" id="u2HideQP" ${S.hideQP ? 'checked' : ''}> اخفي اللي على QP قبل كده (${nQP})</label>` : ''}</div>`;
+    if(!V.length) return h + '<div class="card"><p style="margin:0;color:var(--muted)">مفيش أوردرات 👌</p></div>';
+    const LET = 'ABCDEFGHIJKLMNOP';
+    const cell = (r, i, k) => { if(r.serial) return `<td class="txt">${esc(r[k])}</td>`;
+      if(k === 'city') return `<td class="${r.city && (!S.cities || S.cities.includes(r.city)) ? '' : 'bad'}"><select data-u2="${i}" data-k="city" style="width:100%;height:29px;border:0;background:transparent;font:inherit"><option value="">— اختار —</option>${(S.cities || []).map(c => `<option ${c === r.city ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></td>`;
+      const bad = (k === 'phone' && !phoneOk(r.phone)) || (k === 'name' && String(r.name).trim().length < 2) || (k === 'address' && String(r.address).trim().split(/\s+/).length < 2) || (k === 'amount' && !(Number(digits(r.amount)) > 0)) || (k !== 'phone' && k !== 'name' && k !== 'address' && k !== 'amount' && !String(r[k]).trim());
+      return `<td class="${bad ? 'bad' : ''}"><input data-u2="${i}" data-k="${k}" value="${esc(r[k])}" ${k === 'phone' || k === 'amount' ? 'style="direction:ltr;text-align:left"' : ''}></td>`; };
+    const status = r => { if(r.serial) return `<b style="color:#1a73e8">🚀 اترفع — ${esc(r.serial)}</b>`; if(r.err) return `<b style="color:#a50e0e" title="${esc(r.err)}">❌ QP رفضه: ${esc(r.err)}</b>`;
+      const p = problems(r); if(D[p9(r.phone)] > 1) p.push('🔁 الموبايل متكرر في الشيت');
+      if(r.onQP) p.unshift(`🚚 على QP قبل كده (${r.onQP.serial})`);
+      return p.length ? `<span style="color:${blocking(problems(r)).length ? '#a50e0e' : '#8a5a00'};font-weight:600" title="${esc(p.join(' · '))}">⚠️ ${esc(p.join(' · '))}</span>` : '<b style="color:#188038">✅ جاهز</b>'; };
+    h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
+      <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
+      ${V.map((r, n) => { const i = R.indexOf(r); return `<tr style="${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
+        <td class="act">${r.serial ? '✔' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px">`}</td>
+        <td class="txt">${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
+        ${['name', 'phone', 'city', 'address', 'amount', 'contents', 'notes'].map(k => cell(r, i, k)).join('')}</tr>`; }).join('')}</tbody></table></div>`;
+    return h;
+  }
+  function draw(){
+    if(!isU2()) return; const main = document.getElementById('main'); if(!main) return;
+    const a = document.activeElement, keep = a && a.dataset && a.dataset.u2 ? { i:a.dataset.u2, k:a.dataset.k, pos:a.selectionStart } : null;
+    const wrap = main.querySelector('.gs-wrap'), sx = wrap ? wrap.scrollLeft : 0, sy = wrap ? wrap.scrollTop : 0, y = scrollY;
+    main.innerHTML = view(); scrollTo(0, y);
+    const w2 = main.querySelector('.gs-wrap'); if(w2){ w2.scrollLeft = sx; w2.scrollTop = sy; }
+    if(keep){ const e = main.querySelector(`[data-u2="${keep.i}"][data-k="${keep.k}"]`); if(e){ e.focus(); try{ e.setSelectionRange(keep.pos, keep.pos); }catch(_){} } }
+    const $ = id => document.getElementById(id);
+    if($('u2Fetch')) $('u2Fetch').onclick = fetchAll;
+    if($('u2Up')) $('u2Up').onclick = upload;
+    if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
+    if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
+    if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !(S.hideQP && r.onQP)) r.sel = e.target.checked; }); draw(); };
+    main.querySelectorAll('[data-u2sel]').forEach(c => c.onchange = () => { S.rows[+c.dataset.u2sel].sel = c.checked; draw(); });
+    main.querySelectorAll('input[data-u2]').forEach(el => { el.oninput = () => { S.rows[+el.dataset.u2][el.dataset.k] = el.value; }; el.onchange = () => { S.rows[+el.dataset.u2].err = ''; draw(); }; });
+    main.querySelectorAll('select[data-u2]').forEach(el => el.onchange = () => { S.rows[+el.dataset.u2].city = el.value; S.rows[+el.dataset.u2].err = ''; draw(); });
+  }
+  async function mount(){
+    document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/up2'));
+    draw(); if(!S.st && sb() && me().id){ try{ await loadState(); }catch(e){} draw(); }
+  }
+  // 🔗 لينك في القايمة تحت "📤 رفع الأوردرات"
+  const addLink = () => { const a0 = document.querySelector('#sidebar a.navlink[href="#/qp-upload"]'); if(a0 && !document.querySelector('#sidebar a.navlink[href="#/up2"]')){ const a = document.createElement('a'); a.className = 'navlink'; a.href = '#/up2'; a.textContent = '🆕 رفع الأوردرات البديل'; a0.after(a); } };
+  addLink();
+  const _render = render;
+  render = function(){ _render.apply(this, arguments); addLink(); if(isU2()) mount(); };
+  window.addEventListener('hashchange', () => { if(isU2()) setTimeout(mount, 0); });
+  const w = setInterval(() => { if(me().id && sb() && document.getElementById('main')){ clearInterval(w); if(isU2()) mount(); } }, 700);
 })();
 </script>
 
