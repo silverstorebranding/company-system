@@ -16607,7 +16607,39 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     }catch(e){}
   }
   const isReady = r => !r.serial && !isPPArea(r) && !urgWait(r) && (r.forceOk || (r.srcKey === 'squad' ? !sqBad(r) && !sqHard(r) : !problemsOf(r).length));
-  const readyRows = () => (S.rows || []).filter(isReady);
+  // 📲 تأكيد العميل (واتساب EasyConfirm): المتأكد / لسه ماأكدش / لغى — ولكل مجموعة تختار ترفعها مع الباقي ولا لأ
+  const needsConf = r => !!r.easy && (CONF_SRC.test(r.srcKey || '') || /bunny|setra|delta|polar/i.test(r.srcKey || '') || !!(srcOf(r.srcKey) || {}).auto
+    || /confirm|process|pickup|deliver|shipping|failed/.test(String(r.estatus || '').toLowerCase()));
+  const confKind = r => /confirm|process|pickup|deliver|shipping/.test(String(r.estatus || '').toLowerCase()) ? 'ok' : 'wait';
+  S.confHold = { ok:false, wait:false }; try{ Object.assign(S.confHold, JSON.parse(localStorage.getItem('up_conf_hold') || '{}')); }catch(e){}
+  const confHeld = r => needsConf(r) && !!S.confHold[confKind(r)];
+  const readyRows = () => (S.rows || []).filter(r => isReady(r) && !confHeld(r));
+  function confCard(){
+    const R = (S.rows || []).filter(r => !r.serial && needsConf(r));
+    const cx = cxShow() ? cxAll().filter(r => needsConf(r) || r.easy) : [];
+    if(!R.length && !cx.length) return '';
+    const G = { ok:R.filter(r => confKind(r) === 'ok'), wait:R.filter(r => confKind(r) === 'wait') };
+    const fT = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); };
+    const list = L => L.length ? `<details style="margin-top:6px;font-size:12.5px"><summary style="cursor:pointer;color:var(--muted)">شوف الأسماء ▾</summary><div style="max-height:220px;overflow:auto;margin-top:4px">${L.map(r =>
+      `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed #e3e3e3"><span>${esc(r.name || '')} · <span style="direction:ltr;display:inline-block">${esc(r.phone || '')}</span>${String(r.estatus || '').toLowerCase() === 'failed' ? ' · <b style="color:#a12a2a">📵 الرسالة ماوصلتش</b>' : ''}${isReady(r) ? '' : ' · <b style="color:#c0392b">⚠️ فيه مشكلة</b>'}</span><span style="color:var(--muted);white-space:nowrap">${esc(srcLabel(r.srcKey))} · ${esc(fT(r.orderAt))}</span></div>`).join('')}</div></details>` : '';
+    const box = (k, ic, t, col, bg, L, extra) => { const rd = L.filter(isReady), held = !!S.confHold[k];
+      return `<div style="flex:1 1 260px;border:2px solid ${col};background:${bg};border-radius:14px;padding:10px 12px">
+        <div style="font-size:16px;font-weight:800;color:${col}">${ic} ${t} <b style="background:${col};color:#fff;border-radius:10px;padding:0 9px">${L.length}</b></div>
+        <div style="font-size:12.5px;color:#555;margin:3px 0 8px">${rd.length} جاهزين للرفع${L.length - rd.length ? ` · ${L.length - rd.length} فيهم مشاكل (صلّحهم تحت)` : ''}${extra || ''}</div>
+        ${L.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="up-btn" data-cfup="${k}" ${rd.length && !S.sending ? '' : 'disabled'} style="background:${col};border-color:${col};color:#fff">🚀 ارفعهم كلهم (${rd.length})</button>
+          <button class="up-btn" data-cfhold="${k}" style="${held ? 'background:#fff3cd;border-color:#d69e2e;color:#7a4a00' : ''}">${held ? '⏸ مش هيترفعوا مع الباقي — دوس ترجّعهم' : '⏸ ماترفعهمش مع الباقي'}</button></div>` : ''}
+        ${list(L)}</div>`; };
+    const nf = G.wait.filter(r => String(r.estatus || '').toLowerCase() === 'failed').length;
+    return `<div class="card" style="padding:12px 14px"><h3 style="margin:0 0 8px;font-size:16px">📲 تأكيد العملاء على الواتساب</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        ${box('ok', '🟢', 'العميل أكّد', '#23784a', '#f0fbf4', G.ok)}
+        ${box('wait', '🟠', 'لسه ماأكدش — منتظرين', '#b7791f', '#fffaf0', G.wait, nf ? ` · <b style="color:#a12a2a">📵 ${nf} الرسالة ماوصلتهمش — كلّمهم</b>` : '')}
+        <div style="flex:1 1 200px;border:2px solid #b3261e;background:#fff8f7;border-radius:14px;padding:10px 12px">
+          <div style="font-size:16px;font-weight:800;color:#b3261e">🔴 لغى <b style="background:#b3261e;color:#fff;border-radius:10px;padding:0 9px">${cx.length}</b></div>
+          <div style="font-size:12.5px;color:#555;margin-top:3px">مش هيترفعوا خالص — تفاصيلهم تحت في كارت "🚫 أوردرات اتكنسلت".</div>${list(cx)}</div>
+      </div></div>`;
+  }
   const srcLabel = k => k === 'squad' ? '🏆 Squad' : k === 'restore' ? '♻️ اتمسحت قبل كده' : ((srcOf(k) || {}).label || k);
 
   /* ---------- التصدير ---------- */
@@ -16761,11 +16793,11 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     }
     // 🧾 اللي فضل ومارفعش + السبب (عشان العدد يبقى واضح)
     const left = (S.rows || []).filter(r => !r.serial && !isPPArea(r)), why = {};
-    if(!only){ S.lastFail = { at:new Date().toISOString(), rows: rows.filter(r => !r.serial && r.upErr) }; S.lastFailOpen = true; if(fail) S.rejOpen = true; }
+    if(!only || rows.length > 1){ S.lastFail = { at:new Date().toISOString(), rows: rows.filter(r => !r.serial && r.upErr) }; S.lastFailOpen = true; if(fail) S.rejOpen = true; }
     saveRej(rows.filter(r => !r.serial && r.upErr), rows.filter(r => r.serial));
     left.forEach(r => { const p = r.upErr ? 'QP رفضه: ' + String(r.upErr).slice(0, 60) : urgWait(r) ? 'اتعدّل في Squad ومستني تضمه' : (problemsOf(r)[0] || (r.srcKey === 'squad' && sqBad(r) ? 'موبايل غلط' : 'مشكلة')); const k = String(p).replace(/^[^\u0600-\u06FFA-Za-z]+/, '').split(' — ')[0].slice(0, 70); why[k] = (why[k] || 0) + 1; });
     const leftTxt = left.length ? `\n📌 فضل ${left.length} مارفعوش: ` + Object.entries(why).map(([k, n]) => `${k} (${n})`).join(' · ') : '';
-    if(only){ const r = rows[0]; flash(r.serial ? `✅ اترفع أوردر ${r.name} على QP — سريال ${r.serial}` : `❌ QP رفض أوردر ${r.name} تاني: ${qpWhy(r.upErr)}`, !r.serial); return; }
+    if(only && rows.length === 1){ const r = rows[0]; flash(r.serial ? `✅ اترفع أوردر ${r.name} على QP — سريال ${r.serial}` : `❌ QP رفض أوردر ${r.name} تاني: ${qpWhy(r.upErr)}`, !r.serial); return; }
     if(left.length) setTimeout(() => alert(`اترفع ${ok} أوردر.${leftTxt}\n\nاللي QP رفضهم بأسبابهم في كارت "❌ QP رفضهم" فوق الصفحة، والباقي تحت في "فيها مشاكل".`), 300);
     flash(fail ? `⚠️ اترفع ${ok} أوردر، و ${fail} فشلوا — السبب مكتوب جنب كل واحد، صلّحه ودوس ارفع تاني (اللي اترفع مش هيترفع تاني).` : `✅ اترفع ${ok} أوردر على QP — هتلاقيهم في Orders List.`, !!fail);
   }
@@ -16821,6 +16853,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     if(S.src === 'delete') return h + delHtml() + '</div>';
     if(S.msg) h += `<div class="up-msg ${S.msgErr ? 'err' : 'ok'}">${esc(S.msg)}</div>`;
     if(S.sum && S.src === 'all' && S.rows && !S.rows.some(r => r.serial)) h += sumCard();
+    if(S.rows && S.rows.length && S.src !== 'restore') h += confCard();   // 📲 المتأكد / لسه ماأكدش / لغى — كل مجموعة بزرار رفع
     h += topFixBar();
     h += todayUpBtn();
     if(S.src !== 'restore') h += qpDayHtml();   // 🖨️ شيت أوردرات QP فوق
@@ -17793,6 +17826,14 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-rjxk]').forEach(b => b.onclick = async () => { const x = QREJ && QREJ.get(b.dataset.rjxk); if(!x) return;
       if(!confirm(`تشيل أوردر ${x.name || ''} من قايمة QP رفض نهائي؟`)) return;
       QREJ.delete(x.k); await saveQrej(); draw(); });
+    document.querySelectorAll('[data-cfhold]').forEach(b => b.onclick = () => { const k = b.dataset.cfhold; S.confHold[k] = !S.confHold[k];
+      try{ localStorage.setItem('up_conf_hold', JSON.stringify(S.confHold)); }catch(e){}
+      flash(S.confHold[k] ? `⏸ ${k === 'ok' ? 'اللي أكّدوا' : 'اللي لسه ماأكدوش'} مش هيترفعوا مع زرار الرفع الكبير — ترفعهم من زرارهم لما تحب` : '▶️ رجعوا يترفعوا مع الباقي'); draw(); });
+    document.querySelectorAll('[data-cfup]').forEach(b => b.onclick = () => { if(S.sending) return; const k = b.dataset.cfup;
+      const L = (S.rows || []).filter(r => !r.serial && needsConf(r) && confKind(r) === k && isReady(r)); if(!L.length) return;
+      const tot = L.reduce((a, r) => a + (numOf(r.amount) || 0), 0);
+      if(!confirm(`هيترفع على QP دلوقتي ${L.length} أوردر (${k === 'ok' ? '🟢 العميل أكّد' : '🟠 لسه ماأكدش'}) — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
+      sendToQP(L); });
     document.querySelectorAll('[data-rjup]').forEach(b => b.onclick = async () => { const r = S.rows[+b.dataset.rjup]; if(!r || r.serial || S.sending) return;
       check(r); const bad = (r.errs || []).filter(x => !/^❌ QP/.test(x));
       if(bad.length){ r.rjMsg = '⚠️ لسه فيه: ' + bad.join(' · '); draw(); return; }
