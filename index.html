@@ -16472,6 +16472,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
 
   const S = { src:'all', store:{ squad:{ raw:'', rows:null, note:'' } }, skipped:new Set(), allNotes:{},
     raw:'', rows:null, note:'', msg:'', msgErr:false, conn:'', connErr:'', sending:false, prog:'', hist: (() => { try{ return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); }catch(e){ return []; } })() };
+  window.__upOld = { rows: () => S.rows, src: () => S.src, cancelled: () => S.cancelled || [] };   // 👀 قراءة بس — لزرار "قارن بالأساسي" في 🆕 رفع الأوردرات البديل
 
   /* ---------- التحليل ---------- */
   function parse(text){
@@ -22779,6 +22780,53 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
   }
 
+  /* ---------- 🔍 قارن بالأساسي: الأوردرات اللي في واحد ومش في التاني (وليه) ---------- */
+  const C = { res:null, err:'' };
+  const oldKey = r => r.srcKey === 'squad' && r.sqId ? 's:' + r.sqId : r.seq && r.srcKey && r.srcKey !== 'restore' ? 'e:' + r.srcKey + ':' + r.seq : '';
+  function compare(){
+    C.err = ''; C.res = null;
+    const O = window.__upOld && window.__upOld.rows();
+    if(!S.rows){ C.err = 'دوس "📦 هات كل الأوردرات" هنا الأول.'; return draw(); }
+    if(!O){ C.err = 'افتح 📤 رفع الأوردرات (الأساسي) ودوس "هات كل الأوردرات" هناك الأول — وبعدين ارجع هنا ودوس قارن (من غير ما تعمل ريفرش).'; return draw(); }
+    const ON = O.filter(r => !r.serial), AN = S.rows.filter(r => !r.serial);
+    const aK = new Map(AN.map(r => [r.k, r])), aP = new Map(); AN.forEach(r => { const k = p9(r.phone); if(k.length === 9 && !aP.has(k)) aP.set(k, r); });
+    const oK = new Map(), oP = new Map(); ON.forEach(r => { const k = oldKey(r); if(k) oK.set(k, r); const p = p9(r.phone); if(p.length === 9 && !oP.has(p)) oP.set(p, r); });
+    const oPAll = new Set(O.map(r => p9(r.phone)));
+    const from = new Date(S.st.from).getTime();
+    const onlyA = AN.filter(r => !oK.has(r.k) && !oP.has(p9(r.phone))).map(r => {
+      const why = r.cx ? '🔴 ملغي — الأساسي بيشيل الملغي من الشيت (بيبان في كارت "اتكنسلت")'
+        : r.onQP ? `🚚 موبايله على QP (${r.onQP.serial}) — الأساسي بيشيله لوحده`
+        : oPAll.has(p9(r.phone)) ? '✔ اترفع من الأساسي في الجلسة دي'
+        : r.urgId ? '✏️ اتعدّل في Squad — الأساسي بيضمه بس لما تدوس "ضم أوردرات Squad اللي اتعدّلت"'
+        : '⏭️ الأساسي مش جايبه — غالباً اتمسح/اتأجل/اترفع منه قبل كده، أو قبل "وقفنا فين" بتاعه';
+      return { r, why }; });
+    const onlyO = ON.filter(r => { const k = oldKey(r); return !(k && aK.has(k)) && !aP.has(p9(r.phone)); }).map(r => {
+      const k = oldKey(r), t = new Date(r.orderAt || r.sqAt).getTime(), dn = k && S.st.done[k];
+      const why = dn ? (dn.del ? '✕ اتمسح من البديل' : `🚀 اترفع من البديل (${dn.s || ''})`)
+        : r.restoreOf || /مؤجل/.test(String(r.estatus || '')) ? '⏸️ أوردر مؤجل اتضم في الأساسي — البديل مش بيجيب المؤجلين'
+        : r.srcKey === 'restore' ? '♻️ أوردر اتمسح ورجع — البديل مش بيجيبه'
+        : r.requeued ? '🔁 اتطلب إعادة رفعه — البديل مش بيجيبه'
+        : !isNaN(t) && t < from ? `📅 أقدم من تاريخ بداية البديل (${fT(t)})`
+        : r.srcKey === 'squad' && r.estatus ? `🏆 حالته في Squad "${r.estatus}" — البديل بيجيب قيد التنفيذ بس`
+        : '❓ مش لاقيه في البديل — ممكن يكون ملغي في EasyOrders أو مدموج مع أوردر تاني بنفس الموبايل';
+      return { r, why, src: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : (r.srcKey || '') }; });
+    C.res = { a:AN.length, o:ON.length, onlyA, onlyO, at:new Date() }; draw();
+  }
+  function cmpHtml(){
+    let h = `<div class="card" style="margin-top:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">🔍 قارن بالأساسي</h3>
+      <button class="kd-btn" id="u2Cmp" style="background:#6b46c1;color:#fff;border-color:#6b46c1">🔍 قارن دلوقتي</button>
+      <span style="font-size:12.5px;color:var(--muted)">بيطلّعلك الأوردرات اللي في واحد ومش في التاني، وجنب كل واحد السبب.</span></div>`;
+    if(C.err) h += `<div class="mono-note" style="background:#fff4e0;color:#8a5a00;margin-top:8px">${esc(C.err)}</div>`;
+    if(C.res){ const X = C.res;
+      const tbl = (L, cols) => L.length ? `<div class="gs-wrap" style="max-height:50vh;margin-top:6px"><table class="gs" style="width:1150px"><colgroup><col style="width:38px"><col style="width:380px"><col style="width:150px"><col style="width:120px"><col style="width:170px"><col style="width:120px"><col style="width:80px"></colgroup>
+        <thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>ليه</th><th>الاسم</th><th>الموبايل</th><th>المصدر</th><th>تاريخ الأوردر</th><th>السعر</th></tr></thead><tbody>
+        ${L.map((x, i) => `<tr><td class="rn">${i + 1}</td><td class="txt" style="font-weight:600" title="${esc(x.why)}">${esc(x.why)}</td><td class="txt">${esc(x.r.name)}</td><td class="txt" style="direction:ltr">${esc(x.r.phone)}</td>
+          <td class="txt" title="${esc(x.src || x.r.src || '')}">${esc(x.src || x.r.src || '')}</td><td class="txt">${esc(fT(x.r.at || x.r.orderAt || x.r.sqAt))}</td><td class="txt">${esc(x.r.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:6px 0;color:#188038">👌 مفيش.</p>';
+      h += `<div style="margin-top:10px;font-size:14px">🆕 البديل: <b>${X.a}</b> أوردر لسه مااترفعش · 📤 الأساسي: <b>${X.o}</b> · <small style="color:var(--muted)">قارنت ${esc(X.at.toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }))}</small></div>
+        <h4 style="margin:12px 0 0;color:#1a73e8">🆕 في البديل بس — ${X.onlyA.length}</h4>${tbl(X.onlyA)}
+        <h4 style="margin:12px 0 0;color:#b06000">📤 في الأساسي بس — ${X.onlyO.length}</h4>${tbl(X.onlyO)}`; }
+    return h + '</div>';
+  }
   /* ---------- 🕘 سجل الرفع ---------- */
   const H = { list:null, open:'' };
   async function loadHist(){ try{ const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); H.list = (data && data.value && data.value.list) || []; }catch(e){ H.list = []; } draw(); }
@@ -22818,7 +22866,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 
   /* ---------- الشكل ---------- */
   const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
-  function view(){ return viewMain() + histHtml(); }
+  function view(){ return viewMain() + histHtml() + cmpHtml(); }
   function viewMain(){
     const R = S.rows, V = R ? R.filter(r => !(S.hideQP && r.onQP && !r.sel && !r.serial)) : [];
     const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => r.onQP && !r.serial).length : 0;
@@ -22868,6 +22916,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !(S.hideQP && r.onQP)) r.sel = e.target.checked; }); draw(); };
+    if($('u2Cmp')) $('u2Cmp').onclick = compare;
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
     main.querySelectorAll('[data-u2h]').forEach(d => d.onclick = () => { H.open = H.open === d.dataset.u2h ? '' : d.dataset.u2h; draw(); });
     main.querySelectorAll('[data-u2hx]').forEach(b => b.onclick = () => { const k = b.dataset.u2hx; histSheet((H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).find((x, i) => (x.id || ('h' + i)) === k)); });
