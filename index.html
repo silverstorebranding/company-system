@@ -19209,6 +19209,29 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
 @media(max-width:700px){.ug-stats{grid-template-columns:repeat(2,1fr)}.ug-stats .t{grid-column:1/-1}}
 .ug-sec{margin:14px 0 8px;font-size:15.5px;color:#a3271a}.ug-sec.ok{color:#23784a}.ug-sec.ok b{background:#2f7d55}.ug-sec b{background:#c0392b;color:#fff;border-radius:12px;padding:0 9px;margin-inline-start:4px}
 .ug-sheet{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+/* 📋 الشيت — شكل جدول إكسيل حقيقي */
+.gs-wrap{overflow:auto;max-height:75vh;border:1px solid #c7c7c7;background:#fff;color:#202124;font-family:Arial,'Cairo',sans-serif}
+table.gs{border-collapse:collapse;font-size:13px;table-layout:fixed;max-width:none}
+table.gs th,table.gs td{border:1px solid #d9d9d9;padding:0;height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.gs thead th{position:sticky;top:0;z-index:3;background:#f1f3f4 !important;color:#444 !important;font-weight:600;font-size:12px;padding:0 6px;text-align:center}
+table.gs thead tr.gs-let th{top:0;height:22px;font-size:11px;color:#777;font-weight:400}
+table.gs thead tr.gs-hd th{top:22px;background:#e8f0e9 !important;color:#1f3d36 !important;font-weight:700}
+table.gs td.rn,table.gs th.rn{position:sticky;right:0;z-index:2;background:#f1f3f4;color:#666;text-align:center;font-size:11.5px;width:38px}
+table.gs thead th.rn{z-index:4}
+table.gs td input{width:100%;height:29px;border:0;outline:0;padding:0 6px;font:inherit;background:transparent;color:inherit;box-sizing:border-box}
+table.gs td input:focus{box-shadow:inset 0 0 0 2px #1a73e8;background:#fff}
+table.gs td.bad,table.gs td input.bad{background:#fce8e6}
+table.gs td.txt{padding:0 6px;font-size:12px}
+table.gs td.pb{color:#b3261e;font-weight:600}
+table.gs td.act{padding:0 3px;text-align:center}
+table.gs td.act button{border:1px solid #d0d0d0;background:#fff;border-radius:4px;font:inherit;font-size:12px;padding:2px 7px;cursor:pointer;margin:0 1px}
+table.gs td.act button.ok{background:#188038;border-color:#188038;color:#fff}
+table.gs td.act a{text-decoration:none;font-size:13px;margin:0 2px}
+table.gs tr.gs-sec td{background:#fef7e0;font-weight:800;padding:0 10px;font-size:13px;color:#7a4a00;text-align:right}
+table.gs tr.gs-sec td span{position:sticky;right:48px}
+table.gs tr.gs-sec.p td{background:#fce8e6;color:#a50e0e}
+table.gs tr.cf td:not(.rn){background:#fffbf0}
+table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
 .ug-sheet table{border-collapse:collapse;width:100%;font-size:13px}
 .ug-sheet th{position:sticky;top:0;background:var(--slate-l);padding:7px 6px;text-align:start;white-space:nowrap;font-size:12.5px}
 .ug-sheet td{border-top:1px solid var(--line);padding:5px 6px;vertical-align:top}
@@ -19388,10 +19411,25 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
     const open = S.list.filter(u => u.status === 'open'), P = open.filter(u => !isConfU(u)), C = open.filter(isConfU);
-    const TH = '<thead><tr><th>#</th><th></th><th>المصدر</th><th>المشكلة</th><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>العنوان</th><th>السعر</th><th>الطلب</th><th>ملاحظة</th></tr></thead>';
-    const tbl = L => L.length ? `<div class="ug-sheet"><table>${TH}<tbody>${L.map((u, i) => rowOpen(u, i + 1)).join('')}</tbody></table></div>` : '<div class="card"><p style="color:var(--muted);margin:0">مفيش 👌</p></div>';
-    h += `<h4 class="ug-sec">⚠️ فيها مشاكل في البيانات <b>${P.length}</b></h4>` + tbl(P);
-    h += `<h4 class="ug-sec" style="color:#b7791f">🟠 العميل لسه ماأكدش — كلّميه <b style="background:#b7791f">${C.length}</b></h4>` + tbl(C);
+    // [عنوان، عرض، مفتاح الخانة لو بتتعدّل]
+    const COLS = [['', 190, 'act'], ['المشكلة', 230], ['الاسم', 150, 'name'], ['الموبايل', 125, 'phone'], ['المحافظة', 100, 'city'], ['العنوان', 300, 'address'], ['السعر', 70, 'amount'], ['الطلب', 260, 'contents'], ['ملاحظة', 170, 'note'], ['المصدر', 120], ['تاريخ الأوردر', 120], ['اتبعت', 110]];
+    const LET = 'ABCDEFGHIJKLMNOP';
+    const cell = (u, k) => { const v = val(u, k), bad = (k === 'phone' && !phoneOk(v)) || ((k === 'address' || k === 'name') && !String(v).trim());
+      return `<td class="${bad ? 'bad' : ''}" ${k === 'phone' ? `title="${esc(phoneErr(v))}"` : ''}><input data-ug="${u.id}" data-k="${k}" value="${esc(v)}" ${k === 'phone' || k === 'amount' ? 'style="direction:ltr;text-align:left" inputmode="' + (k === 'phone' ? 'tel' : 'decimal') + '"' : ''} class="${bad ? 'bad' : ''}"></td>`; };
+    let rn = 0;
+    const row = u => { const D = u.data || {}, cf = isConfU(u), ph = String(val(u, 'phone')).replace(/\D/g, '').replace(/^0/, ''); rn++;
+      const pb = cf ? ['🟠 العميل لسه ماأكدش'] : shortProb(u); const pe = phoneErr(val(u, 'phone')); if(!cf && pe) pb.unshift(pe);
+      return `<tr class="${cf ? 'cf' : ''}"><td class="rn">${rn + 1}</td>
+        <td class="act"><button class="ok" data-ugdone="${u.id}" title="${cf ? 'العميل أكّد' : 'اتصلّح'}">${cf ? '✅ أكّد' : '✔ تمام'}</button><button data-ugfail="${u.id}" data-cf="${cf ? 1 : ''}" title="${cf ? 'العميل لغى' : 'مينفعش'}">${cf ? '❌ لغى' : '❌'}</button>${phoneOk(val(u, 'phone')) ? `<a href="tel:0${esc(ph)}" title="اتصل">📞</a><a target="_blank" rel="noopener" href="https://wa.me/20${esc(ph)}" title="واتساب">💬</a>` : ''}</td>
+        <td class="txt pb" title="${esc(pb.join(' · '))}">${esc(pb.join(' · '))}</td>
+        ${['name', 'phone', 'city', 'address', 'amount', 'contents', 'note'].map(k => cell(u, k)).join('')}
+        <td class="txt" title="${esc(srcOfU(D))}">${esc(srcOfU(D))}${D.agent ? ' · ' + esc(D.agent) : ''}</td><td class="txt">${esc(tm(D.orderAt) || '—')}</td><td class="txt" title="من ${esc(u.from_name || '')}">${esc(tm(u.created_at))}</td></tr>`; };
+    const sec = (t, n, cls) => `<tr class="gs-sec ${cls}"><td class="rn"></td><td colspan="${COLS.length}"><span>${t} — ${n}</span></td></tr>`;
+    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:6px 0 8px"><b style="color:#a50e0e">⚠️ فيها مشاكل: ${P.length}</b><b style="color:#7a4a00">🟠 لسه ماأكدوش: ${C.length}</b><span style="color:var(--muted)">عدّلي في أي خانة على طول زي إكسيل، وبعدين دوسي ✔ تمام / ✅ أكّد في أول السطر.</span></div>`;
+    h += (P.length || C.length) ? `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
+      <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
+      <tbody>${P.length ? sec('⚠️ فيها مشاكل في البيانات', P.length, 'p') + P.map(row).join('') : ''}${C.length ? sec('🟠 العميل لسه ماأكدش — كلّميه', C.length, '') + C.map(row).join('') : ''}</tbody></table></div>`
+      : '<div class="card"><p style="color:var(--muted);margin:0">مفيش أوردرات في الشيت دلوقتي 👌</p></div>';
     const fin = S.list.filter(u => u.status !== 'open' && isRecent(u)).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
     const ST = u => u.status === 'failed' ? ['#b3261e', '#fdecea', isConfU(u) ? '❌ العميل لغى' : '❌ مانفعش'] : u.status === 'merged' ? ['#2b6cb0', '#eaf2fb', '🚀 اترفع'] : ['#23784a', '#eaf7ef', isConfU(u) ? '✅ أكّد — مستني رفع' : '✅ اتصلح — مستني رفع'];
     if(fin.length) h += `<h4 class="ug-sec ok">📋 اللي خلص (آخر ${RECENT_DAYS} أيام) <b>${fin.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>الحالة</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>مين</th></tr></thead><tbody>
