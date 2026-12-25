@@ -3872,6 +3872,7 @@ const Squad = (function(){
     const tabs = [
       { key:'dashboard', label:'لوحتي' },
       { key:'new-order', label:'أوردر جديد' },
+      { key:'sheet', label:'📋 الشيت' },
       { key:'urgent', label:'🚨 مشاكل بيانات الأوردر (عاجل) <span class="ib-badge" id="sqUrgBadge"></span>' },
       { key:'leaderboard', label:'ترتيب الـSquad' },
       { key:'search', label:'🔎 دوّر بالاسم أو الموبايل' },
@@ -5149,10 +5150,11 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     else if(state.view === 'fixcom') body = '<div id="sq-fx"><div class="sq-loading">بنجيب العمولة...</div></div>';
     else if(state.view === 'blost') body = blostOK() ? '<div id="sq-bl"><div class="sq-loading">بنجيب Bunny Lost...</div></div>' : DashboardView();   // 🐰 اللي مكملوش الطلب على لاندينج Bunny   // ✏️ عمولة تعديل بيانات أوردر
     else if(state.view === 'search') body = '<div id="sq-search"></div>';   // 🔎 بحث برقم العميل
-    else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';   // 🚨 مشاكل بيانات الأوردر (عاجل)
+    else if(state.view === 'urgent') body = '<div id="sq-urg"><div class="sq-loading">بنجيب الأوردرات...</div></div>';
+    else if(state.view === 'sheet') body = '<div id="sq-urg" data-mode="sheet"><div class="sq-loading">بنجيب الشيت...</div></div>';   // 📋 الشيت: المشاكل + اللي لسه ماأكدوش تحت بعض   // 🚨 مشاكل بيانات الأوردر (عاجل)
     else body = DashboardView();
     // 📋 كارت مهام اليوم لخدمة العملاء — فوق لوحتي وترتيب الـSquad
-    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'dbonus', 'fixcom', 'blost', 'search', 'urgent'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
+    const daily = (state.view === 'dashboard' || state.view === 'leaderboard' || !['new-order', 'agent-orders', 'qp-sync', 'verify', 'office', 'ersal', 'followbonus', 'dbonus', 'fixcom', 'blost', 'search', 'urgent', 'sheet'].includes(state.view)) ? '<div id="sq-daily"></div>' : '';
     const teamBox = (state.view === 'dashboard' || state.view === 'leaderboard') ? TeamSalesBox(isAdminUser()) : '';   // 🎧 خدمة العملاء بالتقسيمة للكل · 🚚 QP للأدمن بس
     const daySum = (state.view === 'dashboard' || state.view === 'leaderboard') ? '<div id="sq-daysum"></div>' : '';   // 🗓️ ملخص امبارح والنهارده (والأسبوع)
     root.innerHTML = Bar() + daySum + teamBox + daily + body;
@@ -5160,7 +5162,7 @@ grant select, insert, update, delete on public.office_sales to authenticated;`;
     if(daySum && window.SqDaySum) window.SqDaySum.mount();
     wireAppEvents();
     if(state.view === 'ersal' && window.ErsalFocus) window.ErsalFocus.mountCS();
-    if(state.view === 'urgent' && window.Urgent && window.Urgent.mountIn) window.Urgent.mountIn();
+    if((state.view === 'urgent' || state.view === 'sheet') && window.Urgent && window.Urgent.mountIn) window.Urgent.mountIn();
     if(window.Urgent && window.Urgent.paint) window.Urgent.paint();
     if(daily && window.SquadDaily) window.SquadDaily.mount();
     if(state.view === 'followbonus' && window.FollowBonus) window.FollowBonus.mount(state.month || sqCurMonth());
@@ -15854,7 +15856,11 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
      ===================================================================== */
   const U = { list:null, people:null, sending:false };
   const urgKey = r => r.srcKey === 'squad' || isEasy(r.srcKey) ? skipKey(r) : 'row|' + phoneOf(r.phone) + '|' + (r.name || '');
-  const rowData = r => ({ name:r.name, phone:phoneOf(r.phone), address:r.address, amount:r.amount, contents:contentsOf(r), city:r.city || '', note:r.note || '',
+  // 🟠 أوردر اتبعت للشيت عشان العميل لسه ماأكدش (مش عشان مشكلة في البيانات)
+  const CONF_PB = '🟠 العميل لسه ماأكدش — كلّميه وأكّدي الأوردر';
+  const isConfU = u => !!u && ((u.data && u.data.conf) || /^🟠/.test(String(u.problem || '')));
+  const urgProb = r => [...(r.__toConf ? [CONF_PB] : []), ...problemsOf(r)].join('، ') || 'محتاج مراجعة';
+  const rowData = r => ({ conf: !!r.__toConf, name:r.name, phone:phoneOf(r.phone), address:r.address, amount:r.amount, contents:contentsOf(r), city:r.city || '', note:r.note || '',
     srcKey:r.srcKey, seq:r.seq || null, xid:r.xid || null, sqAt:r.sqAt || null, sqId:r.sqId || null, page:r.page || '', ref:r.ref || '', estatus:r.estatus || '', orderAt:r.orderAt || '', agent:r.agent || '',
     srcLabel: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : srcLabel(r.srcKey), qpNote: finalNote(r) || '' });
   // 📊 حصيلة النهارده: اتبعت كام لخدمة العملاء · اتصلّح كام · لسه كام (بيتحدّث كل ٣٠ ثانية)
@@ -15904,7 +15910,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     loadUrgToday().then(() => { try{ if(upRoute() === 'qp-upload' && !U.sending) draw(); }catch(x){} }).catch(() => {});
     const { data, error } = await sbc().from('urgent_orders').select('*').in('status', ['open', 'done']).gte('created_at', new Date(Date.now() - 21 * 86400000).toISOString()).order('created_at', { ascending:false }).limit(1000);
     // ❌ اللي خدمة العملاء قالت عليه "مينفعش" — مايتعدّش تاني في "ابعت البايظة" (عشان العداد يتصفّر بعد ما تبعت)
-    try{ const { data:fd } = await sbc().from('urgent_orders').select('id, row_key, fail_reason, done_by_name, created_at').eq('status', 'failed').gte('created_at', new Date(Date.now() - 21 * 86400000).toISOString()).order('created_at', { ascending:true }).limit(1000);
+    try{ const { data:fd } = await sbc().from('urgent_orders').select('id, row_key, fail_reason, done_by_name, created_at, problem').eq('status', 'failed').gte('created_at', new Date(Date.now() - 21 * 86400000).toISOString()).order('created_at', { ascending:true }).limit(1000);
       U.failedM = new Map((fd || []).map(u => [u.row_key, u])); }catch(e){}
     if(error){ U.list = []; U.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); return; }
     U.list = data || []; U.missing = false;
@@ -15933,6 +15939,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       Object.assign(r, { name:f.name || '', phone:f.phone || '', address:f.address || '', amount:String(f.amount ?? ''), contents:f.contents || '', size:'', city:f.city || r.city || '', note:f.note || r.note || '', upErr:'' });
       if(!r.city) r.city = guessCity(r.address);
       r.urgent = null; r.urgentId = u.id; r.urgentApplied = u.id;
+      if(isConfU(u)){ r.estatus = 'confirmed'; r.confBy = u.done_by_name || ''; }   // 🟢 خدمة العملاء أكّدت مع العميل من 📋 الشيت
       r.urgentFix = { fixedAt:u.done_at, by:u.done_by_name || u.assigned_name || '', askedAt:u.created_at };
       n++;
     });
@@ -15972,7 +15979,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     rows.forEach(r => { const u = openM.get(urgKey(r)); if(u) r.urgent = u; });
     rows = rows.filter(r => !(r.urgent && r.urgent.status === 'open'));
     if(!rows.length){ U.sending = false; draw(); return flash(before ? '✅ الأوردرات دي اتبعتت لخدمة العملاء قبل كده — مستنيين يتصلّحوا.' : 'مفيش أوردرات تتبعت.', !before); }
-    if(!confirm(`هيتبعت ${rows.length} أوردر لـ 🚨 مشاكل بيانات الأوردر في Squad، وكل خدمة العملاء هيجيلهم إشعار.${before - rows.length ? `\n(${before - rows.length} اتبعتوا قبل كده ومش هيتبعتوا تاني)` : ''} تكمل؟`)){ U.sending = false; draw(); return; }
+    if(!confirm(`هيتبعت ${rows.length} أوردر لـ 📋 الشيت في Squad (خدمة العملاء)، وكل خدمة العملاء هيجيلهم إشعار.${before - rows.length ? `\n(${before - rows.length} اتبعتوا قبل كده ومش هيتبعتوا تاني)` : ''} تكمل؟`)){ U.sending = false; draw(); return; }
     const by = me().full_name || me().username || '', batch = Date.now().toString(36);
     // 👥 خدمة العملاء = اللي معاهم صلاحية 🏆 Squad
     let cs = [];
@@ -15980,7 +15987,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       cs = (data || []).filter(p => p.id !== me().id && !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad') && !window.csHidden(p))
         .map(p => ({ id:p.id, name:p.full_name || p.username || 'موظفة' })); }catch(e){}
     const mk = (to, nm) => rows.map(r => ({ batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm,
-      row_key:urgKey(r), problem: problemsOf(r).join('، ') || 'محتاج مراجعة', data:rowData(r), note:null }));
+      row_key:urgKey(r), problem: urgProb(r), data:rowData(r), note:null }));
     let recs = mk(null, 'خدمة العملاء');
     let { error } = await sbc().from('urgent_orders').insert(recs);
     // لو الجدول مش بيقبل من غير شخص → بنحطها باسم أول واحدة في خدمة العملاء (وبرضه كلهم بيشوفوها)
@@ -15989,7 +15996,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const at0 = new Date().toISOString(); rows.forEach(r => { r.urgent = { status:'open', local:true, created_at:at0, row_key:urgKey(r) }; });   // ✅ تبان إنها راحت على طول
     U.lastSent = { n:rows.length, at:at0 };
     const n = rows.length, title = `🚨 اتضاف ${n} ${n === 1 ? 'أوردر' : 'أوردر'} في مشاكل بيانات الأوردر — يرجى المتابعة اللحظية`;
-    const body = `اتضاف ${n} أوردر في 🏆 Squad ← 🚨 مشاكل بيانات الأوردر (عاجل). يرجى المتابعة اللحظية وتصليحهم.\n\n${rows.slice(0, 30).map(r => `• ${r.name || '—'} — ${problemsOf(r).join('، ') || 'محتاج مراجعة'}`).join('\n')}${n > 30 ? '\n...' : ''}`;
+    const body = `اتضاف ${n} أوردر في 🏆 Squad ← 🚨 مشاكل بيانات الأوردر (عاجل). يرجى المتابعة اللحظية وتصليحهم.\n\n${rows.slice(0, 30).map(r => `• ${r.name || '—'} — ${urgProb(r)}`).join('\n')}${n > 30 ? '\n...' : ''}`;
     let notified = 0;
     if(cs.length){ const { error:e2 } = await sbc().from('inbox').insert(cs.map(p => ({ kind:'task', from_id:me().id, from_name:by, to_id:p.id, to_name:p.name, title, body })));
       if(!e2) notified = cs.length; }
@@ -16052,6 +16059,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
         S.rows = S.rows || []; S.rows.push(r); add++; } else upd++;
       Object.assign(r, { name:f.name || '', phone:f.phone || '', address:f.address || '', amount:String(f.amount ?? ''), contents:f.contents || '', size:'', city:f.city || r.city || '', note:f.note || r.note || '', upErr:'' });
       if(!r.city) r.city = guessCity(r.address);
+      if(isConfU(u)){ r.estatus = 'confirmed'; r.confBy = u.done_by_name || ''; }
       r.urgent = null;
     });
     dupCheck();
@@ -16610,15 +16618,17 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   // 📲 تأكيد العميل (واتساب EasyConfirm): المتأكد / لسه ماأكدش / لغى — ولكل مجموعة تختار ترفعها مع الباقي ولا لأ
   const needsConf = r => !!r.easy && (CONF_SRC.test(r.srcKey || '') || /bunny|setra|delta|polar/i.test(r.srcKey || '') || !!(srcOf(r.srcKey) || {}).auto
     || /confirm|process|pickup|deliver|shipping|failed/.test(String(r.estatus || '').toLowerCase()));
-  const confKind = r => /confirm|process|pickup|deliver|shipping/.test(String(r.estatus || '').toLowerCase()) ? 'ok' : 'wait';
+  const confCx = r => { const u = U.failedM && U.failedM.get(urgKey(r)); return !!(u && isConfU(u) && !(r.urgent && r.urgent.status === 'open') && !r.urgentFix); };   // 🔴 خدمة العملاء قالت لغى من 📋 الشيت
+  const confKind = r => confCx(r) ? 'cx' : /confirm|process|pickup|deliver|shipping/.test(String(r.estatus || '').toLowerCase()) ? 'ok' : 'wait';
   S.confHold = { ok:false, wait:false }; try{ Object.assign(S.confHold, JSON.parse(localStorage.getItem('up_conf_hold') || '{}')); }catch(e){}
-  const confHeld = r => needsConf(r) && !!S.confHold[confKind(r)];
+  const confHeld = r => needsConf(r) && (confKind(r) === 'cx' || !!S.confHold[confKind(r)]);
   const readyRows = () => (S.rows || []).filter(r => isReady(r) && !confHeld(r));
   function confCard(){
     const R = (S.rows || []).filter(r => !r.serial && needsConf(r));
-    const cx = cxShow() ? cxAll().filter(r => needsConf(r) || r.easy) : [];
+    const cx = (cxShow() ? cxAll().filter(r => needsConf(r) || r.easy) : []).concat(R.filter(r => confKind(r) === 'cx'));
     if(!R.length && !cx.length) return '';
-    const G = { ok:R.filter(r => confKind(r) === 'ok'), wait:R.filter(r => confKind(r) === 'wait') };
+    const G = { ok:R.filter(r => confKind(r) === 'ok'), wait:R.filter(r => confKind(r) === 'wait') }, cx2 = R.filter(r => confKind(r) === 'cx');
+    const sheetN = G.wait.filter(r => !(r.urgent && r.urgent.status === 'open')).length + (S.rows || []).filter(r => !r.serial && !isReady(r) && !urgWait(r) && !(r.urgent && r.urgent.status === 'open') && !isPPArea(r) && !(needsConf(r) && confKind(r) === 'wait')).length;
     const fT = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); };
     const list = L => L.length ? `<details style="margin-top:6px;font-size:12.5px"><summary style="cursor:pointer;color:var(--muted)">شوف الأسماء ▾</summary><div style="max-height:220px;overflow:auto;margin-top:4px">${L.map(r =>
       `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed #e3e3e3"><span>${esc(r.name || '')} · <span style="direction:ltr;display:inline-block">${esc(r.phone || '')}</span>${String(r.estatus || '').toLowerCase() === 'failed' ? ' · <b style="color:#a12a2a">📵 الرسالة ماوصلتش</b>' : ''}${isReady(r) ? '' : ' · <b style="color:#c0392b">⚠️ فيه مشكلة</b>'}</span><span style="color:var(--muted);white-space:nowrap">${esc(srcLabel(r.srcKey))} · ${esc(fT(r.orderAt))}</span></div>`).join('')}</div></details>` : '';
@@ -16631,13 +16641,16 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
           <button class="up-btn" data-cfhold="${k}" style="${held ? 'background:#fff3cd;border-color:#d69e2e;color:#7a4a00' : ''}">${held ? '⏸ مش هيترفعوا مع الباقي — دوس ترجّعهم' : '⏸ ماترفعهمش مع الباقي'}</button></div>` : ''}
         ${list(L)}</div>`; };
     const nf = G.wait.filter(r => String(r.estatus || '').toLowerCase() === 'failed').length;
-    return `<div class="card" style="padding:12px 14px"><h3 style="margin:0 0 8px;font-size:16px">📲 تأكيد العملاء على الواتساب</h3>
+    const inSheet = G.wait.filter(r => r.urgent && r.urgent.status === 'open').length;
+    return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0;font-size:16px">📲 تأكيد العملاء على الواتساب</h3>
+      <button class="up-btn" id="cfSheet" ${sheetN && !U.sending ? '' : 'disabled'} style="background:#6b46c1;border-color:#6b46c1;color:#fff">📋 ابعت اللي فيهم مشاكل + اللي لسه ماأكدوش لخدمة العملاء (الشيت) ${sheetN}</button></div>
+      ${inSheet ? `<div style="font-size:12.5px;color:#6b46c1;margin:-2px 0 8px">📋 ${inSheet} من اللي ماأكدوش في الشيت عند خدمة العملاء دلوقتي — أول ما يأكّدوهم بيتنقلوا لـ 🟢 لوحدهم.</div>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         ${box('ok', '🟢', 'العميل أكّد', '#23784a', '#f0fbf4', G.ok)}
         ${box('wait', '🟠', 'لسه ماأكدش — منتظرين', '#b7791f', '#fffaf0', G.wait, nf ? ` · <b style="color:#a12a2a">📵 ${nf} الرسالة ماوصلتهمش — كلّمهم</b>` : '')}
         <div style="flex:1 1 200px;border:2px solid #b3261e;background:#fff8f7;border-radius:14px;padding:10px 12px">
           <div style="font-size:16px;font-weight:800;color:#b3261e">🔴 لغى <b style="background:#b3261e;color:#fff;border-radius:10px;padding:0 9px">${cx.length}</b></div>
-          <div style="font-size:12.5px;color:#555;margin-top:3px">مش هيترفعوا خالص — تفاصيلهم تحت في كارت "🚫 أوردرات اتكنسلت".</div>${list(cx)}</div>
+          <div style="font-size:12.5px;color:#555;margin-top:3px">مش هيترفعوا خالص — تفاصيلهم تحت في كارت "🚫 أوردرات اتكنسلت"${cx2.length ? ` (و ${cx2.length} خدمة العملاء قالت لغى من 📋 الشيت)` : ''}.</div>${list(cx)}</div>
       </div></div>`;
   }
   const srcLabel = k => k === 'squad' ? '🏆 Squad' : k === 'restore' ? '♻️ اتمسحت قبل كده' : ((srcOf(k) || {}).label || k);
@@ -17826,6 +17839,11 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
     document.querySelectorAll('[data-rjxk]').forEach(b => b.onclick = async () => { const x = QREJ && QREJ.get(b.dataset.rjxk); if(!x) return;
       if(!confirm(`تشيل أوردر ${x.name || ''} من قايمة QP رفض نهائي؟`)) return;
       QREJ.delete(x.k); await saveQrej(); draw(); });
+    if($('cfSheet')) $('cfSheet').onclick = () => {
+      const W = (S.rows || []).filter(r => !r.serial && needsConf(r) && confKind(r) === 'wait');
+      const P = (S.rows || []).filter(r => !r.serial && !isReady(r) && !urgWait(r) && !isPPArea(r) && !W.includes(r));
+      W.forEach(r => r.__toConf = true); P.forEach(r => r.__toConf = false);
+      sendUrgent(P.concat(W)).finally(() => W.forEach(r => delete r.__toConf)); };
     document.querySelectorAll('[data-cfhold]').forEach(b => b.onclick = () => { const k = b.dataset.cfhold; S.confHold[k] = !S.confHold[k];
       try{ localStorage.setItem('up_conf_hold', JSON.stringify(S.confHold)); }catch(e){}
       flash(S.confHold[k] ? `⏸ ${k === 'ok' ? 'اللي أكّدوا' : 'اللي لسه ماأكدوش'} مش هيترفعوا مع زرار الرفع الكبير — ترفعهم من زرارهم لما تحب` : '▶️ رجعوا يترفعوا مع الباقي'); draw(); });
@@ -19272,7 +19290,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
   async function finish(ids, status, reason){
     const L = S.list.filter(u => ids.includes(u.id) && u.status === 'open');
     for(const u of L){
-      const fixed = status === 'done' ? { name:val(u, 'name'), phone:val(u, 'phone'), address:val(u, 'address'), amount:val(u, 'amount'), contents:val(u, 'contents'), city:val(u, 'city') } : null;
+      const fixed = status === 'done' ? { name:val(u, 'name'), phone:val(u, 'phone'), address:val(u, 'address'), amount:val(u, 'amount'), contents:val(u, 'contents'), city:val(u, 'city'), note:val(u, 'note') } : null;
       if(status === 'done' && (!String(fixed.name).trim() || !phoneOk(fixed.phone) || !String(fixed.address).trim())){
         return flash(`⚠️ "${fixed.name || 'أوردر'}": لازم الاسم والموبايل الصح (11 رقم) والعنوان يتكتبوا قبل ✔ تم.`, true);
       }
@@ -19325,20 +19343,39 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
     });
     return out;
   }
+  const isConfU = u => !!u && ((u.data && u.data.conf) || /^🟠/.test(String(u.problem || '')));
+  const sheetMode = () => { const h = !isUG() && document.getElementById('sq-urg'); return !!(h && h.dataset.mode === 'sheet'); };
   function rowOpen(u, n){
-    const D = u.data || {};
+    const D = u.data || {}, cf = isConfU(u);
     const inp = (k, extra = '') => `<td class="${k === 'address' || k === 'contents' ? 'w' : k === 'phone' ? 'ph' : ''}"><input data-ug="${u.id}" data-k="${k}" value="${esc(val(u, k))}" ${extra}
       class="${(k === 'phone' && !phoneOk(val(u, k))) || ((k === 'address' || k === 'name') && !String(val(u, k)).trim()) ? 'bad' : ''}">${k === 'phone' ? `<small class="ug-pherr" data-pherr="${u.id}">${esc(phoneErr(val(u, k)))}</small>` : ''}</td>`;
     const sp = shortProb(u);
     const ph = String(val(u, 'phone')).replace(/\D/g, '').replace(/^0/, '');
-    return `<tr><td class="n">${n}</td><td class="act"><button class="ug-btn ok" data-ugdone="${u.id}" title="البيانات اتعدّلت مظبوط">✔ تمام</button>
+    return `<tr${cf ? ' style="background:#fffaf0"' : ''}><td class="n">${n}</td><td class="act"><button class="ug-btn ok" data-ugdone="${u.id}" title="${cf ? 'العميل أكّد الأوردر' : 'البيانات اتعدّلت مظبوط'}">${cf ? '✅ أكّد' : '✔ تمام'}</button>
         ${phoneOk(val(u, 'phone')) ? `<a class="ug-btn" href="tel:0${esc(ph)}" title="اتصل">📞</a><a class="ug-btn" target="_blank" rel="noopener" href="https://wa.me/20${esc(ph)}" title="واتساب">💬</a>` : ''}
-        <button class="ug-btn no" data-ugfail="${u.id}" title="مينفعش يتعدّل (العميلة لغت / مش بترد)">❌</button></td><td class="src">${esc(srcOfU(D))}${D.agent ? `<small>👤 ${esc(D.agent)}</small>` : ''}<small>🛒 الأوردر: ${esc(tm(D.orderAt) || '—')}</small><small style="color:#a3271a">📨 اتبعت ${esc(tm(u.created_at))}${u.from_name ? ' · من ' + esc(u.from_name) : ''}</small></td>
+        <button class="ug-btn no" data-ugfail="${u.id}" data-cf="${cf ? 1 : ''}" title="${cf ? 'العميل لغى' : 'مينفعش يتعدّل (العميلة لغت / مش بترد)'}">${cf ? '❌ لغى' : '❌'}</button></td><td class="src">${esc(srcOfU(D))}${D.agent ? `<small>👤 ${esc(D.agent)}</small>` : ''}<small>🛒 الأوردر: ${esc(tm(D.orderAt) || '—')}</small><small style="color:#a3271a">📨 اتبعت ${esc(tm(u.created_at))}${u.from_name ? ' · من ' + esc(u.from_name) : ''}</small></td>
       <td class="pb">${sp.map(esc).join('<br>')}${u.note && !/^غلطات سكواد/.test(u.note) ? `<small>📝 ${esc(u.note)}</small>` : ''}</td>
-      ${inp('name')}${inp('phone', 'inputmode="tel" style="direction:ltr;text-align:left"')}${inp('city')}${inp('address')}${inp('amount', 'inputmode="decimal" style="width:70px"')}${inp('contents')}
+      ${inp('name')}${inp('phone', 'inputmode="tel" style="direction:ltr;text-align:left"')}${inp('city')}${inp('address')}${inp('amount', 'inputmode="decimal" style="width:70px"')}${inp('contents')}${sheetMode() ? inp('note') : ''}
 </tr>`;
   }
+  function sheetView(){
+    let h = `<div class="ug-sqhead"><b>📋 الشيت — أوردرات محتاجة خدمة العملاء</b><span>كل الأوردرات اللي فيها مشاكل واللي العميل لسه ماأكدهاش تحت بعض. عدّلي في الخانة على طول، وبعدين دوسي ✔ تمام / ✅ أكّد — والأوردر بيرجع لصفحة الرفع لوحده.</span></div>`;
+    if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.</div>`;
+    if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
+    if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
+    const open = S.list.filter(u => u.status === 'open'), P = open.filter(u => !isConfU(u)), C = open.filter(isConfU);
+    const TH = '<thead><tr><th>#</th><th></th><th>المصدر</th><th>المشكلة</th><th>الاسم</th><th>الموبايل</th><th>المحافظة</th><th>العنوان</th><th>السعر</th><th>الطلب</th><th>ملاحظة</th></tr></thead>';
+    const tbl = L => L.length ? `<div class="ug-sheet"><table>${TH}<tbody>${L.map((u, i) => rowOpen(u, i + 1)).join('')}</tbody></table></div>` : '<div class="card"><p style="color:var(--muted);margin:0">مفيش 👌</p></div>';
+    h += `<h4 class="ug-sec">⚠️ فيها مشاكل في البيانات <b>${P.length}</b></h4>` + tbl(P);
+    h += `<h4 class="ug-sec" style="color:#b7791f">🟠 العميل لسه ماأكدش — كلّميه <b style="background:#b7791f">${C.length}</b></h4>` + tbl(C);
+    const fin = S.list.filter(u => u.status !== 'open' && isRecent(u)).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
+    const ST = u => u.status === 'failed' ? ['#b3261e', '#fdecea', isConfU(u) ? '❌ العميل لغى' : '❌ مانفعش'] : u.status === 'merged' ? ['#2b6cb0', '#eaf2fb', '🚀 اترفع'] : ['#23784a', '#eaf7ef', isConfU(u) ? '✅ أكّد — مستني رفع' : '✅ اتصلح — مستني رفع'];
+    if(fin.length) h += `<h4 class="ug-sec ok">📋 اللي خلص (آخر ${RECENT_DAYS} أيام) <b>${fin.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>الحالة</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>مين</th></tr></thead><tbody>
+      ${fin.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }, t = ST(u); return `<tr style="background:${t[1]}"><td class="n">${i + 1}</td><td><b style="color:${t[0]};white-space:nowrap">${t[2]}</b>${u.fail_reason ? `<small> — ${esc(u.fail_reason)}</small>` : ''}</td><td>${esc(f.name || '')}</td><td style="direction:ltr">${esc(f.phone || '')}</td><td>${esc(f.address || '')}</td><td>${esc(u.done_by_name || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
+    return h;
+  }
   function view(){
+    if(sheetMode()) return sheetView();
     const sq = !isUG();
     let h = `<div class="${sq ? 'ug-sqhead' : 'pagehead'}">${sq ? '<b>🚨 مشاكل بيانات الأوردر (عاجل)</b>' : '<h1>🚨 مشاكل بيانات الأوردر (عاجل)</h1>'}<${sq ? 'span' : 'p'}>أوردرات فيها رقم غلط / عنوان ناقص. أي حد في Squad يقدر يعدّل — كلّمي العميلة، صلّحي الخانة، ودوسي <b>✔ تمام</b>. الأوردر بيرجع لوحده لصفحة الرفع.</${sq ? 'span' : 'p'}></div>`;
     if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.${me().is_admin ? ' شغّل ملف urgent_orders.sql في SQL Editor.' : ' كلّم الأدمن.'}</div>`;
@@ -19381,7 +19418,7 @@ grant select, insert, update, delete on public.payroll_employees, public.payroll
       if(error) return flash('ماتقفلوش: ' + error.message, true);
       S.list = S.list.filter(u => !L.includes(u)); flash(`🗑️ اتقفل ${L.length} أوردر قديم.`); badge(); };
     main.querySelectorAll('[data-ugdone]').forEach(b => b.onclick = () => finish([Number(b.dataset.ugdone)], 'done'));
-    main.querySelectorAll('[data-ugfail]').forEach(b => b.onclick = () => { const r = prompt('ليه مينفعش؟ (مثلاً: العميل مش بيرد / العميل لغى)'); if(r !== null) finish([Number(b.dataset.ugfail)], 'failed', r.trim() || 'مينفعش'); });
+    main.querySelectorAll('[data-ugfail]').forEach(b => b.onclick = () => { const cf = !!b.dataset.cf, r = prompt(cf ? 'العميل لغى ليه؟ (اختياري)' : 'ليه مينفعش؟ (مثلاً: العميل مش بيرد / العميل لغى)', cf ? 'العميل لغى' : ''); if(r !== null) finish([Number(b.dataset.ugfail)], 'failed', r.trim() || (cf ? 'العميل لغى' : 'مينفعش')); });
   }
   function mount(){ document.querySelectorAll('#sidebar a.navlink').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#/urgent')); draw(); load(); }
   const _render = render;
