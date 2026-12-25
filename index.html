@@ -22733,6 +22733,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
         rows.forEach(r => { const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
+      (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]) rows.unshift(r); });
       S.rows = rows; S.prog = '';
       if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
@@ -22776,6 +22777,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       }catch(e){ r.err = String(e.message || e); bad++; }
     }
     try{ await saveState(); }catch(e){}
+    try{ await markDefDone(L.filter(r => r.restoreOf && r.serial)); }catch(e){}
     // 🕘 سجل الرفع — نفس سجل الرفع الأساسي (app_kv: up_history) عشان يبان في الاتنين وتتعد في "اترفع النهارده"
     const upd = L.filter(r => r.serial);
     if(upd.length){ try{ const by = me().full_name || me().username || '', entry = { id:Date.now().toString(36), at:new Date().toISOString(), n:upd.length, total:upd.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0),
@@ -22785,6 +22787,58 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
     S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} وفشل ${bad} — السبب مكتوب في السطر.` : `✅ اترفع ${ok} أوردر على QP.`; S.err = !!bad; draw();
+  }
+
+  /* ---------- ⏸️ ضم المؤجلين (اللي اتمسحوا من QP بسبب "اتأجل") — نفس قايمة المؤجلين بتاعة الرفع الأساسي ---------- */
+  const DF = { open:false, log:null, busy:false, rows:[] };
+  const DEF_R = new Set(['اتأجل (ماتجهزش)', '⏭️ مترحّل لبكرة — البوليصة مخرجتش', '🔁 يترفع تاني بسريال جديد']), DEF_SINCE = '2026-12-08T22:00:00Z';
+  const isDef = x => x && DEF_R.has(x.reason) && !x.restored && !x.defer_removed && String(x.at || '') >= DEF_SINCE;
+  const cairoDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone:'Africa/Cairo' });
+  async function loadDefLog(){ const { data } = await sb().from('app_kv').select('value').eq('key', 'qp_deleted_log').maybeSingle(); DF.log = (data && data.value && data.value.list) || []; }
+  // المؤجلين مقسومين حسب يوم المسح (الأحدث الأول) — "آخر مرة" = أحدث يوم
+  function defBatches(){
+    const inRows = new Set((S.rows || []).concat(DF.rows).filter(r => r.restoreOf).map(r => r.restoreOf));
+    const L = (DF.log || []).filter(x => isDef(x) && !inRows.has(String(x.serial)) && !S.st.done['d:' + x.serial]), G = {};
+    L.forEach(x => { const d = cairoDay(x.at); (G[d] = G[d] || []).push(x); });
+    return Object.keys(G).sort().reverse().map(d => ({ d, list:G[d], amt:G[d].reduce((a, x) => a + (Number(digits(x.amount)) || 0), 0) }));
+  }
+  async function openDef(){ DF.open = !DF.open; if(DF.open){ DF.busy = true; draw(); try{ if(!S.st) await loadState(); await loadDefLog(); }catch(e){ S.msg = 'ماقدرتش أجيب المؤجلين: ' + (e.message || e); S.err = true; } DF.busy = false; } draw(); }
+  async function mergeDef(days){
+    const B = defBatches().filter(b => days === 'all' || days.includes(b.d)); const L = [].concat(...B.map(b => b.list)); if(!L.length) return;
+    DF.busy = true; draw();
+    // 🔎 عناوين ناقصة (مسح قديم) → Squad / EasyOrders بالموبايل
+    const need = L.filter(x => !String(x.address || '').trim()), map = {};
+    if(need.length){ try{ const f = new Date(Date.now() - 60 * 864e5).toISOString();
+      const [sq, eo] = await Promise.all([sb().from('orders').select('customer_phone, customer_address').gte('created_at', f).limit(5000), sb().from('easy_orders').select('payload').gte('received_at', f).limit(5000)]);
+      (sq.data || []).forEach(o => { const k = p9(o.customer_phone); if(k && o.customer_address) map[k] = o.customer_address; });
+      (eo.data || []).forEach(o => { const q = o.payload || {}, k = p9(q.phone); if(k && q.address && !map[k]) map[k] = [q.address, q.government].filter(Boolean).join(' - '); }); }catch(e){} }
+    const rows = L.map(x => { const addr = String(x.address || '').trim() || map[p9(x.phone)] || '';
+      return { k:'d:' + x.serial, kind:'defer', restoreOf:String(x.serial), src:'⏸️ مؤجل — كان ' + x.serial, grp:`⏸️ مؤجلين — اتمسحوا ${new Date(cairoDay(x.at) + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}`, at:x.at, name:x.name || '', phone:String(x.phone || ''), address:addr,
+        city:x.city || guessCity(addr), amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', notes:x.notes || '', sel:true, delWhy:x.reason, delBy:x.by || '' }; });
+    DF.rows = DF.rows.concat(rows);
+    S.rows = rows.concat(S.rows || []); DF.busy = false; DF.open = false;
+    S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل فوق في الشيت — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من المؤجلين (في النظامين).`; S.err = false; draw();
+  }
+  async function markDefDone(ok){
+    if(!ok.length) return; await loadDefLog(); const m = new Map(ok.map(r => [r.restoreOf, r.serial]));
+    DF.log.forEach(x => { if(m.has(String(x.serial))){ x.restored = String(m.get(String(x.serial))); x.restored_at = new Date().toISOString(); } });
+    await sb().from('app_kv').upsert({ key:'qp_deleted_log', value:{ list:DF.log }, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+    DF.rows = DF.rows.filter(r => !r.serial);
+  }
+  function defHtml(){
+    if(!DF.open) return '';
+    if(DF.busy || DF.log === null) return `<div class="card" style="border:2px solid #f0c36d"><p style="margin:0">⏳ بيجيب المؤجلين...</p></div>`;
+    const B = defBatches(), n = B.reduce((a, b) => a + b.list.length, 0);
+    if(!n) return `<div class="card" style="border:2px solid #f0c36d"><p style="margin:0">👌 مفيش أوردرات مؤجلة مستنية.</p></div>`;
+    return `<div class="card" style="border:2px solid #f0c36d;background:#fffbf0"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><h3 style="margin:0">⏸️ الأوردرات المؤجلة — ${n} أوردر</h3>
+        <button class="kd-btn" data-u2def="${esc(B[0].d)}" style="background:#b06000;color:#fff;border-color:#b06000">⏸️ ضم مؤجلين آخر مرة (${B[0].list.length})</button>
+        ${B.length > 1 ? `<button class="kd-btn" data-u2def="all">ضم الكل (${n})</button>` : ''}<span style="font-size:12.5px;color:var(--muted)">بيتضموا فوق في الشيت وبيترفعوا بسريال جديد.</span></div>
+      ${B.map((b, i) => `<details ${i ? '' : 'open'} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <b>${i ? '📅' : '🆕 آخر مرة —'} ${esc(new Date(b.d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }))}</b><span>${b.list.length} أوردر · ${b.amt.toLocaleString('ar-EG')} ج</span>
+          ${i ? `<button class="kd-btn" data-u2def="${esc(b.d)}" style="padding:3px 10px;font-size:12.5px">➕ ضم دول</button>` : ''}</summary>
+        <div class="gs-wrap" style="max-height:40vh;margin-top:6px"><table class="gs" style="width:1050px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>كان</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>اتمسح ليه</th></tr></thead><tbody>
+        ${b.list.map((x, j) => `<tr><td class="rn">${j + 1}</td><td class="txt" style="direction:ltr">${esc(x.serial)}</td><td class="txt">${esc(x.name)}</td><td class="txt" style="direction:ltr">${esc(x.phone)}</td><td class="txt" title="${esc(x.address)}">${esc(x.address || '— هدوّر عليه')}</td>
+          <td class="txt">${esc(String(x.amount ?? '').replace(/\.00$/, ''))}</td><td class="txt">${esc(x.notes)}</td><td class="txt" title="${esc(x.reason)}">${esc(x.reason)}${x.by ? ' — ' + esc(x.by) : ''}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</div>`;
   }
 
   /* ---------- 🔍 قارن بالأساسي: الأوردرات اللي في واحد ومش في التاني (وليه) ---------- */
@@ -22805,6 +22859,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         else if(r.cx){ inOld = false; why = '🔴 ملغي — الأساسي بيشيله من الشيت'; }
         else if(r.onQP){ inOld = false; why = `🚚 موبايله على QP (${r.onQP.serial}) — الأساسي بيشيله`; }
         else if(live){ inOld = oK.has(r.k) || oP.has(p9(r.phone)); why = inOld ? 'موجود في شيت الأساسي' : r.taken ? '📍 الأساسي خده قبل كده (اترفع/اتمسح/اتأجل من هناك)' : r.urgId ? '✏️ اتعدّل في Squad — الأساسي بيجيبه لما تدوس "ضم"' : '⏭️ مش في شيت الأساسي'; }
+        else if(r.kind === 'defer'){ inOld = false; why = `⏸️ مؤجل (كان ${r.restoreOf}) — اتضم من البديل؛ في الأساسي بيظهر بس لو دوست "ضم المؤجلين" هناك`; }
         else if(r.urgId){ inOld = false; why = '✏️ اتعدّل في Squad — الأساسي بيجيبه بس لما تدوس "ضم أوردرات Squad اللي اتعدّلت"'; }
         else if(r.kind === 'squad'){ inOld = true; why = 'Squad قيد التنفيذ — الأساسي بيجيبه'; }
         else if(r.taken){ inOld = false; why = `📍 الأساسي خده قبل كده — "وقفنا فين" عند رقم ${PTR[src]} والأوردر ده رقمه ${r.seq}`; }
@@ -22882,9 +22937,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
+        <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين</button>
         <button class="kd-btn" id="u2Up" ${nReady && !S.sending && !S.busy ? '' : 'disabled'} style="background:${nReady ? '#1a73e8' : '#9aa'};color:#fff;border-color:transparent;font-size:16px;padding:11px 20px">🚀 ارفع الأوردرات${nReady ? ` (${nReady})` : ''}</button>
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
+    h += defHtml();
     if(S.prog) h += `<div class="mono-note">⏳ ${esc(S.prog)}</div>`;
     if(S.msg) h += `<div class="mono-note" style="white-space:pre-line;background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
@@ -22926,6 +22983,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
     if($('u2Cmp')) $('u2Cmp').onclick = compare;
+    if($('u2Def')) $('u2Def').onclick = openDef;
+    main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def]); });
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
     main.querySelectorAll('[data-u2h]').forEach(d => d.onclick = () => { H.open = H.open === d.dataset.u2h ? '' : d.dataset.u2h; draw(); });
     main.querySelectorAll('[data-u2hx]').forEach(b => b.onclick = () => { const k = b.dataset.u2hx; histSheet((H.list || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at)).find((x, i) => (x.id || ('h' + i)) === k)); });
