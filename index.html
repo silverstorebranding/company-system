@@ -22862,11 +22862,20 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   async function compare(){
     C.err = ''; C.res = null; C.busy = true; draw();
     try{
-      if(!S.rows){ C.err = 'دوس "📦 هات كل الأوردرات" فوق الأول، وبعدين قارن.'; return draw(); }
-      const O0 = window.__upOld && window.__upOld.rows(), live = Array.isArray(O0) && O0.length > 0, O = live ? O0.filter(r => !r.serial) : [];
+      // 📅 بداية واحدة للاتنين = وقت آخر رفع على QP (من سجل الرفع المشترك، من أي نظام)
+      const { data:hk } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle();
+      const HL = ((hk && hk.value && hk.value.list) || []); if(HL.length) H.list = HL;
+      const tLast = Math.max(0, ...HL.filter(x => x.qp && x.at).map(x => new Date(x.at).getTime()).filter(n => !isNaN(n)));
+      if(!tLast){ C.err = 'مالقيتش أي رفعة في سجل الرفع عشان أبدأ منها.'; C.busy = false; return draw(); }
+      const T = new Date(tLast);
+      if(!S.st) await loadState();
+      if(!S.rows || new Date(S.st.from).getTime() > tLast){ S.st.from = T.toISOString(); try{ await saveState(); }catch(_){} C.busy = true; await fetchAll(); }
+      if(!S.rows){ C.err = 'ماقدرتش أجيب أوردرات البديل.'; C.busy = false; return draw(); }
+      const inT = r => r.kind === 'defer' || r.urgId || r.serial || !(new Date(r.at).getTime() < tLast);
+      const O0 = window.__upOld && window.__upOld.rows(), live = Array.isArray(O0) && O0.length > 0, O = live ? O0.filter(r => !r.serial && (r.restoreOf || !(new Date(r.orderAt || r.sqAt || 0).getTime() < tLast) || !(r.orderAt || r.sqAt))) : [];
       const oK = new Set(), oP = new Set(); O.forEach(r => { const k = oldKey(r); if(k) oK.add(k); const p = p9(r.phone); if(p.length === 9) oP.add(p); });
       const PTR = S.ptr || {};
-      const L = S.rows.map(r => {
+      const L = S.rows.filter(inT).map(r => {
         const src = String(r.k).split(':')[1] || '';
         let inOld, why;
         if(r.serial){ inOld = false; why = `🚀 اترفع من البديل (${r.serial})`; }
@@ -22883,13 +22892,14 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         .map(r => ({ r, why: r.restoreOf || /مؤجل/.test(String(r.estatus || '')) ? '⏸️ مؤجل اتضم في الأساسي' : r.srcKey === 'restore' ? '♻️ اتمسح ورجع' : !isNaN(new Date(r.orderAt || r.sqAt).getTime()) && new Date(r.orderAt || r.sqAt).getTime() < new Date(S.st.from).getTime() ? '📅 أقدم من تاريخ بداية البديل' : '❓ مش لاقيه في البديل',
           src: r.srcKey === 'squad' ? '🏆 Squad · ' + (r.page || '') : (r.srcKey || '') })) : [];
       // 📤 من غير ما الأساسي يبقى مفتوح: الأساسي بيجيب كل أوردر بعد "وقفنا فين" مهما كان قديم — فاللي قبل تاريخ بداية البديل يبقى في الأساسي بس
-      if(!live){ try{ const from = new Date(S.st.from).toISOString(), qs = [];
-        Object.entries(PTR).forEach(([src, n]) => { let q = sb().from('easy_orders').select('seq, source, status, received_at, payload').gt('seq', n).lt('received_at', from).order('seq', { ascending:true }).limit(1000);
+      if(!live){ try{ const qs = [];
+        Object.entries(PTR).forEach(([src, n]) => { let q = sb().from('easy_orders').select('seq, source, status, received_at, payload').gt('seq', n).gte('received_at', T.toISOString()).order('seq', { ascending:true }).limit(1000);
           q = src === 'dream' ? q.or('source.is.null,source.eq.dream') : q.eq('source', src); qs.push(q); });
         const R = await Promise.all(qs), seen = new Set(S.rows.map(r => r.k));
-        R.forEach(x => (x.data || []).forEach(e => { const o = e.payload || {}, src = e.source || 'dream'; if(isCancel(e.status) || isCancel(o.status) || seen.has('e:' + src + ':' + e.seq)) return;
-          onlyO.push({ r:{ name:o.full_name || '', phone:o.phone || '', at:o.created_at || e.received_at, amount:String(o.total_cost ?? o.cost ?? '') }, src, why:`📅 أقدم من تاريخ بداية البديل (${fT(o.created_at || e.received_at)}) — الأساسي بيجيبه لإنه بعد "وقفنا فين"` }); })); }catch(e){} }
-      C.res = { L, live, onlyO, at:new Date() };
+        R.forEach(x => (x.data || []).forEach(e => { const o = e.payload || {}, src = e.source || 'dream', k = 'e:' + src + ':' + e.seq; if(isCancel(e.status) || isCancel(o.status) || seen.has(k)) return;
+          const dn = S.st.done[k]; onlyO.push({ r:{ name:o.full_name || '', phone:o.phone || '', at:o.created_at || e.received_at, amount:String(o.total_cost ?? o.cost ?? '') }, src,
+            why: dn ? (dn.del ? '✕ اتمسح من البديل — بس الأساسي لسه هيجيبه' : `🚀 اترفع من البديل (${dn.s || ''}) — بس الأساسي لسه هيجيبه ⚠️ خلي بالك من التكرار`) : '⏭️ مش في شيت البديل' }); })); }catch(e){} }
+      C.res = { L, live, onlyO, at:new Date(), T };
     }catch(e){ C.err = 'حصلت مشكلة في المقارنة: ' + (e.message || e); }
     C.busy = false; draw();
   }
@@ -22904,7 +22914,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const willA = X.L.filter(x => !x.r.serial && !x.r.cx && !x.r.onQP && !x.r.taken), aOut = willA.filter(x => !x.inOld), oOut = X.onlyO;
       const why = L => { const m = {}; L.forEach(x => { const k = String(x.why).split(' ')[0]; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).map(([k, n]) => k + ' ' + n).join(' · '); };
       const line = (ok, t1, t2, L) => `<div style="padding:9px 12px;border-radius:9px;margin:6px 0;font-size:14.5px;background:${ok ? '#e6f4ea' : '#fdecea'};color:${ok ? '#137333' : '#a50e0e'}">${ok ? '✅ ' + t1 : '❌ ' + t2 + ` <small style="font-weight:400">(${esc(why(L))})</small>`}</div>`;
-      h += `<div style="margin-top:10px"><b style="font-size:15px">🧮 الحكم:</b>
+      h += `<div class="mono-note" style="margin-top:10px;background:#eef3fd;color:#174ea6">📅 الاتنين بيتقارنوا من نفس البداية: <b>آخر رفع — ${esc(fT(X.T))}</b> لحد دلوقتي (الأوردرات الأقدم مش داخلة في المقارنة، غير ⏸️ المؤجلين و ✏️ المتعدّلين).</div>
+        <div style="margin-top:10px"><b style="font-size:15px">🧮 الحكم:</b>
         ${line(!oOut.length, '<b>البديل</b> فيه كل الأوردرات اللي الأساسي هيرفعها.', `<b>الأساسي</b> فيه <b>${oOut.length}</b> أوردر هيترفعوا ومش موجودين في البديل.`, oOut)}
         ${line(!aOut.length, '<b>الأساسي</b> فيه كل الأوردرات اللي البديل هيرفعها.', `<b>البديل</b> فيه <b>${aOut.length}</b> أوردر هيترفعوا ومش موجودين في الأساسي.`, aOut)}
         <div style="font-size:14px;font-weight:700;margin-top:4px">${!oOut.length && !aOut.length ? '🤝 الاتنين زي بعض بالظبط.' : !oOut.length ? '👉 الأساسي كله جوه البديل — البديل هو الأشمل.' : !aOut.length ? '👉 البديل كله جوه الأساسي — الأساسي هو الأشمل.' : '👉 كل واحد فيه حاجات مش في التاني — شوف الجدولين تحت.'}</div></div>`;
