@@ -18106,7 +18106,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
 /* ⭐ ترتيب القايمة: الأساسي فوق (Squad / رفع الأوردرات / مبيعات مباشرة / الحسابات / المخزن)
    وأي لينك تاني اتحط جنب Squad (زي EOD وتحليل المكونات) يرجع لمجموعة "العمل" */
 (function(){
-  const FAV = ['#/squad', '#/qp-upload', '#/up2', '#/accounts', '#/dept/warehouse'];   // 🆕 رفع الأوردرات البديل تحت رفع الأوردرات على طول
+  const FAV = ['#/squad', '#/up2', '#/accounts', '#/dept/warehouse'];   // 📤 الرفع الأساسي نزل في 📂 أقسام فرعية   // 🆕 رفع الأوردرات البديل تحت رفع الأوردرات على طول
   // ⬇️ أقسام بتتحط في آخر القايمة تحت
   const BOTTOM = ['#/qp-delete', '#/pickup', '#/direct', '#/suppliers', '#/transfers'];
   function arrangeBottom(){
@@ -23942,7 +23942,7 @@ table.cs input{height:28px}
   d.addEventListener('toggle', () => { try{ localStorage.setItem(LS, d.open ? '1' : '0'); }catch(e){} });
   bar.appendChild(d);
   const loose = d.querySelector('#subLoose');
-  const LINKS = ['#/compass', '#/brands'];
+  const LINKS = ['#/compass', '#/brands', '#/qp-upload'];   // 📤 الرفع الأساسي (للأدمن بس)
   const GROUPS = ['الأقسام', 'الرئيسية', 'الشركة', 'المعرفة', 'الإدارة'];
   let busy = false;
   function gather(){
