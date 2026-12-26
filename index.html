@@ -23188,12 +23188,13 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 
   /* ---------- الشكل ---------- */
   const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
-  // 📤 عدد الـ Pending اللي اترفعت النهارده على QP (من QP نفسه) — بيتحدث كل 3 دقايق
+  // 📤 عدد كل الـ Pending على QP (من QP نفسه) — بيتحدث كل 3 دقايق
   function qpToday(force){
     const Q = S.qpT = S.qpT || {}; if(Q.busy || (!force && Q.at && Date.now() - Q.at < 180000)) return;
     const api = window.QP && window.QP.api; if(!api || !api.hasCreds || !api.hasCreds()){ Q.err = true; return; }
-    Q.busy = true; const d = new Date(), t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    api.fetchRange(t, t).then(L => { Q.n = (L || []).filter(q => String(q.Order_Delivery_Status ?? '').trim() === '1').length; Q.err = false; },
+    Q.busy = true; const ymdL = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    // كل الـ Pending على QP (آخر 60 يوم — زي "كل الـ Pending" في صفحة البوالص)
+    (api.fetchPending || api.fetchRange)(ymdL(new Date(Date.now() - 60 * 864e5)), ymdL(new Date())).then(L => { Q.n = (L || []).filter(q => q.Order_Delivery_Status == null || String(q.Order_Delivery_Status).trim() === '1').length; Q.err = false; },
       () => { Q.err = true; }).finally(() => { Q.busy = false; Q.at = Date.now(); if(location.hash.includes('up2')) draw(); });
   }
   function view(){ return '<div class="u2">' + viewMain() + histHtml() + cmpHtml() + '</div>' + U2CSS; }
@@ -23216,9 +23217,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p>
       ${me().is_admin && S.who ? `<p style="font-size:13px;color:#6b46c1;margin-top:4px">👥 بيشوف القسم ده (غير الأدمن): ${S.who.length ? S.who.map(esc).join('، ') : 'محدش'} — و 📤 الرفع الأساسي بقى للأدمن بس.</p>` : ''}</div>
       ${(() => { qpToday(); const Q = S.qpT || {}, v = Q.n == null ? (Q.err ? '؟' : '⏳') : Q.n;
-        return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="الأوردرات اللي حالتها Pending على QP وتاريخها النهارده — من QP نفسه، بيتحدث كل 3 دقايق">
+        return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="كل الأوردرات اللي حالتها Pending على QP دلوقتي (آخر 60 يوم) — من QP نفسه، بيتحدث كل 3 دقايق">
           <span style="font-size:34px;font-weight:900;color:#2f7d55;min-width:44px;text-align:center">${v}</span>
-          <span style="font-size:17px;font-weight:800;color:#1f3d36">📤 اترفع النهارده على QP <span style="font-size:13px;font-weight:600;color:#5f6368">(Pending دلوقتي)</span>${Q.err && Q.n == null ? '<br><span style="font-size:12.5px;color:#b3261e">ماقدرتش أوصل لـ QP — اعمل دخول QP على الجهاز ده</span>' : ''}</span></div>`; })()}
+          <span style="font-size:17px;font-weight:800;color:#1f3d36">📤 كل الـ Pending على QP دلوقتي${Q.err && Q.n == null ? '<br><span style="font-size:12.5px;color:#b3261e">ماقدرتش أوصل لـ QP — اعمل دخول QP على الجهاز ده</span>' : ''}</span></div>`; })()}
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
         ${(() => { const n = R ? R.filter(toSheet).length : 0, nP = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px" title="⚠️ فيها مشاكل ${nP} + 🟠 لسه ماأكدش ${n - nP}">📋 ابعت المشاكل + اللي لسه ماأكدش للشيت (${n})</button>` : ''; })()}
