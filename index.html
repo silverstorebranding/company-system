@@ -22784,10 +22784,10 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 
   /* ---------- الرفع ---------- */
   const tzIso = () => { const d = new Date(), o = -d.getTimezoneOffset(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + ':' + pad(Math.abs(o) % 60); };
-  async function upload(){
-    if(S.sending) return; const L = (S.rows || []).filter(ready); if(!L.length) return;
+  async function upload(onlyOk){
+    if(S.sending) return; const L = (S.rows || []).filter(r => ready(r) && (!onlyOk || r.conf === 'ok')); if(!L.length) return;
     const tot = L.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0);
-    if(!confirm(`هيترفع على QP دلوقتي ${L.length} أوردر — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
+    if(!confirm(`هيترفع على QP دلوقتي ${L.length} أوردر${onlyOk ? ' 🟢 متأكد' : ''} — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
     S.sending = true; let ok = 0, bad = 0;
     for(let i = 0; i < L.length; i++){
       const r = L[i]; S.prog = `بيرفع ${i + 1} من ${L.length}...`; draw(); if(i) await new Promise(z => setTimeout(z, 400));
@@ -23082,6 +23082,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         ${nRej ? `<button class="kd-btn" id="u2Rej" style="background:${S.onlyRej ? '#c5221f' : '#fdecea'};color:${S.onlyRej ? '#fff' : '#a50e0e'};border-color:#f1b8b4;font-size:15px;padding:10px 16px">${S.onlyRej ? '↩️ ارجع للشيت كله' : `❌ QP رفض (${nRej})`}</button>` : ''}
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
           const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
+        ${(() => { const n = R ? R.filter(r => ready(r) && r.conf === 'ok').length : 0; return `<button class="kd-btn" id="u2UpOk" ${n && !S.sending && !S.busy ? '' : 'disabled'} style="background:${n ? '#188038' : '#9aa'};color:#fff;border-color:transparent;font-size:15px;padding:10px 16px" title="بيرفع اللي عليه ☑ وجاهز وعميله 🟢 أكّد بس">🟢 ارفع المتأكدين بس${n ? ` (${n})` : ''}</button>`; })()}
         <button class="kd-btn" id="u2Up" ${nReady && !S.sending && !S.busy ? '' : 'disabled'} style="background:${nReady ? '#1a73e8' : '#9aa'};color:#fff;border-color:transparent;font-size:16px;padding:11px 20px">🚀 ارفع الأوردرات${nReady ? ` (${nReady})` : ''}</button>
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
@@ -23125,7 +23126,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if(keep){ const e = main.querySelector(`[data-u2="${keep.i}"][data-k="${keep.k}"]`); if(e){ e.focus(); try{ e.setSelectionRange(keep.pos, keep.pos); }catch(_){} } }
     const $ = id => document.getElementById(id);
     if($('u2Fetch')) $('u2Fetch').onclick = fetchAll;
-    if($('u2Up')) $('u2Up').onclick = upload;
+    if($('u2Up')) $('u2Up').onclick = () => upload(false);
+    if($('u2UpOk')) $('u2UpOk').onclick = () => upload(true);
     if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
