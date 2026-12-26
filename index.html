@@ -22952,6 +22952,15 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     L.forEach(x => DF.inSheet.add(String(x.serial)));
     S.msg = `📋 اتبعت ${L.length} أوردر مؤجل لخدمة العملاء (📋 الشيت في Squad) واتشالوا من المؤجلين ✅ — لما يأكدوا بيرجعوا هنا مع الجاهزين "جاهز (متابعة)".`; S.err = false; draw();
   }
+  // ✕ شيل أوردر من المؤجلين (بيفضل في سجل البوالص الممسوحة — زي ✕ في الرفع الأساسي)
+  async function defRemove(serial){
+    const x = (DF.log || []).find(y => String(y.serial) === String(serial) && isDef(y)); if(!x) return;
+    if(!confirm(`تشيل "${x.name || serial}" (كان ${serial}) من المؤجلين؟\nمش هيتضم ولا هيترفع — وبيفضل في سجل البوالص الممسوحة.`)) return;
+    try{ await loadDefLog(); const y = DF.log.find(z => String(z.serial) === String(serial) && isDef(z)); if(y) y.defer_removed = new Date().toISOString();
+      const { error } = await sb().from('app_kv').upsert({ key:'qp_deleted_log', value:{ list:DF.log }, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+      if(error) throw error; S.msg = `🗑️ اتشال ${x.name || serial} من المؤجلين.`; S.err = false; }catch(e){ S.msg = 'ماتشالش: ' + (e.message || e); S.err = true; }
+    draw();
+  }
   async function openDef(){ DF.open = !DF.open; if(DF.open){ DF.busy = true; draw(); try{ if(!S.st) await loadState(); await loadDefLog(); try{ await Promise.all([loadDefConf(), loadDefSheet()]); }catch(_){} }catch(e){ S.msg = 'ماقدرتش أجيب المؤجلين: ' + (e.message || e); S.err = true; } DF.busy = false; } draw(); }
   async function mergeDef(days, onlyOk){
     const B = defBatches().filter(b => days === 'all' || days.includes(b.d)); const L = [].concat(...B.map(b => b.list)).filter(x => !onlyOk || (defConf(x) || {}).c === 'ok'); if(!L.length) return;
@@ -22993,8 +23002,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       ${B.map((b, i) => `<details ${i ? '' : 'open'} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <b>${i ? '📅' : '🆕 آخر مرة —'} ${esc(new Date(b.d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }))}</b><span>${b.list.length} أوردر · ${b.amt.toLocaleString('ar-EG')} ج</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = b.list.filter(x => (defConf(x) || {}).c === c).length; return n ? `<b style="color:${CONF[c][1]};font-size:13px">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
           ${i ? `<button class="kd-btn" data-u2def="${esc(b.d)}" style="padding:3px 10px;font-size:12.5px">➕ ضم دول</button>` : ''}${i && b.list.some(x => (defConf(x) || {}).c === 'ok') ? `<button class="kd-btn" data-u2def="${esc(b.d)}" data-ok="1" style="padding:3px 10px;font-size:12.5px;color:#137333">🟢 ضم المتأكدين بس</button>` : ''}</summary>
-        <div class="gs-wrap" style="max-height:40vh;margin-top:6px"><table class="gs" style="width:1200px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>التأكيد</th><th>كان</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>اتمسح ليه</th></tr></thead><tbody>
-        ${b.list.map((x, j) => { const c = defConf(x), cc = c ? c.c : null; return `<tr><td class="rn">${j + 1}</td><td class="txt" style="font-weight:700;color:${cc === null ? '#999' : (CONF[cc] || ['', '#888'])[1]}" title="${c ? esc(c.src) : ''}">${cc === null ? '❔ مش لاقيه في EasyOrders' : cc ? CONF[cc][0] : '— مش محتاج تأكيد'}</td><td class="txt" style="direction:ltr">${esc(x.serial)}</td><td class="txt">${esc(x.name)}</td><td class="txt" style="direction:ltr">${esc(x.phone)}</td><td class="txt" title="${esc(x.address)}">${esc(x.address || '— هدوّر عليه')}</td>
+        <div class="gs-wrap" style="max-height:40vh;margin-top:6px"><table class="gs" style="width:1200px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th style="width:44px"></th><th>التأكيد</th><th>كان</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>اتمسح ليه</th></tr></thead><tbody>
+        ${b.list.map((x, j) => { const c = defConf(x), cc = c ? c.c : null; return `<tr><td class="rn">${j + 1}</td><td class="act"><button data-u2dx="${esc(x.serial)}" title="شيله من المؤجلين" style="color:#c5221f;border-color:#f1b8b4;padding:0 7px">✕</button></td><td class="txt" style="font-weight:700;color:${cc === null ? '#999' : (CONF[cc] || ['', '#888'])[1]}" title="${c ? esc(c.src) : ''}">${cc === null ? '❔ مش لاقيه في EasyOrders' : cc ? CONF[cc][0] : '— مش محتاج تأكيد'}</td><td class="txt" style="direction:ltr">${esc(x.serial)}</td><td class="txt">${esc(x.name)}</td><td class="txt" style="direction:ltr">${esc(x.phone)}</td><td class="txt" title="${esc(x.address)}">${esc(x.address || '— هدوّر عليه')}</td>
           <td class="txt">${esc(String(x.amount ?? '').replace(/\.00$/, ''))}</td><td class="txt">${esc(x.notes)}</td><td class="txt" title="${esc(x.reason)}">${esc(x.reason)}${x.by ? ' — ' + esc(x.by) : ''}</td></tr>`; }).join('')}</tbody></table></div></details>`).join('')}</div>`;
   }
 
@@ -23256,6 +23265,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     main.querySelectorAll('[data-u2rjup]').forEach(b => b.onclick = () => { const r = S.rows[+b.dataset.u2rjup]; r.rejFixed = true; upload(false, [r]); });
     if($('u2RjAll')) $('u2RjAll').onclick = () => { const L = S.rows.filter(r => r.err && !r.serial); L.forEach(r => r.rejFixed = true); upload(false, L); };
     if($('u2Rej')) $('u2Rej').onclick = () => { S.onlyRej = !S.onlyRej; draw(); };
+    main.querySelectorAll('[data-u2dx]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); defRemove(b.dataset.u2dx); });
     main.querySelectorAll('[data-u2dsh]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); sendDefSheet(b.dataset.u2dsh === 'all' ? 'all' : [b.dataset.u2dsh]); });
     main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def], !!b.dataset.ok); });
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
