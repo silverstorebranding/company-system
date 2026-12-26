@@ -23002,14 +23002,18 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   async function loadUndoConf(x, key){
     if(UN.loaded === key) return; UN.loaded = key; UN.sel = new Set();
     if(!S.st) await loadState();
-    const need = x.orders.filter(o => !o.conf && /^e:/.test(keyOf(o)));
+    const need = x.orders.filter(o => typeof o.conf !== 'string' && /^e:/.test(keyOf(o)));
     if(need.length){ try{ const seqs = need.map(o => Number(keyOf(o).split(':')[2])).filter(Boolean);
-      const { data } = await sb().from('easy_orders').select('seq, source, status, payload').in('seq', seqs);
-      (data || []).forEach(e => { const st = String(e.status || '').toLowerCase(), o = (e.payload || {});
-        UN.conf['e:' + (e.source || 'dream') + ':' + e.seq] = isCancel(e.status) || isCancel(o.status) ? 'cx' : /confirm|process|pickup|deliver|shipping/.test(st) ? 'ok' : st === 'failed' ? 'fail' : 'wait'; }); }catch(e){} }
+      const [{ data }, { data:sk }] = await Promise.all([sb().from('easy_orders').select('seq, source, status, payload').in('seq', seqs), sb().from('app_kv').select('value').eq('key', 'easy_sources').maybeSingle()]);
+      const AUTO = {}; (((sk && sk.value) || {}).list || []).forEach(x => AUTO[x.key] = !!x.auto);
+      // ⚠️ نفس قاعدة الشيت بالظبط: المصادر اللي مابيتبعتلهاش رسالة تأكيد = "مش محتاج تأكيد" (كانت بتطلع 🟠 لسه ماأكدش غلط)
+      (data || []).forEach(e => { const st = String(e.status || '').toLowerCase(), o = (e.payload || {}), src = e.source || 'dream';
+        const needC = /kid|bunny|setra|delta|polar/i.test(src) || AUTO[src] || /confirm|process|pickup|deliver|shipping|failed/.test(st);
+        UN.conf['e:' + src + ':' + e.seq] = isCancel(e.status) || isCancel(o.status) ? 'cx' : !needC ? '' : /confirm|process|pickup|deliver|shipping/.test(st) ? 'ok' : st === 'failed' ? 'fail' : 'wait'; }); }catch(e){} }
     draw();
   }
-  const confOf = o => o.conf || UN.conf[keyOf(o)] || '';
+  // اللي اتسجل وقت الرفع هو الأصح (حتى لو "مش محتاج تأكيد") — والرفعات القديمة بنجيب حالتها دلوقتي
+  const confOf = o => typeof o.conf === 'string' ? o.conf : (UN.conf[keyOf(o)] || '');
   function undoHtml(x, key){
     if(UN.loaded !== key){ setTimeout(() => loadUndoConf(x, key), 0); }
     const L = x.orders, nW = L.filter(o => ['wait', 'fail'].includes(confOf(o))).length;
@@ -23019,7 +23023,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <button class="kd-btn" data-u2undo="${esc(key)}" ${UN.sel.size && !UN.busy ? '' : 'disabled'} style="background:#c5221f;color:#fff;border-color:#c5221f;padding:5px 14px">↩️ رجّعهم (${UN.sel.size})</button></div>
       ${UN.msg ? `<div class="mono-note" style="white-space:pre-line">${esc(UN.msg)}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 14px;font-size:13px">${L.map(o => `<label style="cursor:pointer;display:flex;gap:6px;align-items:center">
-        <input type="checkbox" data-u2uns="${esc(o.serial)}" ${UN.sel.has(String(o.serial)) ? 'checked' : ''}><b style="direction:ltr">${esc(o.serial)}</b> ${esc(o.name)} <span style="color:${{ ok:'#188038', wait:'#b06000', fail:'#a50e0e', cx:'#a50e0e' }[confOf(o)] || '#888'};font-weight:700">${CONF_L[confOf(o)]}</span></label>`).join('')}</div>
+        <input type="checkbox" data-u2uns="${esc(o.serial)}" ${UN.sel.has(String(o.serial)) ? 'checked' : ''}><b style="direction:ltr">${esc(o.serial)}</b> ${esc(o.name)} <small style="color:var(--muted)">${esc(o.src || '')}</small> <span style="color:${{ ok:'#188038', wait:'#b06000', fail:'#a50e0e', cx:'#a50e0e' }[confOf(o)] || '#888'};font-weight:700">${CONF_L[confOf(o)]}</span></label>`).join('')}</div>
       ${(x.undone || []).length ? `<div style="margin-top:6px;font-size:12px;color:var(--muted)">↩️ اترجع قبل كده: ${x.undone.map(u => esc(u.serial + ' ' + u.name)).join(' · ')}</div>` : ''}</div>`;
   }
   async function doUndo(key){
