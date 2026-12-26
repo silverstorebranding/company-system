@@ -22680,6 +22680,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   async function pages(build){ let out = [], off = 0; for(;;){ const r = await build().range(off, off + 999); if(r.error) throw r.error; out = out.concat(r.data || []); if(!r.data || r.data.length < 1000 || out.length >= 20000) break; off += 1000; } return out; }
   const isCancel = s => /cancel|ملغ|refus|رفض|return/i.test(String(s || ''));
   async function fetchAll(){
+    if(S.qpT) S.qpT.at = 0;   // 📤 عدد النهارده على QP يتحدث
     S.busy = true; S.msg = ''; S.err = false; S.prog = 'بيجيب الأوردرات...'; draw();
     try{
       await loadState();
@@ -23187,6 +23188,14 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 
   /* ---------- الشكل ---------- */
   const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
+  // 📤 عدد الـ Pending اللي اترفعت النهارده على QP (من QP نفسه) — بيتحدث كل 3 دقايق
+  function qpToday(force){
+    const Q = S.qpT = S.qpT || {}; if(Q.busy || (!force && Q.at && Date.now() - Q.at < 180000)) return;
+    const api = window.QP && window.QP.api; if(!api || !api.hasCreds || !api.hasCreds()){ Q.err = true; return; }
+    Q.busy = true; const d = new Date(), t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    api.fetchRange(t, t).then(L => { Q.n = (L || []).filter(q => String(q.Order_Delivery_Status ?? '').trim() === '1').length; Q.err = false; },
+      () => { Q.err = true; }).finally(() => { Q.busy = false; Q.at = Date.now(); if(location.hash.includes('up2')) draw(); });
+  }
   function view(){ return '<div class="u2">' + viewMain() + histHtml() + cmpHtml() + '</div>' + U2CSS; }
   // 🎨 كل زراير الصفحة لون واحد + حركة لما تقف عليها وتدوس
   const U2CSS = `<style>
@@ -23223,8 +23232,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if(S.msg) h += `<div class="mono-note" style="white-space:pre-line;background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
     const nBad = R.filter(r => !r.serial && r.sel && blocking(problems(r)).length).length, nUp = R.filter(r => r.serial).length;
-    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin:4px 0 8px;align-items:center"><b>📥 ${R.length} أوردر</b>${(() => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const n = Object.values((S.st && S.st.done) || {}).filter(d => d && d.s && new Date(d.at) >= t0).length;
-      return `<span style="font-size:12.5px;font-weight:600;color:#5f6368">📤 اترفع النهارده ${n}</span>`; })()}<b style="color:#188038">✅ جاهز ${nReady}</b><b style="color:#a50e0e">⚠️ فيه مشكلة ${nBad}</b>${nUp ? `<b style="color:#1a73e8">🚀 اترفع ${nUp}</b>` : ''}<span style="color:#ccc">|</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = R.filter(r => r.conf === c && !r.serial).length; return n ? `<b style="color:${CONF[c][1]}">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
+    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin:4px 0 8px;align-items:center"><b>📥 ${R.length} أوردر</b>${(() => { qpToday(); const Q = S.qpT;
+      return `<span style="font-size:12.5px;font-weight:600;color:#5f6368" title="الـ Pending على QP اللي تاريخها النهارده (من QP نفسه)">📤 اترفع النهارده على QP: ${!Q || Q.n == null ? (Q && Q.err ? '؟' : '⏳') : `<b>${Q.n}</b> Pending`}</span>`; })()}<b style="color:#188038">✅ جاهز ${nReady}</b><b style="color:#a50e0e">⚠️ فيه مشكلة ${nBad}</b>${nUp ? `<b style="color:#1a73e8">🚀 اترفع ${nUp}</b>` : ''}<span style="color:#ccc">|</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = R.filter(r => r.conf === c && !r.serial).length; return n ? `<b style="color:${CONF[c][1]}">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
       ${nQP ? `<label style="cursor:pointer"><input type="checkbox" id="u2HideQP" ${S.hideQP ? 'checked' : ''}> اخفي اللي اترفع/اتاخد قبل كده — 🚚 على QP أو 📍 الأساسي خده (${nQP})</label>` : ''}</div>`;
     if(!V.length) return h + '<div class="card"><p style="margin:0;color:var(--muted)">مفيش أوردرات 👌</p></div>';
     const LET = 'ABCDEFGHIJKLMNOP';
