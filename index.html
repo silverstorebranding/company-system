@@ -7761,6 +7761,7 @@ async function exportToSheet(btn) {
     const { r, p } = parse(hash);
     if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 الأدمن بس
     if(me.is_admin) return true;
+    if(r === 'qp-delete' && allowedSet().has('qp_upload')) return true;   // 📷 البوالص: زي ما كانت جوه الرفع الأساسي — بتتفتح من 🆕 البديل (المسح من QP لسه محتاج صلاحيته)
     if(r === 'qp-upload') return false;   // 📤 الرفع الأساسي مخفي — للأدمن بس (الموظفين بيستخدموا 🆕 رفع الأوردرات البديل)
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
     // 📢 حساب الإعلانات بس (ميديا باير): مايشوفش الصفحات المفتوحة للكل — الإعلانات وبس
@@ -23167,6 +23168,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         ${(() => { const n = R ? R.filter(toSheet).length : 0, nP = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px" title="⚠️ فيها مشاكل ${nP} + 🟠 لسه ماأكدش ${n - nP}">📋 ابعت المشاكل + اللي لسه ماأكدش للشيت (${n})</button>` : ''; })()}
         ${S.nSheet ? `<span style="font-size:12.5px;color:#6b46c1;font-weight:700">📋 في الشيت عند خدمة العملاء: ${S.nSheet}</span>` : ''}
         ${nRej ? `<button class="kd-btn" id="u2Rej" style="background:${S.onlyRej ? '#c5221f' : '#fdecea'};color:${S.onlyRej ? '#fff' : '#a50e0e'};border-color:#f1b8b4;font-size:15px;padding:10px 16px">${S.onlyRej ? '↩️ ارجع للشيت كله' : `❌ QP رفض (${nRej})`}</button>` : ''}
+        <a class="kd-btn" href="#/qp-delete" style="background:#fff;color:#1a3a6b;border-color:#9db4d8;font-size:15px;padding:10px 16px;text-decoration:none">📷 البوالص</a>
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
           const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
         ${(() => { const n = R ? R.filter(r => ready(r) && okConf(r)).length : 0; return `<button class="kd-btn" id="u2UpOk" ${n && !S.sending && !S.busy ? '' : 'disabled'} style="background:${n ? '#188038' : '#9aa'};color:#fff;border-color:transparent;font-size:15px;padding:10px 16px" title="بيرفع اللي عليه ☑ وجاهز: 🟢 أكّد + اللي مش محتاج تأكيد — ومش بيرفع 🟠 لسه ماأكدش ولا 📵 ولا 🔴 لغى">🟢 ارفع المتأكدين + اللي مش محتاج تأكيد${n ? ` (${n})` : ''}</button>`; })()}
