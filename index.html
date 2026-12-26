@@ -22837,9 +22837,21 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const inRows = new Set((S.rows || []).concat(DF.rows).filter(r => r.restoreOf).map(r => r.restoreOf));
     const L = (DF.log || []).filter(x => isDef(x) && !inRows.has(String(x.serial)) && !(S.st && S.st.done['d:' + x.serial])), G = {};
     L.forEach(x => { const d = cairoDay(x.at); (G[d] = G[d] || []).push(x); });
-    return Object.keys(G).sort().reverse().map(d => ({ d, list:G[d], amt:G[d].reduce((a, x) => a + (Number(digits(x.amount)) || 0), 0) }));
+    return Object.keys(G).sort().reverse().map(d => ({ d, list:G[d], amt:G[d].reduce((a, x) => a + (parseFloat(String(x.amount ?? '').replace(/[^\d.]/g, '')) || 0), 0) }));
   }
-  async function openDef(){ DF.open = !DF.open; if(DF.open){ DF.busy = true; draw(); try{ if(!S.st) await loadState(); await loadDefLog(); }catch(e){ S.msg = 'ماقدرتش أجيب المؤجلين: ' + (e.message || e); S.err = true; } DF.busy = false; } draw(); }
+  // 📲 حالة التأكيد لكل مؤجل — من آخر أوردر EasyOrders بنفس الموبايل (آخر 45 يوم)
+  async function loadDefConf(){
+    const L = (DF.log || []).filter(isDef); if(!L.length) return; const want = new Set(L.map(x => p9(x.phone)).filter(k => k.length === 9)); DF.conf = {};
+    let off = 0; const f = new Date(Date.now() - 45 * 864e5).toISOString();
+    for(;;){ const { data, error } = await sb().from('easy_orders').select('source, status, received_at, payload').gte('received_at', f).order('received_at', { ascending:false }).range(off, off + 999);
+      if(error || !data) break;
+      data.forEach(e => { const o = e.payload || {}, k = p9(o.phone); if(!want.has(k) || DF.conf[k]) return; const st = String(e.status || '').toLowerCase(), src = e.source || 'dream';
+        const needC = /kid|bunny|setra|delta|polar/i.test(src) || /confirm|process|pickup|deliver|shipping|failed/.test(st);
+        DF.conf[k] = { c: isCancel(e.status) || isCancel(o.status) ? 'cx' : !needC ? '' : /confirm|process|pickup|deliver|shipping/.test(st) ? 'ok' : st === 'failed' ? 'fail' : 'wait', src }; });
+      if(data.length < 1000 || off > 8000) break; off += 1000; }
+  }
+  const defConf = x => (DF.conf || {})[p9(x.phone)];
+  async function openDef(){ DF.open = !DF.open; if(DF.open){ DF.busy = true; draw(); try{ if(!S.st) await loadState(); await loadDefLog(); try{ await loadDefConf(); }catch(_){} }catch(e){ S.msg = 'ماقدرتش أجيب المؤجلين: ' + (e.message || e); S.err = true; } DF.busy = false; } draw(); }
   async function mergeDef(days){
     const B = defBatches().filter(b => days === 'all' || days.includes(b.d)); const L = [].concat(...B.map(b => b.list)); if(!L.length) return;
     DF.busy = true; draw();
@@ -22851,7 +22863,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       (eo.data || []).forEach(o => { const q = o.payload || {}, k = p9(q.phone); if(k && q.address && !map[k]) map[k] = [q.address, q.government].filter(Boolean).join(' - '); }); }catch(e){} }
     const rows = L.map(x => { const addr = String(x.address || '').trim() || map[p9(x.phone)] || '';
       return { k:'d:' + x.serial, kind:'defer', restoreOf:String(x.serial), src:'⏸️ مؤجل — كان ' + x.serial, grp:`⏸️ مؤجلين — اتمسحوا ${new Date(cairoDay(x.at) + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' })}`, at:x.at, name:x.name || '', phone:String(x.phone || ''), address:addr,
-        city:x.city || guessCity(addr), amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', notes:x.notes || '', sel:true, delWhy:x.reason, delBy:x.by || '' }; });
+        city:x.city || guessCity(addr), amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', notes:x.notes || '', conf:(defConf(x) || {}).c || '', delWhy:x.reason, delBy:x.by || '' }; });
+    rows.forEach(r => { r.cx = r.conf === 'cx'; r.sel = !r.cx && r.conf !== 'wait' && r.conf !== 'fail'; });
     DF.rows = DF.rows.concat(rows);
     S.rows = dupBlock(rows.concat(S.rows || [])); DF.busy = false; DF.open = false;
     S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل فوق في الشيت — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من المؤجلين (في النظامين).`; S.err = false; draw();
@@ -22871,11 +22884,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <button class="kd-btn" data-u2def="${esc(B[0].d)}" style="background:#b06000;color:#fff;border-color:#b06000">⏸️ ضم مؤجلين آخر مرة (${B[0].list.length})</button>
         ${B.length > 1 ? `<button class="kd-btn" data-u2def="all">ضم الكل (${n})</button>` : ''}<span style="font-size:12.5px;color:var(--muted)">بيتضموا فوق في الشيت وبيترفعوا بسريال جديد.</span></div>
       ${B.map((b, i) => `<details ${i ? '' : 'open'} style="border-top:1px solid var(--line);padding:6px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <b>${i ? '📅' : '🆕 آخر مرة —'} ${esc(new Date(b.d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }))}</b><span>${b.list.length} أوردر · ${b.amt.toLocaleString('ar-EG')} ج</span>
+          <b>${i ? '📅' : '🆕 آخر مرة —'} ${esc(new Date(b.d + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }))}</b><span>${b.list.length} أوردر · ${b.amt.toLocaleString('ar-EG')} ج</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = b.list.filter(x => (defConf(x) || {}).c === c).length; return n ? `<b style="color:${CONF[c][1]};font-size:13px">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
           ${i ? `<button class="kd-btn" data-u2def="${esc(b.d)}" style="padding:3px 10px;font-size:12.5px">➕ ضم دول</button>` : ''}</summary>
-        <div class="gs-wrap" style="max-height:40vh;margin-top:6px"><table class="gs" style="width:1050px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>كان</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>اتمسح ليه</th></tr></thead><tbody>
-        ${b.list.map((x, j) => `<tr><td class="rn">${j + 1}</td><td class="txt" style="direction:ltr">${esc(x.serial)}</td><td class="txt">${esc(x.name)}</td><td class="txt" style="direction:ltr">${esc(x.phone)}</td><td class="txt" title="${esc(x.address)}">${esc(x.address || '— هدوّر عليه')}</td>
-          <td class="txt">${esc(String(x.amount ?? '').replace(/\.00$/, ''))}</td><td class="txt">${esc(x.notes)}</td><td class="txt" title="${esc(x.reason)}">${esc(x.reason)}${x.by ? ' — ' + esc(x.by) : ''}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}</div>`;
+        <div class="gs-wrap" style="max-height:40vh;margin-top:6px"><table class="gs" style="width:1200px"><thead><tr class="gs-hd gs-h0"><th class="rn">#</th><th>التأكيد</th><th>كان</th><th>العميل</th><th>الموبايل</th><th>العنوان</th><th>السعر</th><th>notes</th><th>اتمسح ليه</th></tr></thead><tbody>
+        ${b.list.map((x, j) => { const c = defConf(x), cc = c ? c.c : null; return `<tr><td class="rn">${j + 1}</td><td class="txt" style="font-weight:700;color:${cc === null ? '#999' : (CONF[cc] || ['', '#888'])[1]}" title="${c ? esc(c.src) : ''}">${cc === null ? '❔ مش لاقيه في EasyOrders' : cc ? CONF[cc][0] : '— مش محتاج تأكيد'}</td><td class="txt" style="direction:ltr">${esc(x.serial)}</td><td class="txt">${esc(x.name)}</td><td class="txt" style="direction:ltr">${esc(x.phone)}</td><td class="txt" title="${esc(x.address)}">${esc(x.address || '— هدوّر عليه')}</td>
+          <td class="txt">${esc(String(x.amount ?? '').replace(/\.00$/, ''))}</td><td class="txt">${esc(x.notes)}</td><td class="txt" title="${esc(x.reason)}">${esc(x.reason)}${x.by ? ' — ' + esc(x.by) : ''}</td></tr>`; }).join('')}</tbody></table></div></details>`).join('')}</div>`;
   }
 
   /* ---------- 🔍 قارن بالأساسي: الأوردرات اللي في واحد ومش في التاني (وليه) ---------- */
