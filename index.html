@@ -23187,7 +23187,16 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
 
   /* ---------- الشكل ---------- */
   const COLS = [['☑ ✕', 66], ['التأكيد', 145], ['الحالة', 210], ['المصدر', 170], ['تاريخ الأوردر', 115], ['الاسم', 150, 'name'], ['الموبايل', 120, 'phone'], ['المحافظة', 130, 'city'], ['العنوان', 300, 'address'], ['السعر', 75, 'amount'], ['الطلب', 280, 'contents'], ['notes', 140, 'notes']];
-  function view(){ return viewMain() + histHtml() + cmpHtml(); }
+  function view(){ return '<div class="u2">' + viewMain() + histHtml() + cmpHtml() + '</div>' + U2CSS; }
+  // 🎨 كل زراير الصفحة لون واحد + حركة لما تقف عليها وتدوس
+  const U2CSS = `<style>
+    .u2 .kd-btn{background:#2f7d55 !important;color:#fff !important;border:0 !important;border-radius:10px !important;font-family:inherit;font-weight:800 !important;cursor:pointer;text-decoration:none !important;
+      box-shadow:0 2px 0 #1f5a3c,0 3px 8px rgba(47,125,85,.18);transition:transform .12s ease,box-shadow .12s ease,filter .12s ease;display:inline-flex;align-items:center;gap:6px}
+    .u2 .kd-btn:hover:not([disabled]){transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 4px 0 #1f5a3c,0 8px 18px rgba(47,125,85,.28)}
+    .u2 .kd-btn:active:not([disabled]){transform:translateY(1px) scale(.97);box-shadow:0 1px 0 #1f5a3c,0 2px 4px rgba(47,125,85,.2);filter:brightness(.95)}
+    .u2 .kd-btn[disabled]{background:#b9c7bf !important;box-shadow:none;cursor:not-allowed;opacity:.75}
+    .u2 .card > .kd-btn, .u2 .card > a.kd-btn{font-size:15px !important;padding:10px 16px !important}
+  </style>`;
   function viewMain(){
     const old = r => (r.onQP || r.taken) && !r.cx;
     const isRej = r => r.err && !r.serial, nRej = S.rows ? S.rows.filter(isRej).length : 0; if(!nRej) S.onlyRej = false;
