@@ -17345,6 +17345,8 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     return f ? f + (why ? ' ' + why : ' فيه مشكلة') : (why || '❔ ' + t.slice(0, 80));
   }
   window.__qpWhy = qpWhy;
+  // ⬇️ شيت الـ Pending (نفس زرار "نزّل شيت الـ Pending" في صفحة البوالص) — بيتنادى من 🆕 البديل
+  window.__pendSheet = async () => { PP.allPend = true; await exportPendingNext(); return { msg:X.msg, err:!!X.msgErr }; };
   function lastFailCard(){
     if(!S.rejOpen) return '';
     const F = S.lastFail || { at:null };
@@ -23219,7 +23221,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       ${(() => { qpToday(); const Q = S.qpT || {}, v = Q.n == null ? (Q.err ? '؟' : '⏳') : Q.n;
         return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="كل الأوردرات اللي حالتها Pending على QP دلوقتي (آخر 60 يوم) — من QP نفسه، بيتحدث كل 3 دقايق">
           <span style="font-size:34px;font-weight:900;color:#2f7d55;min-width:44px;text-align:center">${v}</span>
-          <span style="font-size:17px;font-weight:800;color:#1f3d36">📤 كل الـ Pending على QP دلوقتي${Q.err && Q.n == null ? '<br><span style="font-size:12.5px;color:#b3261e">ماقدرتش أوصل لـ QP — اعمل دخول QP على الجهاز ده</span>' : ''}</span></div>`; })()}
+          <span style="font-size:17px;font-weight:800;color:#1f3d36">📤 كل الـ Pending على QP دلوقتي${Q.err && Q.n == null ? '<br><span style="font-size:12.5px;color:#b3261e">ماقدرتش أوصل لـ QP — اعمل دخول QP على الجهاز ده</span>' : ''}</span>
+          <button class="kd-btn" id="u2Pend" ${S.pendBusy ? 'disabled' : ''} style="margin-inline-start:auto;font-size:15px;padding:10px 16px">${S.pendBusy ? '⏳ بيجيب...' : '⬇️ نزّل شيت الـ Pending'}</button></div>`; })()}
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
         ${(() => { const n = R ? R.filter(toSheet).length : 0, nP = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px" title="⚠️ فيها مشاكل ${nP} + 🟠 لسه ماأكدش ${n - nP}">📋 ابعت المشاكل + اللي لسه ماأكدش للشيت (${n})</button>` : ''; })()}
@@ -23288,6 +23291,12 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     main.querySelectorAll('[data-u2rjup]').forEach(b => b.onclick = () => { const r = S.rows[+b.dataset.u2rjup]; r.rejFixed = true; upload(false, [r]); });
     if($('u2RjAll')) $('u2RjAll').onclick = () => { const L = S.rows.filter(r => r.err && !r.serial); L.forEach(r => r.rejFixed = true); upload(false, L); };
     if($('u2Rej')) $('u2Rej').onclick = () => { S.onlyRej = !S.onlyRej; draw(); };
+    if(main.querySelector('#u2Pend')) main.querySelector('#u2Pend').onclick = async () => {
+      if(!window.__pendSheet){ S.msg = 'افتح 📷 البوالص مرة الأول وارجع.'; S.err = true; return draw(); }
+      S.pendBusy = true; draw();
+      try{ const r = await window.__pendSheet(); S.msg = String(r.msg || '').replace(/<[^>]+>/g, ''); S.err = r.err; }catch(e){ S.msg = 'ماتنزلش: ' + (e.message || e); S.err = true; }
+      S.pendBusy = false; if(S.qpT) S.qpT.at = 0; draw();
+    };
     main.querySelectorAll('[data-u2dx]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); defRemove(b.dataset.u2dx); });
     main.querySelectorAll('[data-u2dsh]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); sendDefSheet(b.dataset.u2dsh === 'all' ? 'all' : [b.dataset.u2dsh]); });
     main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def], !!b.dataset.ok); });
