@@ -7702,7 +7702,7 @@ async function exportToSheet(btn) {
     { title:'المالية', items:[
       { key:'accounts',  label:'💼 الحسابات (Italy + Kidzzly + المجمّعة)',  routes:['accounts','accounts-kidzzly','accounts-socky','accounts-all','accounts-sheet'] },
       { key:'meta_ads', label:'📊 Ads (Meta)', routes:['meta-ads'] },
-      { key:'qp_upload', label:'📤 رفع الأوردرات', routes:['qp-upload', 'up2'] },
+      { key:'qp_upload', label:'📤 رفع الأوردرات', routes:['up2', 'qp-upload'] },   // 🆕 الموظفين بيشوفوا البديل بس — الأساسي للأدمن
       { key:'qp_delete', label:'🗑️ مسح بوالص من QP', routes:['qp-delete'] },
       { key:'pickup_review', label:'📦 مراجعة البيكب', routes:['pickup'] },
       { key:'where', label:'📍 احنا فين؟ (فلوسنا فين)', routes:['where'] },
@@ -7761,6 +7761,7 @@ async function exportToSheet(btn) {
     const { r, p } = parse(hash);
     if(r === 'plan10m') return !!(window.planOK && window.planOK());   // 🎯 الأدمن بس
     if(me.is_admin) return true;
+    if(r === 'qp-upload') return false;   // 📤 الرفع الأساسي مخفي — للأدمن بس (الموظفين بيستخدموا 🆕 رفع الأوردرات البديل)
     // 💵 الرواتب: للأدمن، أو اللي فاتحله صلاحية "الرواتب" (بيشوف الكشف ويطلب خصم/مكافأة بالسبب — القيمة الأدمن بيحددها)
     // 📢 حساب الإعلانات بس (ميديا باير): مايشوفش الصفحات المفتوحة للكل — الإعلانات وبس
     if(adsOnly() && ALWAYS_OPEN.has(r)) return false;
@@ -23157,7 +23158,10 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const isRej = r => r.err && !r.serial, nRej = S.rows ? S.rows.filter(isRej).length : 0; if(!nRej) S.onlyRej = false;
     const R = S.rows, V = R ? R.filter(r => S.onlyRej ? isRej(r) : !(S.hideQP && old(r) && !r.sel && !r.serial)) : [];
     const D = dupSet(), nReady = R ? R.filter(ready).length : 0, nQP = R ? R.filter(r => old(r) && !r.serial).length : 0;
-    let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
+    if(me().is_admin && S.who === undefined){ S.who = null; sb().from('profiles').select('full_name, username, is_admin, allowed_sections').then(({ data }) => {
+      S.who = (data || []).filter(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('qp_upload')).map(p => p.full_name || p.username || '—'); draw(); }, () => {}); }
+    let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p>
+      ${me().is_admin && S.who ? `<p style="font-size:13px;color:#6b46c1;margin-top:4px">👥 بيشوف القسم ده (غير الأدمن): ${S.who.length ? S.who.map(esc).join('، ') : 'محدش'} — و 📤 الرفع الأساسي بقى للأدمن بس.</p>` : ''}</div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
         ${(() => { const n = R ? R.filter(toSheet).length : 0, nP = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px" title="⚠️ فيها مشاكل ${nP} + 🟠 لسه ماأكدش ${n - nP}">📋 ابعت المشاكل + اللي لسه ماأكدش للشيت (${n})</button>` : ''; })()}
