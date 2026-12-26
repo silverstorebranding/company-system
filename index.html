@@ -17342,6 +17342,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       : /invalid|not valid|enter a valid|غير صالح|غلط/i.test(t) ? 'مكتوب غلط' : /already|exist|duplicate|مكرر/i.test(t) ? 'متكرر — مرفوع قبل كده' : '';
     return f ? f + (why ? ' ' + why : ' فيه مشكلة') : (why || '❔ ' + t.slice(0, 80));
   }
+  window.__qpWhy = qpWhy;
   function lastFailCard(){
     if(!S.rejOpen) return '';
     const F = S.lastFail || { at:null };
@@ -22786,10 +22787,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const tzIso = () => { const d = new Date(), o = -d.getTimezoneOffset(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + ':' + pad(Math.abs(o) % 60); };
   // 🟢 المتأكدين + اللي مش محتاج تأكيد (Squad / Dream …) — من غير 🟠 لسه ماأكدش و 📵 و 🔴
   const okConf = r => (r.conf === 'ok' || !r.conf) && !r.cx;
-  async function upload(onlyOk){
-    if(S.sending) return; const L = (S.rows || []).filter(r => ready(r) && (!onlyOk || okConf(r))); if(!L.length) return;
+  async function upload(onlyOk, only){
+    if(S.sending) return; const L = only ? only.filter(r => !r.serial && !r.cx && !blocking(problems(r)).length) : (S.rows || []).filter(r => ready(r) && (!onlyOk || okConf(r)));
+    if(!L.length){ if(only){ S.msg = '⚠️ صلّح المشكلة اللي مكتوبة جنب الأوردر الأول.'; S.err = true; draw(); } return; }
     const tot = L.reduce((a, r) => a + (Number(digits(r.amount)) || 0), 0);
-    if(!confirm(`هيترفع على QP دلوقتي ${L.length} أوردر${onlyOk ? ' (🟢 متأكد + مش محتاج تأكيد)' : ''} — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
+    if(!(only && L.length === 1) && !confirm(`هيترفع على QP دلوقتي ${L.length} أوردر${onlyOk ? ' (🟢 متأكد + مش محتاج تأكيد)' : ''} — إجمالي ${tot.toLocaleString('ar-EG')} ج\n\nموافق؟`)) return;
     S.sending = true; let ok = 0, bad = 0;
     for(let i = 0; i < L.length; i++){
       const r = L[i]; S.prog = `بيرفع ${i + 1} من ${L.length}...`; draw(); if(i) await new Promise(z => setTimeout(z, 400));
@@ -22827,6 +22829,31 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     D.forEach(r => { r.grp0 = r.grp0 || r.grp; r.grp = `🔁 الموبايل متكرر — راجعهم (${Object.values(cnt).filter(n => n > 1).length} موبايل)`; });
     const rest = rows.filter(r => !isD(r)), at = rest.findIndex(r => !/^(✏️|⏸️)/.test(r.grp || ''));
     return at < 0 ? rest.concat(D) : rest.slice(0, at).concat(D, rest.slice(at));
+  }
+  /* ---------- ❌ اللي QP رفضه: كارت فيه كل أوردر وسببه بالعربي + خانات تتعدّل + ارفعه تاني (زي الأساسي) ---------- */
+  const qpWhy2 = m => window.__qpWhy ? window.__qpWhy(m) : String(m || '');
+  function rejCard(){
+    const L = (S.rows || []).filter(r => r.err && !r.serial || r.rejFixed);
+    const inp = (r, f, w) => `<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:#6b4a4a;${f === 'address' ? 'grid-column:span 2' : ''}">${{ name:'👤 الاسم', phone:'📞 الموبايل', address:'🏠 العنوان', amount:'💰 السعر', contents:'📦 الطلب' }[f]}
+      <input data-u2rj="${S.rows.indexOf(r)}|${f}" value="${esc(String(r[f] ?? ''))}" ${r.serial ? 'disabled' : ''} style="min-width:${w}px;padding:6px;border:1.5px solid #e0b4b4;border-radius:7px;font-family:inherit;font-size:13.5px"></label>`;
+    const city = r => `<label style="display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:#6b4a4a">🏙️ المحافظة<select data-u2rj="${S.rows.indexOf(r)}|city" ${r.serial ? 'disabled' : ''} style="padding:6px;border:1.5px solid ${r.city ? '#e0b4b4' : '#d9534f'};border-radius:7px;font-family:inherit;font-size:13.5px">
+      <option value="">— اختار —</option>${(S.cities || []).map(c => `<option ${c === r.city ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`;
+    const open = L.filter(r => !r.serial);
+    return `<div class="card" style="border:3px solid #d9534f;background:#fff7f7"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <h3 style="margin:0;color:#a12a2a">❌ QP رفض ${open.length} أوردر</h3>
+        ${open.length > 1 ? `<button class="kd-btn" id="u2RjAll" ${S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55">🚀 ارفعهم كلهم تاني (${open.length})</button>` : ''}
+        <small style="color:#6b4a4a">صلّح الخانة الغلط ودوس 🚀 ارفعه — التعديل بيتحفظ لوحده.</small></div>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">${L.map((r, n) => { const i = S.rows.indexOf(r), pb = blocking(problems(r));
+        return `<div style="background:${r.serial ? '#f3fbf6' : '#fff'};border:2px solid ${r.serial ? '#9fd3b4' : '#f0c4c4'};border-radius:12px;padding:10px 12px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="background:${r.serial ? '#2f7d55' : '#d9534f'};color:#fff;border-radius:50%;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:13px">${n + 1}</b>
+            ${r.serial ? `<b style="color:#1f5f3a">✅ اترفع على QP — ${esc(r.serial)}</b>` : `<b style="color:#a12a2a;font-size:14.5px">${esc(qpWhy2(r.err))}</b>`}
+            <span style="color:#6b5a4a;font-size:12.5px">${esc(r.src)}${r.rejAt ? ' · ' + esc(fT(r.rejAt)) : ''}</span>
+            ${r.serial ? '' : `<button data-u2del="${i}" style="margin-inline-start:auto;border:1.5px solid #d9534f;background:#fff;color:#b3261e;border-radius:8px;padding:4px 10px;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer">✕ امسحه نهائي</button>`}</div>
+          ${r.serial || !String(r.err || '').trim() ? '' : `<div dir="auto" style="font-size:12px;color:#7a5a5a;margin:3px 0 6px 34px">QP كتب: ${esc(String(r.err).slice(0, 200))}</div>`}
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px;margin:6px 0">${inp(r, 'name', 120)}${inp(r, 'phone', 110)}${inp(r, 'address', 200)}${city(r)}${inp(r, 'amount', 60)}</div>
+          <div style="font-size:13px;line-height:1.8;color:#3b3127;background:#fffdf7;border-radius:8px;padding:6px 10px">📦 <b>الطلب:</b> ${esc(r.contents || '—')} · 📝 <b>notes:</b> ${esc(r.notes || '—')} · 🕒 ${esc(fT(r.at))}</div>
+          ${r.serial ? '' : `<div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">${pb.length ? `<b style="color:#a50e0e;font-size:13px">⚠️ ${esc(pb.join(' · '))}</b>` : ''}
+            <button class="kd-btn" data-u2rjup="${i}" ${S.sending || pb.length ? 'disabled' : ''} style="margin-inline-start:auto;background:#2f7d55;color:#fff;border-color:#2f7d55;padding:8px 18px;font-weight:800">🚀 ارفعه على QP</button></div>`}</div>`; }).join('')}</div></div>`;
   }
   /* ---------- ⏸️ ضم المؤجلين (اللي اتمسحوا من QP بسبب "اتأجل") — نفس قايمة المؤجلين بتاعة الرفع الأساسي ---------- */
   const DF = { open:false, log:null, busy:false, rows:[] };
@@ -23093,9 +23120,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
     h += defHtml();
-    if(S.onlyRej && nRej) h += `<div class="card" style="border:2px solid #f1b8b4;background:#fff7f6"><h3 style="margin:0 0 6px;color:#a50e0e">❌ أوردرات QP رفضها — ${nRej}</h3>
-      <div style="font-size:13.5px;line-height:1.9">${S.rows.filter(isRej).map(r => `<div style="border-bottom:1px dashed #f1b8b4;padding:3px 0"><b>${esc(r.name || '—')}</b> <span style="direction:ltr;display:inline-block">${esc(r.phone)}</span> · ${esc(r.src)} — <b style="color:#a50e0e">${esc(r.err)}</b>${r.rejAt ? ` <small style="color:var(--muted)">(${esc(fT(r.rejAt))})</small>` : ''}</div>`).join('')}</div>
-      <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">صلّح الخانات في الشيت تحت وعلّم ☑ ودوس "🚀 ارفع" تاني — أو امسح الأوردر بالـ ✕.</p></div>`;
+    if(S.onlyRej && nRej) h += rejCard();
     if(S.prog) h += `<div class="mono-note">⏳ ${esc(S.prog)}</div>`;
     if(S.msg) h += `<div class="mono-note" style="white-space:pre-line;background:${S.err ? '#fdecea' : '#e3f3e8'};color:${S.err ? '#a3271a' : '#23784a'}">${esc(S.msg)}</div>`;
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
@@ -23143,6 +23168,10 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     main.querySelectorAll('[data-u2undo]').forEach(b => b.onclick = e => { e.stopPropagation(); doUndo(b.dataset.u2undo); });
     main.querySelectorAll('[data-u2unw]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = histFind(b.dataset.u2unw);
       (x ? x.orders : []).forEach(o => { if(['wait', 'fail'].includes(confOf(o))) UN.sel.add(String(o.serial)); }); draw(); });
+    main.querySelectorAll('[data-u2rj]').forEach(el => { const [i, f] = el.dataset.u2rj.split('|'), r = S.rows[+i];
+      el.oninput = () => { r[f] = el.value; }; el.onchange = () => { r[f] = el.value; const e0 = r.err, at = r.rejAt; keepEdit(r, f); r.err = e0; r.rejAt = at; r.rejFixed = true; if(S.st.rej && e0) S.st.rej[r.k] = { ...(S.st.rej[r.k] || {}), err:e0, at }; draw(); }; });
+    main.querySelectorAll('[data-u2rjup]').forEach(b => b.onclick = () => { const r = S.rows[+b.dataset.u2rjup]; r.rejFixed = true; upload(false, [r]); });
+    if($('u2RjAll')) $('u2RjAll').onclick = () => { const L = S.rows.filter(r => r.err && !r.serial); L.forEach(r => r.rejFixed = true); upload(false, L); };
     if($('u2Rej')) $('u2Rej').onclick = () => { S.onlyRej = !S.onlyRej; draw(); };
     main.querySelectorAll('[data-u2def]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); mergeDef(b.dataset.u2def === 'all' ? 'all' : [b.dataset.u2def], !!b.dataset.ok); });
     main.querySelectorAll('[data-u2del]').forEach(b => b.onclick = () => removeRow(+b.dataset.u2del));
