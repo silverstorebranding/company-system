@@ -22845,13 +22845,17 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const rest = rows.filter(r => !P.includes(r)), at = rest.findIndex(r => !/^(↩️|⏸️|✏️|🔁)/.test(r.grp || ''));
     return at < 0 ? rest.concat(P) : rest.slice(0, at).concat(P, rest.slice(at));
   }
+  // 🟠 اللي لسه ماأكدش / 📵 الرسالة ماوصلتش (ومفيهوش مشاكل) — بيتبعت للشيت برضه عشان خدمة العملاء تكلّمه
+  const isWaitC = r => !r.serial && !r.cx && !r.taken && !r.onQP && !r.err && !r.follow && (r.conf === 'wait' || r.conf === 'fail');
+  const toSheet = r => isProb(r) || isWaitC(r);
   async function sendSheet(){
-    const L = (S.rows || []).filter(isProb); if(!L.length) return;
-    if(!confirm(`هيتبعت ${L.length} أوردر لـ 📋 الشيت في Squad (خدمة العملاء) — وهيتشالوا من الرفع لحد ما يرجعوا من هناك.\n\nتكمل؟`)) return;
+    const L = (S.rows || []).filter(toSheet); if(!L.length) return;
+    const nP = L.filter(isProb).length, nC = L.length - nP;
+    if(!confirm(`هيتبعت ${L.length} أوردر (⚠️ مشاكل ${nP} + 🟠 لسه ماأكدش ${nC}) لـ 📋 الشيت في Squad (خدمة العملاء) — وهيتشالوا من الرفع لحد ما يرجعوا من هناك.\n\nتكمل؟`)) return;
     S.busy = true; S.prog = 'بيبعت للشيت...'; draw();
     const by = me().full_name || me().username || '', batch = Date.now().toString(36);
     const mk = (to, nm) => L.map(r => { const m = /^e:(.+):(\d+)$/.exec(r.k), sq = /^s:(.+)$/.exec(r.k);
-      return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:r.k, problem:blocking(problems(r)).join('، '), note:null,
+      return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:r.k, problem:[...(r.conf === 'wait' ? ['🟠 العميل لسه ماأكدش — كلّميه وأكّدي الأوردر'] : r.conf === 'fail' ? ['🟠 رسالة التأكيد ماوصلتش للعميل — كلّميه وأكّدي الأوردر'] : []), ...blocking(problems(r))].join('، ') || 'محتاج مراجعة', note:null,
         data:{ alt:true, conf: r.conf === 'wait' || r.conf === 'fail', name:r.name, phone:phone11(r.phone) || String(r.phone || ''), address:r.address, amount:r.amount, contents:r.contents, city:r.city || '', note:'',
           srcKey: sq ? 'squad' : m ? m[1] : (r.kind || ''), seq: m ? Number(m[2]) : null, sqId: sq ? sq[1] : null, page:r.page || '', orderAt:r.at || '', srcLabel:r.src || '', qpNote:String(r.notes || '').trim(), estatus:r.estatus || '' } }; });
     let { error } = await sb().from('urgent_orders').insert(mk(null, 'خدمة العملاء'));
@@ -22860,7 +22864,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     S.busy = false; S.prog = '';
     if(error){ S.msg = 'ماتبعتوش: ' + error.message; S.err = true; return draw(); }
     const set = new Set(L); S.rows = S.rows.filter(r => !set.has(r)); S.nSheet = (S.nSheet || 0) + L.length;
-    S.msg = `📋 اتبعت ${L.length} أوردر للشيت في Squad واتشالوا من الرفع ✅ — لما خدمة العملاء تدوس "✔ تمام" عليهم بيرجعوا هنا مع الجاهزين ومكتوب جنبهم "جاهز (متابعة)".`; S.err = false;
+    S.msg = `📋 اتبعت ${L.length} أوردر للشيت في Squad (⚠️ مشاكل ${nP} + 🟠 لسه ماأكدش ${nC}) واتشالوا من الرفع ✅ — لما خدمة العملاء تدوس "✔ تمام" عليهم بيرجعوا هنا مع الجاهزين ومكتوب جنبهم "جاهز (متابعة)".`; S.err = false;
     draw(); scrollTo(0, 0);
   }
   function dupBlock(rows){
@@ -23156,7 +23160,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
-        ${(() => { const n = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px">📋 ابعت اللي فيهم مشاكل للشيت (${n})</button>` : ''; })()}
+        ${(() => { const n = R ? R.filter(toSheet).length : 0, nP = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px" title="⚠️ فيها مشاكل ${nP} + 🟠 لسه ماأكدش ${n - nP}">📋 ابعت المشاكل + اللي لسه ماأكدش للشيت (${n})</button>` : ''; })()}
         ${S.nSheet ? `<span style="font-size:12.5px;color:#6b46c1;font-weight:700">📋 في الشيت عند خدمة العملاء: ${S.nSheet}</span>` : ''}
         ${nRej ? `<button class="kd-btn" id="u2Rej" style="background:${S.onlyRej ? '#c5221f' : '#fdecea'};color:${S.onlyRej ? '#fff' : '#a50e0e'};border-color:#f1b8b4;font-size:15px;padding:10px 16px">${S.onlyRej ? '↩️ ارجع للشيت كله' : `❌ QP رفض (${nRej})`}</button>` : ''}
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
@@ -23188,7 +23192,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
       ${V.map((r, n) => { const i = R.indexOf(r), G = V.filter(x => x.grp === r.grp), sep = n === 0 || V[n - 1].grp !== r.grp;
-        return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span>${/^⚠️/.test(r.grp) ? ` <button data-u2sheet="1" style="margin-inline-start:10px;background:#6b46c1;color:#fff;border:0;border-radius:6px;padding:2px 10px;font-family:inherit;font-weight:700;cursor:pointer">📋 ابعتهم كلهم للشيت (${G.filter(isProb).length})</button>` : ''}</td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
+        return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span>${/^⚠️/.test(r.grp) ? ` <button data-u2sheet="1" style="margin-inline-start:10px;background:#6b46c1;color:#fff;border:0;border-radius:6px;padding:2px 10px;font-family:inherit;font-weight:700;cursor:pointer">📋 ابعتهم + اللي لسه ماأكدش للشيت (${(S.rows || []).filter(toSheet).length})</button>` : ''}</td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
         <td class="act">${r.serial ? '✔' : `${r.cx ? '' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px;vertical-align:middle">`}<button data-u2del="${i}" title="امسحه نهائي — مش هيترفع" style="color:#c5221f;border-color:#f1b8b4;padding:0 6px;margin-inline-start:4px">✕</button>`}</td>
         <td class="txt" style="font-weight:700;color:${(CONF[r.conf] || ['', '#888'])[1]}" title="${esc(r.cxWhy || '')}">${r.conf ? CONF[r.conf][0] : '<span style="color:#999">— مش محتاج تأكيد</span>'}</td>
         <td class="txt">${r.edited ? `<small style="color:#6b46c1;font-weight:700">✏️ ${esc(r.edited.by || '')} </small>` : ''}${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
