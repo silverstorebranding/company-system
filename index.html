@@ -19302,7 +19302,9 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     if(!error){ const r2 = await sb().from('urgent_orders').select('*').in('status', ['merged', 'failed']).gte('created_at', recentIso()).order('created_at', { ascending:true }).limit(800);
       if(!r2.error) data = [...(data || []), ...(r2.data || [])]; }
     if(error){ S.missing = /urgent_orders|relation|schema cache|does not exist/i.test(error.message); S.list = []; S.msg = S.missing ? '' : error.message; S.msgErr = !S.missing; draw(); return; }
-    S.missing = false; S.list = data || []; draw(); badge();
+    S.missing = false; S.list = data || [];
+    try{ const { data:c } = await sb().from('app_kv').select('value').eq('key', 'urg_sheet_from').maybeSingle(); S.cut = (c && c.value && c.value.at) || ''; }catch(e){}
+    draw(); badge();
     checkUploaded();
   }
   /* 🚀 "اتصلحت — مستنية رفع": نشوف في سجل الرفع (up_history) هل اترفعت فعلاً — بس اللي لسه مستنية (مش الكل كل مرة)
@@ -19415,7 +19417,11 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.</div>`;
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
-    const open = S.list.filter(u => u.status === 'open'), P = open.filter(u => !isConfU(u)), C = open.filter(isConfU);
+    // 🧹 "صفّر الشيت": اللي اتبعت قبل وقت التصفير مابيظهرش هنا (بيفضل في 🚨 مشاكل بيانات الأوردر زي ما هو)
+    const afterCut = u => !S.cut || u.created_at >= S.cut;
+    const open = S.list.filter(u => u.status === 'open' && afterCut(u)), P = open.filter(u => !isConfU(u)), C = open.filter(isConfU);
+    h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">${me().is_admin ? `<button class="ug-btn no" id="ugSheetZero" style="padding:5px 12px">🧹 صفّر الشيت</button>` : ''}
+      ${S.cut ? `<small style="color:var(--muted)">الشيت متصفّر من ${esc(tm(S.cut))} — بيظهر اللي اتبعت بعدها بس</small>` : ''}</div>`;
     // [عنوان، عرض، مفتاح الخانة لو بتتعدّل]
     const COLS = [['', 190, 'act'], ['المشكلة', 230], ['الاسم', 150, 'name'], ['الموبايل', 125, 'phone'], ['المحافظة', 100, 'city'], ['العنوان', 300, 'address'], ['السعر', 70, 'amount'], ['الطلب', 260, 'contents'], ['ملاحظة', 170, 'note'], ['المصدر', 120], ['تاريخ الأوردر', 120], ['اتبعت', 110]];
     const LET = 'ABCDEFGHIJKLMNOP';
@@ -19435,7 +19441,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
       <tbody>${P.length ? sec('⚠️ فيها مشاكل في البيانات', P.length, 'p') + P.map(row).join('') : ''}${C.length ? sec('🟠 العميل لسه ماأكدش — كلّميه', C.length, '') + C.map(row).join('') : ''}</tbody></table></div>`
       : '<div class="card"><p style="color:var(--muted);margin:0">مفيش أوردرات في الشيت دلوقتي 👌</p></div>';
-    const fin = S.list.filter(u => u.status !== 'open' && isRecent(u)).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
+    const fin = S.list.filter(u => u.status !== 'open' && isRecent(u) && afterCut(u)).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
     const ST = u => u.status === 'failed' ? ['#b3261e', '#fdecea', isConfU(u) ? '❌ العميل لغى' : '❌ مانفعش'] : u.status === 'merged' ? ['#2b6cb0', '#eaf2fb', '🚀 اترفع'] : ['#23784a', '#eaf7ef', isConfU(u) ? '✅ أكّد — مستني رفع' : '✅ اتصلح — مستني رفع'];
     if(fin.length) h += `<h4 class="ug-sec ok">📋 اللي خلص (آخر ${RECENT_DAYS} أيام) <b>${fin.length}</b></h4><div class="ug-sheet done"><table><thead><tr><th>#</th><th>الحالة</th><th>الاسم</th><th>الموبايل</th><th>العنوان</th><th>مين</th></tr></thead><tbody>
       ${fin.map((u, i) => { const f = { ...(u.data || {}), ...(u.fixed || {}) }, t = ST(u); return `<tr style="background:${t[1]}"><td class="n">${i + 1}</td><td><b style="color:${t[0]};white-space:nowrap">${t[2]}</b>${u.fail_reason ? `<small> — ${esc(u.fail_reason)}</small>` : ''}</td><td>${esc(f.name || '')}</td><td style="direction:ltr">${esc(f.phone || '')}</td><td>${esc(f.address || '')}</td><td>${esc(u.done_by_name || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
@@ -19479,6 +19485,10 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       if(el.dataset.k === 'phone'){ const e = main.querySelector(`[data-pherr="${el.dataset.ug}"]`); if(e) e.textContent = phoneErr(el.value); }
       el.classList.toggle('bad', (el.dataset.k === 'phone' && !phoneOk(el.value)) || ((el.dataset.k === 'address' || el.dataset.k === 'name') && !el.value.trim())); });
     const od = main.querySelector('.ug-old'); if(od) od.ontoggle = () => { S.oldOpen = od.open; };
+    const sz = main.querySelector('#ugSheetZero'); if(sz) sz.onclick = async () => {
+      if(!confirm('تصفّر 📋 الشيت؟\nكل اللي فيه دلوقتي هيختفي من الشيت (من غير ما يتمسح أو يتلغى — بيفضل في 🚨 مشاكل بيانات الأوردر)، والشيت هيبدأ فاضي من دلوقتي.')) return;
+      const at = new Date().toISOString(), { error } = await sb().from('app_kv').upsert({ key:'urg_sheet_from', value:{ at }, updated_at:at, updated_by_name: me().full_name || me().username || '' });
+      if(error) return flash('ماتصفّرش: ' + error.message, true); S.cut = at; flash('🧹 الشيت اتصفّر — هيبدأ فاضي من دلوقتي.'); };
     const oc = main.querySelector('#ugOldClose'); if(oc) oc.onclick = async () => {
       const L = S.list.filter(u => u.status === 'open' && !isRecent(u)); if(!L.length || !confirm(`تقفل ${L.length} أوردر قديم؟ مش هيظهروا تاني هنا.`)) return;
       const { error } = await sb().from('urgent_orders').update({ status:'failed', fail_reason:'قديم — اتقفل من غير تعديل', done_at:new Date().toISOString(), done_by_name: me().full_name || me().username || '' }).in('id', L.map(u => u.id));
@@ -22723,6 +22733,12 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         rows.push({ k, kind:'squad', page:pg, cx, conf: cx ? 'cx' : '', src:'🏆 Squad · ' + (pg || '—') + (names[o.agent_id] ? ' · ' + names[o.agent_id] : ''), at:o.created_at, name:o.customer_name || '', phone:o.customer_phone || '', address:o.customer_address || '',
           city: guessCity(o.customer_address || ''), amount:String(o.amount ?? ''), contents:[o.order_type && o.order_type !== 'اكسسوارات' ? o.order_type + ':' : '', o.order_details || '', o.size ? 'مقاس ' + o.size : ''].filter(Boolean).join(' '), notes: note, sel:!cx });
       });
+      // 📋 اللي في الشيت عند خدمة العملاء دلوقتي (مفتوح) → بيتشال من الرفع لحد ما يرجع
+      S.nSheet = 0;
+      try{ const { data:cut } = await sb().from('app_kv').select('value').eq('key', 'urg_sheet_from').maybeSingle(); const cf = (cut && cut.value && cut.value.at) || '2000-01-01';
+        const { data:UO } = await sb().from('urgent_orders').select('id, data, created_at').eq('status', 'open').gte('created_at', cf).limit(2000);
+        const OK = new Set((UO || []).map(u => { const D = u.data || {}; return D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : D.seq ? 'e:' + D.srcKey + ':' + D.seq : ''; }).filter(Boolean));
+        for(let i = rows.length - 1; i >= 0; i--) if(OK.has(rows[i].k) && !rows[i].serial){ rows.splice(i, 1); S.nSheet++; } }catch(e){}
       rows.forEach(r => { if(isBack(r.k, r.name)){ r.back = true; r.taken = false; r.sel = !r.cx && r.conf !== 'wait' && r.conf !== 'fail'; } });
       // ✏️ أوردرات اتعدّلت في Squad (🚨 مشاكل بيانات / 📋 الشيت) ولسه مااترفعتش — بتاخد مكان الأوردر الأصلي أو بتتضاف لوحدها
       try{ const { data:UD } = await sb().from('urgent_orders').select('*').eq('status', 'done').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('done_at', { ascending:true }).limit(1000);
@@ -22734,10 +22750,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
           Object.assign(r, { name:F.name || r.name || '', phone:F.phone || r.phone || '', address:F.address || r.address || '', amount:String(F.amount ?? r.amount ?? ''), contents:F.contents || r.contents || '',
             city: F.city || r.city || guessCity(F.address || ''), notes: r.notes || D.qpNote || '', edited:{ id:u.id, by:u.done_by_name || '', at:u.done_at }, grp:'✏️ اتعدّلت في Squad ومستنية الرفع', src:(D.srcLabel || r.src || '—') });
           if(r.kind !== 'edit') r.kind = 'edit'; r.urgId = u.id;
+          if(D.alt){ r.follow = { by:u.done_by_name || '', at:u.done_at }; r.grp = D.srcKey === 'squad' ? '🏆 Squad · ' + (D.page || r.page || '—') : '🌐 ' + (D.srcLabel || r.src); r.taken = false; r.sel = true; if(!r.src || r.src === '—') r.src = D.srcLabel || '—'; }   // 📋 رجع من الشيت → مع الجاهزين ومكتوب "متابعة"
           if((D.conf || /^🟠/.test(String(u.problem || ''))) && !r.cx) r.conf = 'ok'; });
       // 🔴 خدمة العملاء قالت "العميل لغى" من 📋 الشيت
       try{ const { data:UF } = await sb().from('urgent_orders').select('data, problem, fail_reason, done_by_name').eq('status', 'failed').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).limit(1000);
-        (UF || []).filter(u => (u.data && u.data.conf) || /^🟠/.test(String(u.problem || ''))).forEach(u => { const D = u.data || {}, k = D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : 'e:' + D.srcKey + ':' + D.seq;
+        (UF || []).filter(u => (u.data && (u.data.conf || u.data.alt)) || /^🟠/.test(String(u.problem || ''))).forEach(u => { const D = u.data || {}, k = D.srcKey === 'squad' && D.sqId ? 's:' + D.sqId : 'e:' + D.srcKey + ':' + D.seq;
           const r = rows.find(x => x.k === k); if(r && !r.serial){ r.cx = true; r.conf = 'cx'; r.sel = false; r.cxWhy = (u.fail_reason || 'العميل لغى') + (u.done_by_name ? ' — ' + u.done_by_name : ''); } }); }catch(e){} }catch(e){}
       // 📚 كل مجموعة تحت بعض (حسب المصدر) — وجوه كل مجموعة بالوقت
       rows.forEach(r => { if(r.back && !r.cx){ r.grp = '↩️ اترجعوا من QP'; return; } if(r.cx) r.grp = '🔴 اتكنسلت — مش هتترفع'; else if(r.taken && !r.urgId) r.grp = '📍 الرفع الأساسي خدهم قبل كده — مش متعلّمين'; else r.taken = false; });
@@ -22759,7 +22776,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
       rows.forEach(r => { const e = S.st.ed && S.st.ed[r.k]; if(e){ EDF.forEach(f => { if(f in e) r[f] = e[f]; }); r.myEd = e; }
         const j = S.st.rej && S.st.rej[r.k]; if(j && !r.serial){ r.err = j.err; r.rejAt = j.at; r.sel = false; } });
-      S.rows = dupBlock(rows); S.prog = '';
+      S.rows = probBlock(dupBlock(rows)); S.prog = '';
       if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
     S.busy = false; draw();
@@ -22819,6 +22836,33 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   }
 
   // 🔁 الموبايل المتكرر: كل الأوردرات اللي ليها نفس الموبايل بتتجمع تحت بعض في مجموعة لوحدها (بعد ✏️ و ⏸️ على طول)
+  // ⚠️ اللي فيه مشكلة تمنع الجاهزية → مجموعة لوحدها (بعد ↩️ / ⏸️ / ✏️ / 🔁) — ومنها تتبعت للشيت في Squad
+  const isProb = r => !r.serial && !r.cx && !r.taken && !r.onQP && !r.err && blocking(problems(r)).length > 0;
+  function probBlock(rows){
+    rows.forEach(r => { if(r.grpP){ r.grp = r.grpP; delete r.grpP; } });
+    const P = rows.filter(r => isProb(r) && !/^🔁/.test(r.grp || '')); if(!P.length) return rows;
+    P.forEach(r => { r.grpP = r.grp; r.grp = '⚠️ فيها مشاكل — ابعتها للشيت في Squad'; });
+    const rest = rows.filter(r => !P.includes(r)), at = rest.findIndex(r => !/^(↩️|⏸️|✏️|🔁)/.test(r.grp || ''));
+    return at < 0 ? rest.concat(P) : rest.slice(0, at).concat(P, rest.slice(at));
+  }
+  async function sendSheet(){
+    const L = (S.rows || []).filter(isProb); if(!L.length) return;
+    if(!confirm(`هيتبعت ${L.length} أوردر لـ 📋 الشيت في Squad (خدمة العملاء) — وهيتشالوا من الرفع لحد ما يرجعوا من هناك.\n\nتكمل؟`)) return;
+    S.busy = true; S.prog = 'بيبعت للشيت...'; draw();
+    const by = me().full_name || me().username || '', batch = Date.now().toString(36);
+    const mk = (to, nm) => L.map(r => { const m = /^e:(.+):(\d+)$/.exec(r.k), sq = /^s:(.+)$/.exec(r.k);
+      return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:r.k, problem:blocking(problems(r)).join('، '), note:null,
+        data:{ alt:true, conf: r.conf === 'wait' || r.conf === 'fail', name:r.name, phone:phone11(r.phone) || String(r.phone || ''), address:r.address, amount:r.amount, contents:r.contents, city:r.city || '', note:'',
+          srcKey: sq ? 'squad' : m ? m[1] : (r.kind || ''), seq: m ? Number(m[2]) : null, sqId: sq ? sq[1] : null, page:r.page || '', orderAt:r.at || '', srcLabel:r.src || '', qpNote:String(r.notes || '').trim(), estatus:r.estatus || '' } }; });
+    let { error } = await sb().from('urgent_orders').insert(mk(null, 'خدمة العملاء'));
+    if(error && /null|not-null|violates/i.test(error.message)){ try{ const { data } = await sb().from('profiles').select('id, full_name, username, is_admin, allowed_sections');
+      const c = (data || []).find(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('squad')); if(c) ({ error } = await sb().from('urgent_orders').insert(mk(c.id, 'خدمة العملاء'))); }catch(e){} }
+    S.busy = false; S.prog = '';
+    if(error){ S.msg = 'ماتبعتوش: ' + error.message; S.err = true; return draw(); }
+    const set = new Set(L); S.rows = S.rows.filter(r => !set.has(r)); S.nSheet = (S.nSheet || 0) + L.length;
+    S.msg = `📋 اتبعت ${L.length} أوردر للشيت في Squad واتشالوا من الرفع ✅ — لما خدمة العملاء تدوس "✔ تمام" عليهم بيرجعوا هنا مع الجاهزين ومكتوب جنبهم "جاهز (متابعة)".`; S.err = false;
+    draw(); scrollTo(0, 0);
+  }
   function dupBlock(rows){
     rows.forEach(r => { if(r.grp0){ r.grp = r.grp0; delete r.grp0; } });
     const live = r => !r.serial && !r.cx && !r.taken && !r.onQP, cnt = {};
@@ -22895,7 +22939,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         city:x.city || guessCity(addr), amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', notes:x.notes || '', conf:(defConf(x) || {}).c || '', delWhy:x.reason, delBy:x.by || '' }; });
     rows.forEach(r => { r.cx = r.conf === 'cx'; r.sel = !r.cx && r.conf !== 'wait' && r.conf !== 'fail'; });
     DF.rows = DF.rows.concat(rows);
-    S.rows = dupBlock(rows.concat(S.rows || [])); DF.busy = false; DF.open = false;
+    S.rows = probBlock(dupBlock(rows.concat(S.rows || []))); DF.busy = false; DF.open = false;
     S.msg = `⏸️ اتضم ${rows.length} أوردر مؤجل فوق في الشيت — هيترفعوا بسريال جديد، ولما يترفعوا بيتشالوا من المؤجلين (في النظامين).`; S.err = false; draw();
   }
   async function markDefDone(ok){
@@ -23112,6 +23156,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p></div>
       <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         <button class="kd-btn" id="u2Fetch" ${S.busy || S.sending ? 'disabled' : ''} style="background:#2f7d55;color:#fff;border-color:#2f7d55;font-size:16px;padding:11px 20px">📦 هات كل الأوردرات</button>
+        ${(() => { const n = R ? R.filter(isProb).length : 0; return n ? `<button class="kd-btn" id="u2Sheet" ${S.busy || S.sending ? 'disabled' : ''} style="background:#6b46c1;color:#fff;border-color:#6b46c1;font-size:15px;padding:10px 16px">📋 ابعت اللي فيهم مشاكل للشيت (${n})</button>` : ''; })()}
+        ${S.nSheet ? `<span style="font-size:12.5px;color:#6b46c1;font-weight:700">📋 في الشيت عند خدمة العملاء: ${S.nSheet}</span>` : ''}
         ${nRej ? `<button class="kd-btn" id="u2Rej" style="background:${S.onlyRej ? '#c5221f' : '#fdecea'};color:${S.onlyRej ? '#fff' : '#a50e0e'};border-color:#f1b8b4;font-size:15px;padding:10px 16px">${S.onlyRej ? '↩️ ارجع للشيت كله' : `❌ QP رفض (${nRej})`}</button>` : ''}
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; loadDefLog().then(draw).catch(() => {}); } return ' (⏳)'; }
           const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
@@ -23135,13 +23181,14 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       return `<td class="${bad ? 'bad' : ''}"><input data-u2="${i}" data-k="${k}" value="${esc(r[k])}" ${k === 'phone' || k === 'amount' ? 'style="direction:ltr;text-align:left"' : ''}></td>`; };
     const status = r => { if(r.serial) return `<b style="color:#1a73e8">🚀 اترفع — ${esc(r.serial)}</b>`; if(r.err) return `<b style="color:#a50e0e" title="${esc(r.err)}">❌ QP رفضه: ${esc(r.err)}</b>`;
       if(r.cx) return `<b style="color:#a50e0e">🔴 اتكنسل — مش هيترفع${r.cxWhy ? ' (' + esc(r.cxWhy) + ')' : ''}</b>`;
+      if(r.follow && !blocking(problems(r)).length) return `<b style="color:#188038" title="رجع من الشيت — ${esc(r.follow.by)}">✅ جاهز (متابعة)</b>`;
       const p = problems(r); if(D[p9(r.phone)] > 1) p.push('🔁 الموبايل متكرر في الشيت');
       if(r.onQP) p.unshift(`🚚 على QP قبل كده (${r.onQP.serial})`);
       return p.length ? `<span style="color:${blocking(problems(r)).length ? '#a50e0e' : '#8a5a00'};font-weight:600" title="${esc(p.join(' · '))}">⚠️ ${esc(p.join(' · '))}</span>` : '<b style="color:#188038">✅ جاهز</b>'; };
     h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
       ${V.map((r, n) => { const i = R.indexOf(r), G = V.filter(x => x.grp === r.grp), sep = n === 0 || V[n - 1].grp !== r.grp;
-        return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span></td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
+        return (sep ? `<tr class="gs-sec ${/^✏️/.test(r.grp) ? '' : 'g'}"><td class="rn"></td><td colspan="${COLS.length}"><span>${esc(r.grp)} — ${G.length} أوردر · ✅ جاهز ${G.filter(ready).length}</span>${/^⚠️/.test(r.grp) ? ` <button data-u2sheet="1" style="margin-inline-start:10px;background:#6b46c1;color:#fff;border:0;border-radius:6px;padding:2px 10px;font-family:inherit;font-weight:700;cursor:pointer">📋 ابعتهم كلهم للشيت (${G.filter(isProb).length})</button>` : ''}</td></tr>` : '') + `<tr style=""${r.serial ? 'background:#e8f0fe' : r.onQP ? 'background:#f3f3f3' : ''}"><td class="rn">${n + 2}</td>
         <td class="act">${r.serial ? '✔' : `${r.cx ? '' : `<input type="checkbox" data-u2sel="${i}" ${r.sel ? 'checked' : ''} style="width:16px;height:16px;vertical-align:middle">`}<button data-u2del="${i}" title="امسحه نهائي — مش هيترفع" style="color:#c5221f;border-color:#f1b8b4;padding:0 6px;margin-inline-start:4px">✕</button>`}</td>
         <td class="txt" style="font-weight:700;color:${(CONF[r.conf] || ['', '#888'])[1]}" title="${esc(r.cxWhy || '')}">${r.conf ? CONF[r.conf][0] : '<span style="color:#999">— مش محتاج تأكيد</span>'}</td>
         <td class="txt">${r.edited ? `<small style="color:#6b46c1;font-weight:700">✏️ ${esc(r.edited.by || '')} </small>` : ''}${status(r)}</td><td class="txt" title="${esc(r.src)}">${esc(r.src)}</td><td class="txt">${esc(fT(r.at))}</td>
@@ -23164,6 +23211,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
     if($('u2Cmp')) $('u2Cmp').onclick = compare;
     if($('u2Def')) $('u2Def').onclick = openDef;
+    if($('u2Sheet')) $('u2Sheet').onclick = sendSheet;
+    main.querySelectorAll('[data-u2sheet]').forEach(b => b.onclick = sendSheet);
     main.querySelectorAll('[data-u2uns]').forEach(c => c.onclick = e => { e.stopPropagation(); const v = c.dataset.u2uns; c.checked ? UN.sel.add(v) : UN.sel.delete(v); draw(); });
     main.querySelectorAll('[data-u2undo]').forEach(b => b.onclick = e => { e.stopPropagation(); doUndo(b.dataset.u2undo); });
     main.querySelectorAll('[data-u2unw]').forEach(b => b.onclick = e => { e.stopPropagation(); const x = histFind(b.dataset.u2unw);
