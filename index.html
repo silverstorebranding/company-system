@@ -23247,6 +23247,13 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       S.who = (data || []).filter(p => !p.is_admin && Array.isArray(p.allowed_sections) && p.allowed_sections.includes('qp_upload')).map(p => p.full_name || p.username || '—'); draw(); }, () => {}); }
     let h = `<div class="pagehead"><h1>🆕 رفع الأوردرات البديل</h1><p>كل الأوردرات في شيت واحد — راجع وعدّل في الخانات على طول، وبعدين ارفع.</p>
       ${me().is_admin && S.who ? `<p style="font-size:13px;color:#6b46c1;margin-top:4px">👥 بيشوف القسم ده (غير الأدمن): ${S.who.length ? S.who.map(esc).join('، ') : 'محدش'} — و 📤 الرفع الأساسي بقى للأدمن بس.</p>` : ''}</div>
+      ${(() => { const R0 = S.rows, f0 = S.st && S.st.from ? new Date(S.st.from).getTime() : 0;
+        const up = S.st ? Object.values(S.st.done || {}).filter(d => d && d.s && new Date(d.at).getTime() >= f0).length : null;
+        const live = R0 ? R0.filter(r => !r.serial) : null, wt = live ? live.filter(r => (r.conf === 'wait' || r.conf === 'fail') && !r.cx).length : null, cx = live ? live.filter(r => r.cx).length : null;
+        const came = live && up != null ? live.length + up : null, d = v => v == null ? '—' : v;
+        const chip = (l, v, c) => `<span style="display:inline-flex;align-items:baseline;gap:5px;background:#fff;border:1.5px solid ${c}33;border-radius:999px;padding:3px 12px;font-size:12.5px;color:#555">${l} <b style="font-size:15px;color:${c}">${d(v)}</b></span>`;
+        return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px" title="من ${S.st && S.st.from ? esc(fT(S.st.from)) : 'تاريخ البداية'} لحد دلوقتي — بيتحدّث لما تدوس 📦 هات كل الأوردرات">
+          ${chip('📥 جه', came, '#1a73e8')}${chip('🚀 اترفع', up, '#2f7d55')}${chip('🟠 ماأكدش', wt, '#b06000')}${chip('🔴 اتكنسل', cx, '#a50e0e')}</div>`; })()}
       ${(() => { qpToday(); const Q = S.qpT || {}, v = Q.n == null ? (Q.err ? '؟' : '⏳') : Q.n;
         return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="كل الأوردرات اللي حالتها Pending على QP دلوقتي (آخر 60 يوم) — من QP نفسه، بيتحدث كل 3 دقايق">
           <span style="font-size:34px;font-weight:900;color:#2f7d55;min-width:44px;text-align:center">${v}</span>
