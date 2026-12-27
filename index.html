@@ -22900,16 +22900,23 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     S.msg = `📋 اتبعت ${L.length} أوردر للشيت في Squad (⚠️ مشاكل ${nP} + 🟠 لسه ماأكدش ${nC}) واتشالوا من الرفع ✅ — لما خدمة العملاء تدوس "✔ تمام" عليهم بيرجعوا هنا مع الجاهزين ومكتوب جنبهم "جاهز (متابعة)".`; S.err = false;
     draw(); scrollTo(0, 0);
   }
+  // 🔁 الموبايل المتكرر: الأوردر الأغلى بيفضل مكانه (جاهز للرفع) — والباقي بنفس الموبايل بينزلوا تحت بعد المتكنسلين ومش متعلّمين
   function dupBlock(rows){
-    rows.forEach(r => { if(r.grp0){ r.grp = r.grp0; delete r.grp0; } });
-    const live = r => !r.serial && !r.cx && !r.taken && !r.onQP, cnt = {};
-    rows.forEach(r => { const k = p9(r.phone); if(live(r) && k.length === 9) cnt[k] = (cnt[k] || 0) + 1; });
-    const isD = r => live(r) && cnt[p9(r.phone)] > 1; if(!rows.some(isD)) return rows;
-    const D = rows.filter(isD), first = {}; D.forEach((r, i) => { const k = p9(r.phone); if(!(k in first)) first[k] = i; });
-    D.sort((a, b) => first[p9(a.phone)] - first[p9(b.phone)] || new Date(a.at) - new Date(b.at));
-    D.forEach(r => { r.grp0 = r.grp0 || r.grp; r.grp = `🔁 الموبايل متكرر — راجعهم (${Object.values(cnt).filter(n => n > 1).length} موبايل)`; });
-    const rest = rows.filter(r => !isD(r)), at = rest.findIndex(r => !/^(✏️|⏸️)/.test(r.grp || ''));
-    return at < 0 ? rest.concat(D) : rest.slice(0, at).concat(D, rest.slice(at));
+    rows.forEach(r => { if(r.grp0){ r.grp = r.grp0; delete r.grp0; } delete r.dupOf; delete r.dupTop; });
+    const live = r => !r.serial && !r.cx && !r.taken && !r.onQP, G = {};
+    rows.forEach(r => { const k = p9(r.phone); if(live(r) && k.length === 9) (G[k] = G[k] || []).push(r); });
+    const amt = r => Number(digits(String(r.amount || '').replace(/\.\d+$/, ''))) || 0, D = [];
+    Object.values(G).filter(L => L.length > 1).forEach(L => {
+      L.sort((a, b) => amt(b) - amt(a) || new Date(b.at) - new Date(a.at));
+      const top = L[0]; top.dupTop = L.length - 1;
+      L.slice(1).forEach(r => { r.dupOf = { name:top.name, amount:amt(top), src:top.src }; if(!r.dupSeen){ r.dupSeen = true; r.sel = false; } r.grp0 = r.grp; D.push(r); });
+    });
+    if(!D.length) return rows;
+    D.forEach(r => { r.grp = `🔁 متكررين — نفس الموبايل في أوردر أغلى فوق (${D.length})`; });
+    const rest = rows.filter(r => !D.includes(r));
+    let at = -1; rest.forEach((r, i) => { if(/^🔴/.test(r.grp || '')) at = i; });
+    if(at < 0) at = rest.findIndex(r => /^📍/.test(r.grp || '')) - 1; if(at < -1) at = rest.length - 1;
+    return rest.slice(0, at + 1).concat(D, rest.slice(at + 1));
   }
   /* ---------- ❌ اللي QP رفضه: كارت فيه كل أوردر وسببه بالعربي + خانات تتعدّل + ارفعه تاني (زي الأساسي) ---------- */
   const qpWhy2 = m => window.__qpWhy ? window.__qpWhy(m) : String(m || '');
@@ -23287,7 +23294,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const status = r => { if(r.serial) return `<b style="color:#1a73e8">🚀 اترفع — ${esc(r.serial)}</b>`; if(r.err) return `<b style="color:#a50e0e" title="${esc(r.err)}">❌ QP رفضه: ${esc(r.err)}</b>`;
       if(r.cx) return `<b style="color:#a50e0e">🔴 اتكنسل — مش هيترفع${r.cxWhy ? ' (' + esc(r.cxWhy) + ')' : ''}</b>`;
       if(r.follow && !blocking(problems(r)).length) return `<b style="color:#188038" title="رجع من الشيت — ${esc(r.follow.by)}">✅ جاهز (متابعة)</b>`;
-      const p = problems(r); if(D[p9(r.phone)] > 1) p.push('🔁 الموبايل متكرر في الشيت');
+      if(r.dupOf) return `<b style="color:#8a5a00" title="${esc(r.dupOf.src || '')}">🔁 متكرر — فيه أوردر أغلى بنفس الموبايل فوق (${esc(r.dupOf.name || '')} · ${r.dupOf.amount} ج)</b>`;
+      const p = problems(r); if(r.dupTop) p.push(`🔁 ليه ${r.dupTop} أوردر تاني أرخص بنفس الموبايل تحت`);
       if(r.onQP) p.unshift(`🚚 على QP قبل كده (${r.onQP.serial})`);
       return p.length ? `<span style="color:${blocking(problems(r)).length ? '#a50e0e' : '#8a5a00'};font-weight:600" title="${esc(p.join(' · '))}">⚠️ ${esc(p.join(' · '))}</span>` : '<b style="color:#188038">✅ جاهز</b>'; };
     h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
