@@ -1046,6 +1046,7 @@ const EXP_ITEMS=[
   {k:'piece_kidzzly', g:'var', l:'🧸 بضاعة Kidzzly — القطعة',        unit:'ج للقطعة'},
   {k:'piece_bunny',   g:'var', l:'🐰 بضاعة Bunny — القطعة',          unit:'ج للقطعة'},
   {k:'piece_setra',   g:'var', l:'🌿 بضاعة SETRA — القطعة',          unit:'ج للقطعة'},
+  {k:'piece_polar',   g:'var', l:'🧥 بضاعة بولار (Kidzzly / Bunny / SETRA) — القطعة', unit:'ج للقطعة'},
   {k:'easy_kidzzly',  g:'var', l:'🚚 شحن إيزي أوردر — Kidzzly',      unit:'ج للأوردر'},
   {k:'easy_setra',    g:'var', l:'🚚 شحن إيزي أوردر — SETRA',        unit:'ج للأوردر'},
   {k:'easy_dream',    g:'var', l:'🚚 شحن إيزي أوردر — Dream',        unit:'ج للأوردر'},
@@ -1063,7 +1064,7 @@ const PR_EASY_SHIP={kidzzly:null, setra:null, dream:null};
 const EXP_FIXED_KEYS=EXP_ITEMS.filter(x=>x.g==='fixed').map(x=>x.k);
 function expCur(k){
   if(EXP_FIXED_KEYS.includes(k)) return +PR_FIXED[k]||0;
-  switch(k){ case 'cogs_no': return PR_COGS_NO; case 'cogs_yes': return PR_COGS_YES; case 'piece_kidzzly': return +PR_PIECE_COST.kidzzly||0; case 'piece_bunny': return +PR_PIECE_COST.bunny||0; case 'piece_setra': return +PR_PIECE_COST.setra||0;
+  switch(k){ case 'cogs_no': return PR_COGS_NO; case 'cogs_yes': return PR_COGS_YES; case 'piece_kidzzly': return +PR_PIECE_COST.kidzzly||0; case 'piece_bunny': return +PR_PIECE_COST.bunny||0; case 'piece_setra': return +PR_PIECE_COST.setra||0; case 'piece_polar': return +PR_POLAR_COST||0;
     case 'easy_kidzzly': case 'easy_setra': case 'easy_dream': return +PR_EASY_SHIP[k.slice(5)]||0;
     case 'undel_ship': return PR_UNDEL_SHIP; case 'waste_pct': return Math.round(PR_WASTE_PCT*10000)/100; case 'branch_pct': return Math.round(PR_BRANCH_PCT*10000)/100; }
   return null;
@@ -1071,7 +1072,7 @@ function expCur(k){
 function expSetVal(k,v){
   v=+v; if(!isFinite(v)) return;
   if(EXP_FIXED_KEYS.includes(k)){ PR_FIXED[k]=v; return; }
-  switch(k){ case 'cogs_no': PR_COGS_NO=v; break; case 'cogs_yes': PR_COGS_YES=v; break; case 'piece_kidzzly': PR_PIECE_COST.kidzzly=v; break; case 'piece_bunny': PR_PIECE_COST.bunny=v; break; case 'piece_setra': PR_PIECE_COST.setra=v; break;
+  switch(k){ case 'cogs_no': PR_COGS_NO=v; break; case 'cogs_yes': PR_COGS_YES=v; break; case 'piece_kidzzly': PR_PIECE_COST.kidzzly=v; break; case 'piece_bunny': PR_PIECE_COST.bunny=v; break; case 'piece_setra': PR_PIECE_COST.setra=v; break; case 'piece_polar': PR_POLAR_COST=v; break;
     case 'easy_kidzzly': case 'easy_setra': case 'easy_dream': PR_EASY_SHIP[k.slice(5)]=v; break;
     case 'undel_ship': PR_UNDEL_SHIP=v; break; case 'waste_pct': PR_WASTE_PCT=v/100; break; case 'branch_pct': PR_BRANCH_PCT=v/100; break; }
 }
@@ -1087,6 +1088,12 @@ async function expLoad(){ const c=expSb(); if(!c) return;
       Object.entries({rent:15000,salaries:60000,ops:10000,software:1500,power:2000,piece_kidzzly:105,piece_bunny:105}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
       ['net','mobile'].forEach(k=>delete val.items[k]); val.seed1122=true;
       const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; }catch(e){} }
+  // 🧥 27 ديسمبر 2026: البولار 170 للقطعة والدفاية 100 (Kidzzly / Bunny / SETRA) — بيتكتب مرة واحدة
+  { try{ const {data:a4}=await c.from('app_kv').select('value').eq('key','expense_review').maybeSingle(); const val=(a4&&a4.value)||{};
+      if(!val.seed1227){ val.items={...(val.items||rv||{})}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
+        Object.entries({piece_kidzzly:100,piece_bunny:100,piece_setra:100,piece_polar:170}).forEach(([k,v])=>{ val.items[k]={...(val.items[k]||{}),v,ok:true,by,at}; });
+        val.seed1122=true; val.seed1204=true; val.seed1227=true;
+        const {error}=await c.from('app_kv').upsert({key:'expense_review',value:val,updated_at:at,updated_by_name:by}); if(!error) rv=val.items; } }catch(e){} }
   // 🧩 سعر القطعة لـ Kidzzly و Bunny بقى 105 (4 ديسمبر 2026) — بيتكتب مرة واحدة
   { const val0=(a&&a.value)||{}; if(!val0.seed1204){ try{ const val={...val0}; val.items={...(val.items||rv||{})}; const me=(window.AuthGate&&window.AuthGate.me&&window.AuthGate.me())||{}, by=me.full_name||me.username||'', at=new Date().toISOString();
       ['piece_kidzzly','piece_bunny'].forEach(k=>{ val.items[k]={...(val.items[k]||{}),v:105,ok:true,by,at}; }); val.seed1122=true; val.seed1204=true;
@@ -1138,6 +1145,7 @@ function prFixedViewHtml(){
       <tr><td class="lbl">🧸 قطعة Kidzzly</td><td>${f(PR_PIECE_COST.kidzzly)} ج للقطعة</td><td></td></tr>
       <tr><td class="lbl">🐰 قطعة Bunny</td><td>${f(PR_PIECE_COST.bunny)} ج للقطعة</td><td></td></tr>
       <tr><td class="lbl">🌿 قطعة SETRA</td><td>${f(PR_PIECE_COST.setra)} ج للقطعة</td><td></td></tr>
+      <tr><td class="lbl">🧥 قطعة بولار (Kidzzly / Bunny / SETRA)</td><td>${f(PR_POLAR_COST)} ج للقطعة</td><td>الدفاية بسعر البراند اللي فوق</td></tr>
       ${[['kidzzly','🧸 Kidzzly'],['setra','🌿 SETRA'],['dream','💍 Dream']].map(([b,l])=>`<tr><td class="lbl">🚚 شحن إيزي أوردر — ${l}</td><td>${PR_EASY_SHIP[b]?f(PR_EASY_SHIP[b])+' ج للأوردر':'<span style="color:var(--muted)">فاضي — اكتبه في مراجعة المصاريف</span>'}</td><td></td></tr>`).join('')}</table></div>`;
 }
 window.prRefreshFixedView=()=>{const e=document.getElementById('prFixedView'); if(e) e.innerHTML=prFixedViewHtml();};
@@ -1177,7 +1185,22 @@ const prRatesFor=b=>PR_RATE_OVERRIDES[b]||{ofd:PR_OFD_RATE,hold:PR_HOLD_RATE};
 const PR_COGS_PCT={"bloom":0.45};
 // 🧸 KIDZZLY و 👶 RS KIDS: تكلفة البضاعة = عدد القطع في الطلب × سعر القطعة
 const PR_PIECE_DEF={"kidzzly":105,"bunny":105,"setra":105,"rs kids":175,"bloom":0,"socky":0};
-const PR_PIECE_COST={...PR_PIECE_DEF};   // 🧾 مابقاش بيتاخد من الجهاز — Kidzzly و Bunny من مراجعة المصاريف
+const PR_PIECE_COST={...PR_PIECE_DEF};
+var PR_POLAR_COST=170;   // 🧥 قطعة البولار (الدفاية = PR_PIECE_COST[براند]) — من 🧾 مراجعة المصاريف
+const PR_POLAR_BR=b=>b==='kidzzly'||b==='bunny'||b==='setra'||(typeof cbLike==='function'&&['kidzzly','bunny','setra'].includes(cbLike(b)));
+// 🧥 كام قطعة بولار في الأوردر (من الطلب: كل جزء فيه "بولار" × العدد) — الباقي دفايات
+function prPolarPcs(contents,total){
+  const t=String(contents||''); if(!/بولار|polar/i.test(t)||!(total>0)) return 0;
+  const body=t.replace(/^\s*عدد القطع\s*:?\s*\d+\s*:?/,'');
+  const segs=body.split(/\s\+\s|\n|،|,/).map(x=>x.trim()).filter(Boolean);
+  if(!segs.some(x=>!/بولار|polar/i.test(x)&&/دفاي|جاكيت|شتو|ترينج|سويت|هودي|بيجام|طقم|×|x\s*\d/i.test(x))) return total;   // كله بولار
+  let n=0; segs.forEach(x=>{ if(!/بولار|polar/i.test(x)) return; const m=x.match(/[×x]\s*(\d+)/i)||x.match(/(\d+)\s*(?:قطع|طقم|أطقم)/); n+=m?+m[1]:1; });
+  return Math.min(total,n);
+}
+// 👖 "ترينج" من غير "بولار" — بيتحسب دفاية (بنعدّهم عشان تشوفهم)
+const prIsTrk=c=>/ترينج|تريننج/.test(String(c||''))&&!/بولار|polar/i.test(String(c||''));
+function prGoodsCost(contents,price,b){ const n=prPiecesSmart(contents,price,b); if(!PR_POLAR_BR(b)) return n*PR_PIECE_COST[b];
+  const pl=prPolarPcs(contents,n); return pl*PR_POLAR_COST+(n-pl)*PR_PIECE_COST[b]; }   // 🧾 مابقاش بيتاخد من الجهاز — Kidzzly و Bunny من مراجعة المصاريف
 // Bloom: لو تكلفة القطعة 0 بيفضل 45% من المبيعات
 function prSetPiece(b,v){PR_PIECE_COST[b]=prNum(v); if(b==='kidzzly'||b==='bunny'||b==='setra'){ clearTimeout(window.__prPcT); const val=PR_PIECE_COST[b]; window.__prPcT=setTimeout(()=>window.EXP.save('piece_'+b,{v:val}).catch(()=>{}),800); }try{localStorage.setItem('pr_piece_cost',JSON.stringify(PR_PIECE_COST));}catch(e){}
   if(window.__prLastRows&&document.getElementById('prResults')&&document.getElementById('prResults').style.display==='block')prProcess(window.__prLastRows);}
@@ -1290,7 +1313,7 @@ function prPiecesSmart(contents, price, brand){
   if(!window.__ppRaw&&(brand==='kidzzly'||brand==='bunny'||brand==='setra')){
     const p=Math.round(prNum(price)); if(p>0){
       let unk=0; const OB=window.OrderBreakdown; if(brand==='kidzzly'&&OB&&OB.countPieces&&PR_BD_KEY[brand]){ try{ unk=OB.countPieces(contents, price, PR_BD_KEY[brand]).unknown||0; }catch(e){} }
-      const ppp=p/Math.max(1,raw), sane=String(contents||'').trim()&&!unk&&ppp>=PR_KB_LO&&ppp<=PR_KB_HI;
+      const ppp=p/Math.max(1,raw), sane=String(contents||'').trim()&&!unk&&ppp>=PR_KB_LO&&ppp<=(/بولار|polar/i.test(String(contents||''))?450:PR_KB_HI);   // 🧥 البولار سعر القطعة أعلى
       if(!sane){ const sg=(typeof PR_PP_SUGG!=='undefined'&&PR_PP_SUGG[brand]&&PR_PP_SUGG[brand][p])||Math.max(1,Math.round(p/PR_KB_AVG)); return sg; }
     }
   }
@@ -1639,12 +1662,14 @@ function prProcess(rows){
     const wIns=delivered.filter(r=>prHasInsial(r[PR_contentsCol-1])).length;
     const byPiece=(brand in PR_PIECE_COST)&&+PR_PIECE_COST[brand]>0;
     const pieces=(brand in PR_PIECE_COST)?delivered.reduce((s,r)=>s+prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],brand),0):0;
+    const polar=byPiece&&PR_POLAR_BR(brand)?delivered.reduce((s,r)=>s+prPolarPcs(r[PR_contentsCol-1],prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],brand)),0):0;
+    const trk=PR_POLAR_BR(brand)?{n:rs.filter(r=>prIsTrk(r[PR_contentsCol-1])).length,del:delivered.filter(r=>prIsTrk(r[PR_contentsCol-1])).length}:null;
     const cogs=byPiece
-      ? pieces*PR_PIECE_COST[brand]
+      ? polar*PR_POLAR_COST+(pieces-polar)*PR_PIECE_COST[brand]
       : (brand in PR_COGS_PCT)
       ? revenue*PR_COGS_PCT[brand]
       : wIns*PR_COGS_YES+(delivered.length-wIns)*PR_COGS_NO;
-    return {pieces,n:rs.length,delivered:delivered.length,returned:returned.length,hold,ofd,pend,undel,revenue,shipAll,shipDel,shipRet,shipUndel,cogs};
+    return {pieces,polar,trk,n:rs.length,delivered:delivered.length,returned:returned.length,hold,ofd,pend,undel,revenue,shipAll,shipDel,shipRet,shipUndel,cogs};
   }
   prBrandCalc={}; PR_BRANDS.forEach(b=>prBrandCalc[b]=calcOne(b));
 
@@ -1917,7 +1942,7 @@ function prPriceForPcs(b,n){
   if(hi==null) return T[lo]+(n-lo)*(T[lo]/lo);                       // أكبر من أكبر عرض ← بسعر قطعة أكبر عرض
   return T[lo]+(T[hi]-T[lo])*(n-lo)/(hi-lo);                         // بين عرضين ← بالتناسب
 }
-function prRowGoods(r,b){ if(prIsPieceB(b)) return prPiecesSmart(r[PR_contentsCol-1],r[PR_priceCol-1],b)*PR_PIECE_COST[b];
+function prRowGoods(r,b){ if(prIsPieceB(b)) return prGoodsCost(r[PR_contentsCol-1],r[PR_priceCol-1],b);
   if(b in PR_COGS_PCT) return prNum(r[PR_priceCol-1])*PR_COGS_PCT[b];
   return prHasInsial(r[PR_contentsCol-1])?PR_COGS_YES:PR_COGS_NO; }
 function prGuideItems(m){
@@ -1941,7 +1966,9 @@ function prGuideHow(G,k,c,C){
   const fx=mo=>!inFx.length?'Bloom مش بيشيل من المصاريف الثابتة':`${f(mo)} في الشهر ÷ 30 × ${C.days} يوم (أيام الشيت) = ${f(mo/30*C.days)} × نصيب ${pct} (${nFx} أوردر متسلّم من ${C.totalOrders} أوردر متسلّم في كل البراندات ماعدا Bloom)`;
   switch(k){
     case 'cogs':{
-      if(m.every(prIsPieceB)) return m.map(b=>`<a href="#" class="gPcs" onclick="prPiecesModal('${b}');return false">${prFmt(prBrandCalc[b].pieces)} قطعة اتسلمت 🔍</a> × ${PR_PIECE_COST[b]} ج`).join(' + ')+' (العدد من تحليل المكونات — دوس على العدد تشوف كل أوردر)';
+      if(m.every(prIsPieceB)) return m.map(b=>{ const B=prBrandCalc[b], pl=B.polar||0, T=B.trk;
+        return `<a href="#" class="gPcs" onclick="prPiecesModal('${b}');return false">${prFmt(B.pieces)} قطعة اتسلمت 🔍</a>`+(pl?` = 🧥 ${prFmt(pl)} بولار × ${PR_POLAR_COST} ج + 🧸 ${prFmt(B.pieces-pl)} دفاية × ${PR_PIECE_COST[b]} ج`:` × ${PR_PIECE_COST[b]} ج`)
+          +(T&&T.n?` <small style="color:#b7791f">(👖 ترينج من غير "بولار": ${T.n} أوردر، اتسلم منهم ${T.del} — اتحسبوا دفاية)</small>`:''); }).join(' + ')+' (العدد من تحليل المكونات — دوس على العدد تشوف كل أوردر)';
       if(m.every(b=>b in PR_COGS_PCT)) return `${(PR_COGS_PCT[m[0]]*100)}% من المبيعات (${f(c.revenue)})`;
       let n=0,ins=0; m.forEach(b=>{const del=(C.byBrand[b]||[]).filter(r=>r[PR_statusCol-1]==="Delivered"); n+=del.length; ins+=del.filter(r=>prHasInsial(r[PR_contentsCol-1])).length;});
       return `${n-ins} أوردر × ${PR_COGS_NO} + ${ins} بانسيال × ${PR_COGS_YES} (الطقم 52.5 + الباكدج 8.75 + الانسيال وعلبته 28.5)`; }
