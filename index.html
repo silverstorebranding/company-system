@@ -18260,6 +18260,10 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   }
   // 📤 كام أوردر مستني الرفع من كل مصدر (بعد آخر أوردر اتاخد ومن غير اللي اترفع/اتشال)
   async function loadPending(){
+    // 🆕 من البديل (اتحسبت آخر مرة اتداس فيها "هات كل الأوردرات" أو اترفع) — مش من "وقفنا فين" بتاع الأساسي
+    try{ const { data: u2 } = await sb().from('app_kv').select('value').eq('key', 'up2_pend').maybeSingle(); const v = u2 && u2.value;
+      if(v && v.at){ H.pend = { alt:v, total:v.ready, list:Object.entries(v.by || {}).map(([label, n]) => ({ label, n })) };
+        const { data: hk } = await sb().from('app_kv').select('*').eq('key', 'up_history').maybeSingle(); H.last = ((hk && hk.value && hk.value.list) || [])[0] || null; return; } }catch(e){}
     // ✅ نفس حسبة "📦 هات كل الأوردرات" بالظبط (من غير حد 1000، ومن غير اللي اترفع أو اتشال أو اتلغى)
     if(window.UploadAPI && window.UploadAPI.pendingCounts){
       const r = await window.UploadAPI.pendingCounts({ qp:!!H.qpAsked });
@@ -18410,7 +18414,9 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     // صف الأرقام السريعة
     const ib = window.Inbox && window.Inbox.count ? window.Inbox.count() : 0;
     const k = [];
-    if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}${(() => { const q = (H.pend.list || []).find(x => x.key === 'squad' || /squad/i.test(x.label)); return q ? `<span style="--c1:#6b46c1">🏆 Squad <b>${q.n == null ? '—' : fmt(q.n)}</b></span>` : ''; })()}</div>` : ''}</a>`);
+    if(H.pend && H.pend.alt && can('up2')){ const A = H.pend.alt, ago = Math.max(0, Math.round((Date.now() - new Date(A.at).getTime()) / 60000));
+      k.push(`<a class="hm-kpi" href="#/up2" style="--bc:#2b6cb0"><div class="l">📤 جاهزة للرفع (🆕 البديل)</div><div class="n">${fmt(A.ready)}</div><div class="s">🟠 ماأكدش ${fmt(A.wait)} · ⚠️ مشاكل ${fmt(A.prob)} — آخر تحديث من ${ago < 60 ? ago + ' دقيقة' : Math.round(ago / 60) + ' ساعة'} (افتح البديل ودوس 📦 هات كل الأوردرات يتحدّث)</div></a>`); }
+    else if(can('qp-upload')) k.push(`<a class="hm-kpi" href="#/qp-upload" data-hm-all style="--bc:#2b6cb0"><div class="l">📤 مستنية الرفع على QP</div><div class="n">${H.pend ? fmt(H.pend.total) : '⏳'}</div><div class="s">${H.pend && H.pend.qpChecked ? (H.pend.onQP ? `من غير ${fmt(H.pend.onQP)} مرفوعين بالفعل على QP` : 'اتقارن بـ QP — دوس ترفعهم') : 'من كل المصادر — دوس ترفعهم'}</div>${H.pend && H.pend.byBrand ? `<div class="hm-pb">${SHOPS.map(sh => `<span style="--c1:${sh.c1}">${sh.e} ${esc(sh.n)} <b>${fmt(H.pend.byBrand[sh.k] || 0)}</b></span>`).join('')}${(() => { const q = (H.pend.list || []).find(x => x.key === 'squad' || /squad/i.test(x.label)); return q ? `<span style="--c1:#6b46c1">🏆 Squad <b>${q.n == null ? '—' : fmt(q.n)}</b></span>` : ''; })()}</div>` : ''}</a>`);
     if(can('qp')) k.push(`<a class="hm-kpi" href="#/qp" style="--bc:#b08d57"><div class="l">👛 المحفظة (التحصيل)</div><div class="n">${H.qp && H.qp.wallet != null ? fmt(H.qp.wallet) + ' ج' : (H.qpErr ? '—' : H.qpAsked ? '⏳' : '<button class="hm-btn" data-hm-qp>🚚 هات أرقام QP</button>')}</div><div class="s">${H.qp && H.qp.walletN != null ? fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div>${(() => { const D = H.qp; if(!D || !D.walletBy) return '';
       const parts = WB.filter(([k]) => D.walletBy[k]).map(([k, l]) => `<span>${l} <b>${fmt(D.walletBy[k].v)}</b></span>`).join('');
       const pr = walletProfit(D);
@@ -22811,7 +22817,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
       rows.forEach(r => { const e = S.st.ed && S.st.ed[r.k]; if(e){ EDF.forEach(f => { if(f in e) r[f] = e[f]; }); r.myEd = e; }
         const j = S.st.rej && S.st.rej[r.k]; if(j && !r.serial){ r.err = j.err; r.rejAt = j.at; r.sel = false; } });
-      S.rows = probBlock(dupBlock(rows)); S.prog = '';
+      S.rows = probBlock(dupBlock(rows)); S.prog = ''; saveSum();
       if(!S.err) S.msg = `✅ جه ${rows.length} أوردر من ${fT(from)} لحد دلوقتي.` + (S.qpChk ? '\n' + S.qpChk : '');
     }catch(e){ S.msg = 'ماقدرش يجيب الأوردرات: ' + (e.message || e); S.err = true; S.prog = ''; }
     S.busy = false; draw();
@@ -22839,6 +22845,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const tzIso = () => { const d = new Date(), o = -d.getTimezoneOffset(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + ':' + pad(Math.abs(o) % 60); };
   // 🟢 المتأكدين + اللي مش محتاج تأكيد (Squad / Dream …) — من غير 🟠 لسه ماأكدش و 📵 و 🔴
   const okConf = r => (r.conf === 'ok' || !r.conf) && !r.cx;
+  // 🏠 ملخص البديل للرئيسية (📤 مستنية الرفع) — بيتحفظ بعد كل "هات كل الأوردرات" وكل رفعة
+  function saveSum(){ try{ const L = (S.rows || []).filter(r => !r.serial && !r.cx && !r.taken && !r.onQP && !r.dupOf), by = {};
+    const rd = L.filter(r => ready(r) && okConf(r)); rd.forEach(r => { const g = String(r.grp || r.src || '—').replace(/ — .*$/, ''); by[g] = (by[g] || 0) + 1; });
+    const v = { at:new Date().toISOString(), ready:rd.length, wait:L.filter(r => r.conf === 'wait' || r.conf === 'fail').length, prob:L.filter(isProb).length, total:L.length, by, from:S.st && S.st.from };
+    sb().from('app_kv').upsert({ key:'up2_pend', value:v, updated_at:v.at, updated_by_name: me().full_name || me().username || '' }).then(() => {}, () => {}); }catch(e){} }
   async function upload(onlyOk, only){
     if(S.sending) return; const L = only ? only.filter(r => !r.serial && !r.cx && !blocking(problems(r)).length) : (S.rows || []).filter(r => ready(r) && (!onlyOk || okConf(r)));
     if(!L.length){ if(only){ S.msg = '⚠️ صلّح المشكلة اللي مكتوبة جنب الأوردر الأول.'; S.err = true; draw(); } return; }
@@ -22867,6 +22878,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const { data } = await sb().from('app_kv').select('value').eq('key', 'up_history').maybeSingle(); const old = (data && data.value && data.value.list) || [], from = Date.now() - 3 * 864e5;
       const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
+    saveSum();
     S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} و QP رفض ${bad} — دوس "❌ QP رفض" فوق تشوفهم ومشاكلهم.` : `✅ اترفع ${ok} أوردر على QP.`; if(bad) S.onlyRej = true; S.err = !!bad; draw();
   }
 
