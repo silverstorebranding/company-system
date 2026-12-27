@@ -19457,7 +19457,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     // 🧹 "صفّر الشيت": اللي اتبعت قبل وقت التصفير مابيظهرش هنا (بيفضل في 🚨 مشاكل بيانات الأوردر زي ما هو)
     const afterCut = u => !S.cut || u.created_at >= S.cut;
     const open = S.list.filter(u => u.status === 'open' && afterCut(u)), P = open.filter(u => !isConfU(u)), C = open.filter(isConfU);
-    h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">${me().is_admin ? `<button class="ug-btn no" id="ugSheetZero" style="padding:5px 12px">🧹 صفّر الشيت</button>` : ''}
+    h += `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 6px">${C.length ? `<button class="ug-btn ok" id="ugConfChk" ${S.cchk ? 'disabled' : ''} style="padding:6px 14px;font-weight:800">${S.cchk ? '⏳ بيدوّر...' : `🔄 شوف مين أكّد على الواتساب (${C.length})`}</button>` : ''}${me().is_admin ? `<button class="ug-btn no" id="ugSheetZero" style="padding:5px 12px">🧹 صفّر الشيت</button>` : ''}
       ${S.cut ? `<small style="color:var(--muted)">الشيت متصفّر من ${esc(tm(S.cut))} — بيظهر اللي اتبعت بعدها بس</small>` : ''}</div>`;
     // [عنوان، عرض، مفتاح الخانة لو بتتعدّل]
     const COLS = [['', 190, 'act'], ['المشكلة', 230], ['الاسم', 150, 'name'], ['الموبايل', 125, 'phone'], ['المحافظة', 100, 'city'], ['العنوان', 300, 'address'], ['السعر', 70, 'amount'], ['الطلب', 260, 'contents'], ['ملاحظة', 170, 'note'], ['المصدر', 120], ['تاريخ الأوردر', 120], ['اتبعت', 110]];
@@ -19522,6 +19522,29 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       if(el.dataset.k === 'phone'){ const e = main.querySelector(`[data-pherr="${el.dataset.ug}"]`); if(e) e.textContent = phoneErr(el.value); }
       el.classList.toggle('bad', (el.dataset.k === 'phone' && !phoneOk(el.value)) || ((el.dataset.k === 'address' || el.dataset.k === 'name') && !el.value.trim())); });
     const od = main.querySelector('.ug-old'); if(od) od.ontoggle = () => { S.oldOpen = od.open; };
+    // 🔄 اللي لسه ماأكدش: بنشوف حالته في EasyOrders (أكّد على الواتساب؟ لغى؟) — اللي أكّد بيرجع للرفع "جاهز (متابعة)" واللي لغى بيتقفل
+    const cc = main.querySelector('#ugConfChk'); if(cc) cc.onclick = async () => {
+      const L = S.list.filter(u => u.status === 'open' && afterCut(u) && isConfU(u)); if(!L.length) return;
+      S.cchk = true; draw();
+      try{
+        const k9 = v => String(v || '').replace(/\D/g, '').slice(-9), f = new Date(Date.now() - 20 * 864e5).toISOString(), by = {};
+        for(let off = 0; off < 10000; off += 1000){ const { data, error } = await sb().from('easy_orders').select('seq, source, status, received_at, payload').gte('received_at', f).order('received_at', { ascending:false }).range(off, off + 999);
+          if(error || !data) break; data.forEach(e => { const k = k9((e.payload || {}).phone); if(k.length === 9) (by[k] = by[k] || []).push(e); }); if(data.length < 1000) break; }
+        const st = e => String(e.status || '').toLowerCase(), OK = /confirm|process|pickup|deliver|shipping/, CX = /cancel/;
+        const ok = [], cx = [], wait = [];
+        L.forEach(u => { const D = u.data || {}, all = by[k9(val(u, 'phone'))] || by[k9(D.phone)] || [];
+          let e = D.seq != null && D.srcKey && D.srcKey !== 'squad' ? all.find(x => String(x.seq) === String(D.seq) && (x.source || 'dream') === D.srcKey) : null;
+          if(!e) e = all.find(x => new Date(x.received_at).getTime() >= new Date(D.orderAt || u.created_at).getTime() - 2 * 864e5) || null;
+          if(e && OK.test(st(e))) ok.push(u); else if(e && CX.test(st(e))) cx.push(u); else wait.push(u); });
+        if(!ok.length && !cx.length){ S.cchk = false; return flash(`🔄 دوّرت على ${L.length} — لسه محدش أكّد ولا لغى على EasyOrders.`); }
+        if(!confirm(`🔄 من ${L.length} أوردر لسه ماأكدش:\n🟢 أكّدوا: ${ok.length}${ok.length ? ' — ' + ok.map(u => val(u, 'name')).join('، ').slice(0, 200) : ''}\n🔴 لغوا: ${cx.length}${cx.length ? ' — ' + cx.map(u => val(u, 'name')).join('، ').slice(0, 200) : ''}\n🟠 لسه: ${wait.length}\n\nاللي أكّدوا يرجعوا للرفع (جاهز متابعة) واللي لغوا يتقفلوا؟`)){ S.cchk = false; return draw(); }
+        for(const u of ok) await finish([u.id], 'done');   // واحد واحد — عشان لو واحد بياناته ناقصة مايوقفش الباقي
+        if(cx.length) await finish(cx.map(u => u.id), 'failed', 'العميل لغى (من EasyOrders)');
+        const stuck = ok.filter(u => u.status === 'open').length;
+        flash(`✅ ${ok.length - stuck} أكّدوا ورجعوا للرفع · 🔴 ${cx.length} لغوا واتقفلوا · 🟠 ${wait.length} لسه${stuck ? ` · ⚠️ ${stuck} أكّدوا بس بياناتهم ناقصة (موبايل/عنوان) — صلّحها ودوس ✅ أكّد` : ''}`);
+      }catch(e){ flash('ماقدرتش أدوّر: ' + (e.message || e), true); }
+      S.cchk = false; draw();
+    };
     const sz = main.querySelector('#ugSheetZero'); if(sz) sz.onclick = async () => {
       if(!confirm('تصفّر 📋 الشيت؟\nكل اللي فيه دلوقتي هيختفي من الشيت (من غير ما يتمسح أو يتلغى — بيفضل في 🚨 مشاكل بيانات الأوردر)، والشيت هيبدأ فاضي من دلوقتي.')) return;
       const at = new Date().toISOString(), { error } = await sb().from('app_kv').upsert({ key:'urg_sheet_from', value:{ at }, updated_at:at, updated_by_name: me().full_name || me().username || '' });
