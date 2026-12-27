@@ -6342,6 +6342,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     undelivered: { label:'Undelivered — راجع للفرع / مستلمش',    short:'Undelivered',      color:'#b3423a', pr:'Undelivered' },
   };
   const QP_CAT_ORDER = ['pending','ofd','hold','undelivered','delivered'];
+  const PST = { busy:false, html:'' };   // 🧥 إحصائية البولار قصاد الدفايات
   const QP_MAP_LS = 'qp_status_map';
   const QP_MAP_DEFAULT = { '1':'pending', '2':'ofd', '3':'delivered', '4':'hold', '5':'undelivered', '6':'undelivered' };
   let qpMap = (() => { try{ return Object.assign({}, QP_MAP_DEFAULT, JSON.parse(localStorage.getItem(QP_MAP_LS)) || {}); }catch(e){ return Object.assign({}, QP_MAP_DEFAULT); } })();
@@ -7165,6 +7166,11 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   }
 
   /* ---------- الصفحة ---------- */
+  function polarCard(){
+    return `<div class="card"><h3>🧥 بولار قصاد الدفايات — آخر 7 أيام <small style="font-weight:500;color:var(--muted)">(Kidzzly / Bunny / SETRA — من QP نفسه)</small></h3>
+      <button class="mockbtn" onclick="QP.polarStats()" ${PST.busy ? 'disabled' : ''}>${PST.busy ? '⏳ بيجيب من QP...' : '📊 احسب'}</button>
+      <div id="qpPolar" style="margin-top:10px">${PST.html || ''}</div></div>`;
+  }
   function viewQP(){
     let h = `<div class="pagehead"><h1>🚚 QP</h1><p>الأوردرات جاية مباشرة من موقع شركة الشحن QP Express.</p></div>`;
 
@@ -7184,7 +7190,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       <button class="${qpTab === 'orders' ? 'on' : ''}" onclick="QP.tab('orders')">📋 الأوردرات والتفاصيل</button>
       <button class="${qpTab === 'returns' ? 'on' : ''}" onclick="QP.tab('returns')">↩️ تحليل المرتجعات</button>
     </div>`;
-    if(qpTab === 'dash') return h + viewDash();
+    if(qpTab === 'dash') return h + viewDash() + polarCard();
     if(qpTab === 'returns') return h + viewReturns();
 
     h += `<div class="qp-toolbar">
@@ -7366,7 +7372,35 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
   render = function(){ _render.apply(this, arguments); qpAfterRender(); };
   window.addEventListener('hashchange', qpAfterRender);
 
+  // 🧥 إحصائية البولار قصاد الدفايات (آخر 7 أيام): عدد الأوردرات والقطع وحالة التسليم لكل نوع
+  async function polarStats(){
+    if(!creds){ PST.html = '<p class="none">سجّل دخول QP الأول.</p>'; return qpRerender(); }
+    PST.busy = true; qpRerender();
+    try{
+      const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      const L = await window.QP.api.fetchRange(d(new Date(Date.now() - 6 * 864e5)), d(new Date()));
+      const BR = { kidzzly:'🧸 Kidzzly', bunny:'🐰 Bunny', setra:'🌿 SETRA' }, isPol = t => /بولار|polar/i.test(t);
+      const brOf = o => { const n = String(o.notes || ''); let b = typeof prGetBrand === 'function' ? prGetBrand(n) : ''; if(!BR[b]){ b = /kid/i.test(n) ? 'kidzzly' : /bunny/i.test(n) ? 'bunny' : /setra/i.test(n) ? 'setra' : ''; } return b; };
+      const T = {}, mk = () => ({ n:0, pcs:0, del:0, und:0, way:0, pend:0 });
+      const add = (k, o, pcs) => { const x = T[k] = T[k] || mk(), c = catOf(o); x.n++; x.pcs += pcs; if(c === 'delivered') x.del++; else if(c === 'undelivered') x.und++; else if(c === 'pending') x.pend++; else x.way++; };
+      let pP = 0, pD = 0;
+      (L || []).forEach(o => { const b = brOf(o); if(!BR[b]) return; const t = String(o.shipment_contents || o.contents || '');
+        let n = window.piecesTag ? window.piecesTag(t) : 0; if(!(n > 0)) n = typeof prPiecesSmart === 'function' ? prPiecesSmart(t, o.total_amount ?? o.price, b) : 1;
+        const pl = isPol(t) ? (typeof prPolarPcs === 'function' ? prPolarPcs(t, n) : n) : 0; pP += pl; pD += n - pl;
+        const typ = !pl ? 'دفاية' : pl >= n ? 'بولار' : 'مختلط'; add(typ, o, n); add(typ + '|' + b, o, n); add('كله', o, n); });
+      const pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—', td = 'padding:6px 10px;text-align:center;border-bottom:1px solid #eee';
+      const row = (lbl, x, bold) => x ? `<tr style="${bold ? 'font-weight:800;background:#fafafa' : ''}"><td style="${td};text-align:start">${lbl}</td><td style="${td}">${x.n}</td><td style="${td}">${x.pcs}</td><td style="${td};color:#276749;font-weight:700">${x.del}</td><td style="${td};color:#b3423a">${x.und}</td><td style="${td};color:#9a6b14">${x.way}</td><td style="${td}">${x.pend}</td>
+        <td style="${td};font-weight:800;color:#276749">${pc(x.del, x.del + x.und)}</td><td style="${td}">${pc(x.del, x.n)}</td></tr>` : '';
+      const typs = [['بولار', '🧥 بولار بس'], ['دفاية', '🧸 دفايات بس'], ['مختلط', '🔀 بولار + دفايات']];
+      PST.html = `<p style="margin:0 0 8px">📦 القطع اللي خرجت: <b>🧥 ${pP} قطعة بولار</b> · <b>🧸 ${pD} قطعة دفاية</b> — من ${d(new Date(Date.now() - 6 * 864e5))} لـ ${d(new Date())}</p>
+        <div class="tablewrap"><table class="pr" style="min-width:760px"><tr><th style="text-align:start">النوع</th><th>أوردرات</th><th>قطع</th><th>✅ اتسلم</th><th>💔 مااتسلمش</th><th>🛵 في السكة/هولد</th><th>⏳ Pending</th><th>نسبة التسليم (من اللي خلص)</th><th>اتسلم من الكل</th></tr>
+        ${typs.map(([k, l]) => row(l, T[k], true) + Object.keys(BR).map(b => row('&nbsp;&nbsp;&nbsp;' + BR[b], T[k + '|' + b])).join('')).join('')}${row('الإجمالي', T['كله'], true)}</table></div>
+        <p class="none" style="margin-top:6px">"نسبة التسليم" = اتسلم ÷ (اتسلم + مااتسلمش) — الأوردرات اللي لسه في السكة مش داخلة فيها، فالأسبوع ده لسه هيتغير. البولار = أي حاجة مكتوب فيها "بولار" في الطلب.</p>`;
+    }catch(e){ PST.html = '<p class="none" style="color:#b3423a">ماقدرتش أجيب من QP: ' + esc(e.message || e) + '</p>'; }
+    PST.busy = false; qpRerender();
+  }
   window.QP = {
+    polarStats,
     // بيستخدمه قسم الـ Squad في المطابقة
     api: {
       hasCreds: () => !!creds,
