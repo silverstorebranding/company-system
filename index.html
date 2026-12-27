@@ -19524,7 +19524,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     const od = main.querySelector('.ug-old'); if(od) od.ontoggle = () => { S.oldOpen = od.open; };
     // 🔄 اللي لسه ماأكدش: بنشوف حالته في EasyOrders (أكّد على الواتساب؟ لغى؟) — اللي أكّد بيرجع للرفع "جاهز (متابعة)" واللي لغى بيتقفل
     const cc = main.querySelector('#ugConfChk'); if(cc) cc.onclick = async () => {
-      const L = S.list.filter(u => u.status === 'open' && afterCut(u) && isConfU(u)); if(!L.length) return;
+      const L = S.list.filter(u => u.status === 'open' && (!S.cut || u.created_at >= S.cut) && isConfU(u)); if(!L.length) return;
       S.cchk = true; draw();
       try{
         const k9 = v => String(v || '').replace(/\D/g, '').slice(-9), f = new Date(Date.now() - 20 * 864e5).toISOString(), by = {};
