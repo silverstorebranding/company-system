@@ -22803,7 +22803,9 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       S.qpChk = '⚠️ ماقدرتش أقارن بـ QP (افتح صفحة QP واتأكد إنه متوصّل) — فممكن يبقى فيه أوردرات اترفعت قبل كده ومش متعلّمة';
       try{ const A = window.QP && window.QP.api; if(A && A.hasCreds()){ const f = new Date(new Date(from).getTime() - 3 * 864e5);
         const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
-        rows.forEach(r => { if(r.back) return; const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
+        rows.forEach(r => { if(r.back) return; const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; }
+          // 🔁 موبايله على QP في آخر 3 أيام (حتى لو قبل الأوردر) — بنقولك بس
+          else { const t3 = Date.now() - 3 * 864e5, q3 = (by[p9(r.phone)] || []).filter(q => new Date(q.order_date).getTime() >= t3).sort((a, b) => new Date(b.order_date) - new Date(a.order_date)); r.qp3 = q3.length ? q3.map(q => ({ serial:q.serial, at:q.order_date, name:q.full_name || q.customer_name || '' })) : null; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
       (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]){ if(!r.cx){ r.conf = 'ok'; r.sel = true; } rows.unshift(r); } });
       // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
@@ -23297,6 +23299,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       if(r.dupOf) return `<b style="color:#8a5a00" title="${esc(r.dupOf.src || '')}">🔁 متكرر — فيه أوردر أغلى بنفس الموبايل فوق (${esc(r.dupOf.name || '')} · ${r.dupOf.amount} ج)</b>`;
       const p = problems(r); if(r.dupTop) p.push(`🔁 ليه ${r.dupTop} أوردر تاني أرخص بنفس الموبايل تحت`);
       if(r.onQP) p.unshift(`🚚 على QP قبل كده (${r.onQP.serial})`);
+      if(r.qp3 && !r.onQP) p.unshift(`🔁 موبايله متكرر على QP آخر 3 أيام: ${r.qp3.map(q => q.serial + ' (' + fT(q.at) + ')').join('، ')}`);
       return p.length ? `<span style="color:${blocking(problems(r)).length ? '#a50e0e' : '#8a5a00'};font-weight:600" title="${esc(p.join(' · '))}">⚠️ ${esc(p.join(' · '))}</span>` : '<b style="color:#188038">✅ جاهز</b>'; };
     h += `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map((c, i) => `<th>${i ? esc(c[0]) : `<input type="checkbox" id="u2All" title="علّم الكل">`}</th>`).join('')}</tr></thead><tbody>
