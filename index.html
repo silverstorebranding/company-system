@@ -22805,7 +22805,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         const L = await A.fetchRange(ymd(f), ymd(new Date())); const by = {}; (L || []).forEach(q => { const k = p9(q.phone || q.phone_number); if(k.length === 9) (by[k] = by[k] || []).push(q); });
         rows.forEach(r => { if(r.back) return; const h = (by[p9(r.phone)] || []).find(q => new Date(q.order_date).getTime() >= new Date(r.at).getTime() - 12 * 3600e3); if(h){ r.onQP = { serial:h.serial, at:h.order_date }; r.sel = false; } });
         S.qpChk = (L || []).length ? '' : S.qpChk; } }catch(e){}
-      (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]) rows.unshift(r); });
+      (DF.rows || []).forEach(r => { if(!r.serial && !S.st.done[r.k]){ if(!r.cx){ r.conf = 'ok'; r.sel = true; } rows.unshift(r); } });
       // ✏️ تعديلاتك في الخانات اللي اتحفظت قبل كده + ❌ رفض QP اللي فات
       rows.forEach(r => { const e = S.st.ed && S.st.ed[r.k]; if(e){ EDF.forEach(f => { if(f in e) r[f] = e[f]; }); r.myEd = e; }
         const j = S.st.rej && S.st.rej[r.k]; if(j && !r.serial){ r.err = j.err; r.rejAt = j.at; r.sel = false; } });
@@ -22961,7 +22961,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         DF.conf[k] = { c: isCancel(e.status) || isCancel(o.status) ? 'cx' : !needC ? '' : /confirm|process|pickup|deliver|shipping/.test(st) ? 'ok' : st === 'failed' ? 'fail' : 'wait', src }; });
       if(data.length < 1000 || off > 8000) break; off += 1000; }
   }
-  const defConf = x => (DF.conf || {})[p9(x.phone)];
+  // ✅ المؤجلين كلهم اترفعوا قبل كده — واحنا مابنرفعش غير المتأكد — فهما متأكدين (مش بندوّر في EasyOrders: Bunny مثلاً مش منها)
+  const defConf = x => ({ c:'ok', src:'اترفع قبل كده' });
   // 📋 المؤجلين اللي اتبعتوا لخدمة العملاء (لسه في الشيت / رجعوا / اتلغوا) مابيظهروش في المؤجلين
   async function loadDefSheet(){ DF.inSheet = new Set(); try{ const { data } = await sb().from('urgent_orders').select('data, status').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).in('status', ['open', 'done', 'failed', 'merged']).limit(3000);
     (data || []).forEach(u => { const D = u.data || {}; if(D.restoreOf) DF.inSheet.add(String(D.restoreOf)); }); }catch(e){} }
