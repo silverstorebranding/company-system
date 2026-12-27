@@ -6342,7 +6342,7 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     undelivered: { label:'Undelivered — راجع للفرع / مستلمش',    short:'Undelivered',      color:'#b3423a', pr:'Undelivered' },
   };
   const QP_CAT_ORDER = ['pending','ofd','hold','undelivered','delivered'];
-  const PST = { busy:false, html:'' };   // 🧥 إحصائية البولار قصاد الدفايات
+  const PST = { busy:false, html:'', from:'', to:'' };   // 🧥 إحصائية البولار قصاد الدفايات
   const QP_MAP_LS = 'qp_status_map';
   const QP_MAP_DEFAULT = { '1':'pending', '2':'ofd', '3':'delivered', '4':'hold', '5':'undelivered', '6':'undelivered' };
   let qpMap = (() => { try{ return Object.assign({}, QP_MAP_DEFAULT, JSON.parse(localStorage.getItem(QP_MAP_LS)) || {}); }catch(e){ return Object.assign({}, QP_MAP_DEFAULT); } })();
@@ -7167,7 +7167,12 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
 
   /* ---------- الصفحة ---------- */
   function polarCard(){
-    return `<div class="card"><h3>🧥 بولار قصاد الدفايات — آخر 7 أيام <small style="font-weight:500;color:var(--muted)">(Kidzzly / Bunny / SETRA — من QP نفسه)</small></h3>
+    return `<div class="card"><h3>🧥 بولار قصاد الدفايات <small style="font-weight:500;color:var(--muted)">(Kidzzly / Bunny / SETRA — من QP نفسه)</small></h3>
+      ${(() => { const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+        if(!PST.from){ PST.from = d(new Date(Date.now() - 6 * 864e5)); PST.to = d(new Date()); }
+        return `<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;margin-inline-end:10px">📅 من <input type="date" value="${PST.from}" onchange="QP.polarDate('from',this.value)" style="padding:6px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
+          لـ <input type="date" value="${PST.to}" onchange="QP.polarDate('to',this.value)" style="padding:6px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit">
+          <button class="mockbtn" style="padding:5px 10px" onclick="QP.polarDate('day',0)">النهارده</button><button class="mockbtn" style="padding:5px 10px" onclick="QP.polarDate('day',1)">امبارح</button><button class="mockbtn" style="padding:5px 10px" onclick="QP.polarDate('week')">آخر 7 أيام</button></span>`; })()}
       <button class="mockbtn" onclick="QP.polarStats()" ${PST.busy ? 'disabled' : ''}>${PST.busy ? '⏳ بيجيب من QP...' : '📊 احسب'}</button>
       <div id="qpPolar" style="margin-top:10px">${PST.html || ''}</div></div>`;
   }
@@ -7378,7 +7383,8 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
     PST.busy = true; qpRerender();
     try{
       const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
-      const L = await window.QP.api.fetchRange(d(new Date(Date.now() - 6 * 864e5)), d(new Date()));
+      const F = PST.from || d(new Date(Date.now() - 6 * 864e5)), Tt = PST.to || d(new Date());
+      const L = (await window.QP.api.fetchRange(F, Tt)).filter(o => { const x = o.order_date ? d(new Date(o.order_date)) : ''; return !x || (x >= F && x <= Tt); });
       const BR = { kidzzly:'🧸 Kidzzly', bunny:'🐰 Bunny', setra:'🌿 SETRA' }, isPol = t => /بولار|polar/i.test(t);
       const brOf = o => { const n = String(o.notes || ''); let b = typeof prGetBrand === 'function' ? prGetBrand(n) : ''; if(!BR[b]){ b = /kid/i.test(n) ? 'kidzzly' : /bunny/i.test(n) ? 'bunny' : /setra/i.test(n) ? 'setra' : ''; } return b; };
       const T = {}, mk = () => ({ n:0, pcs:0, del:0, und:0, way:0, pend:0 });
@@ -7392,15 +7398,20 @@ table.pr tr.cmp-sel td{background:var(--slate-l);font-weight:700}
       const row = (lbl, x, bold) => x ? `<tr style="${bold ? 'font-weight:800;background:#fafafa' : ''}"><td style="${td};text-align:start">${lbl}</td><td style="${td}">${x.n}</td><td style="${td}">${x.pcs}</td><td style="${td};color:#276749;font-weight:700">${x.del}</td><td style="${td};color:#b3423a">${x.und}</td><td style="${td};color:#9a6b14">${x.way}</td><td style="${td}">${x.pend}</td>
         <td style="${td};font-weight:800;color:#276749">${pc(x.del, x.del + x.und)}</td><td style="${td}">${pc(x.del, x.n)}</td></tr>` : '';
       const typs = [['بولار', '🧥 بولار بس'], ['دفاية', '🧸 دفايات بس'], ['مختلط', '🔀 بولار + دفايات']];
-      PST.html = `<p style="margin:0 0 8px">📦 القطع اللي خرجت: <b>🧥 ${pP} قطعة بولار</b> · <b>🧸 ${pD} قطعة دفاية</b> — من ${d(new Date(Date.now() - 6 * 864e5))} لـ ${d(new Date())}</p>
+      PST.html = `<p style="margin:0 0 8px">📦 القطع اللي خرجت: <b>🧥 ${pP} قطعة بولار</b> · <b>🧸 ${pD} قطعة دفاية</b> — ${F === Tt ? 'يوم ' + F : 'من ' + F + ' لـ ' + Tt}</p>
         <div class="tablewrap"><table class="pr" style="min-width:760px"><tr><th style="text-align:start">النوع</th><th>أوردرات</th><th>قطع</th><th>✅ اتسلم</th><th>💔 مااتسلمش</th><th>🛵 في السكة/هولد</th><th>⏳ Pending</th><th>نسبة التسليم (من اللي خلص)</th><th>اتسلم من الكل</th></tr>
         ${typs.map(([k, l]) => row(l, T[k], true) + Object.keys(BR).map(b => row('&nbsp;&nbsp;&nbsp;' + BR[b], T[k + '|' + b])).join('')).join('')}${row('الإجمالي', T['كله'], true)}</table></div>
         <p class="none" style="margin-top:6px">"نسبة التسليم" = اتسلم ÷ (اتسلم + مااتسلمش) — الأوردرات اللي لسه في السكة مش داخلة فيها، فالأسبوع ده لسه هيتغير. البولار = أي حاجة مكتوب فيها "بولار" في الطلب.</p>`;
     }catch(e){ PST.html = '<p class="none" style="color:#b3423a">ماقدرتش أجيب من QP: ' + esc(e.message || e) + '</p>'; }
     PST.busy = false; qpRerender();
   }
+  function polarDate(k, v){ const d = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    if(k === 'day'){ PST.from = PST.to = d(new Date(Date.now() - v * 864e5)); }
+    else if(k === 'week'){ PST.from = d(new Date(Date.now() - 6 * 864e5)); PST.to = d(new Date()); }
+    else { PST[k] = v; if(PST.from > PST.to){ if(k === 'from') PST.to = v; else PST.from = v; } }
+    polarStats(); }
   window.QP = {
-    polarStats,
+    polarStats, polarDate,
     // بيستخدمه قسم الـ Squad في المطابقة
     api: {
       hasCreds: () => !!creds,
