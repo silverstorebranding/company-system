@@ -19506,17 +19506,18 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       ${S.cut ? `<small style="color:var(--muted)">الشيت متصفّر من ${esc(tm(S.cut))} — بيظهر اللي اتبعت بعدها بس</small>` : ''}</div>`;
     // 📊 ملخص النهارده: اتبعت كام · اتحلّوا ورجعوا للرفع كام · لغوا كام · لسه كام
     { const t0 = new Date(); t0.setHours(0, 0, 0, 0); const T = t0.getTime(), td = x => x && new Date(x).getTime() >= T;
-      const row = (lbl, f) => { const L = S.list.filter(f), sent = L.filter(u => td(u.created_at)).length, fix = L.filter(u => (u.status === 'done' || u.status === 'merged') && td(u.done_at)).length,
-          up = L.filter(u => u.status === 'merged' && td(u.done_at || u.created_at)).length, cx = L.filter(u => u.status === 'failed' && td(u.done_at)).length, op = L.filter(u => u.status === 'open' && afterCut(u)).length;
+      // كله عن اللي اتبعت النهارده بس — القديم اللي اتحل النهارده مابيتحسبش هنا
+      const row = (lbl, f) => { const L = S.list.filter(u => f(u) && td(u.created_at)), sent = L.length, fix = L.filter(u => u.status === 'done' || u.status === 'merged').length,
+          up = L.filter(u => u.status === 'merged').length, cx = L.filter(u => u.status === 'failed').length, op = L.filter(u => u.status === 'open').length;
         return { lbl, sent, fix, up, cx, op }; };
       const R = [row('⚠️ فيها مشاكل في البيانات', u => !isConfU(u)), row('🟠 العميل لسه ماأكدش', isConfU)];
       R.push({ lbl:'الإجمالي', ...['sent', 'fix', 'up', 'cx', 'op'].reduce((o, k) => (o[k] = R[0][k] + R[1][k], o), {}) });
       const td2 = 'padding:7px 12px;text-align:center;border-bottom:1px solid #eee';
       h += `<div style="margin:6px 0 12px;overflow-x:auto"><b style="font-size:14px">📊 ملخص النهارده</b>
         <table style="border-collapse:collapse;margin-top:6px;background:#fff;border:1px solid #e3e3e3;border-radius:10px;font-size:13.5px;min-width:620px">
-        <thead><tr style="background:#f6f7f9"><th style="${td2};text-align:start">النوع</th><th style="${td2}">📤 اتبعتلهم</th><th style="${td2}">✅ اتعدّلوا/أكّدوا ورجعوا للرفع</th><th style="${td2}">🚀 منهم اترفع</th><th style="${td2}">❌ لغوا / مانفعش</th><th style="${td2}">⏳ لسه في الشيت</th></tr></thead>
+        <thead><tr style="background:#f6f7f9"><th style="${td2};text-align:start">النوع</th><th style="${td2}">📤 اتبعتلهم</th><th style="${td2}">✅ اتعدّلوا / أكّدوا</th><th style="${td2}">🚀 اترفع منهم</th><th style="${td2}">❌ لغوا / مانفعش</th><th style="${td2}">⏳ لا يوجد رد</th></tr></thead>
         <tbody>${R.map((r, i) => `<tr style="${i === 2 ? 'font-weight:800;background:#fafafa' : ''}"><td style="${td2};text-align:start;font-weight:700">${r.lbl}</td><td style="${td2}">${r.sent}</td><td style="${td2};color:#188038;font-weight:700">${r.fix}</td><td style="${td2};color:#1a73e8">${r.up}</td><td style="${td2};color:#b3261e">${r.cx}</td><td style="${td2};color:#b06000">${r.op}</td></tr>`).join('')}</tbody></table>
-        <small style="color:var(--muted)">النهارده = من 12 بالليل · "لسه في الشيت" = كل المفتوح دلوقتي (مش النهارده بس)</small></div>`; }
+        <small style="color:var(--muted)">كله عن اللي اتبعت النهارده بس (من 12 بالليل) — القديم اللي اتحل النهارده مش محسوب هنا</small></div>`; }
     // [عنوان، عرض، مفتاح الخانة لو بتتعدّل]
     const COLS = [['', 190, 'act'], ['المشكلة', 230], ['الاسم', 150, 'name'], ['الموبايل', 125, 'phone'], ['المحافظة', 100, 'city'], ['العنوان', 300, 'address'], ['السعر', 70, 'amount'], ['الطلب', 260, 'contents'], ['ملاحظة', 170, 'note'], ['المصدر', 120], ['تاريخ الأوردر', 120], ['اتبعت', 110]];
     const LET = 'ABCDEFGHIJKLMNOP';
