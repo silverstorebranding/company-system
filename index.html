@@ -18336,6 +18336,9 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
         return `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
           <div style="position:relative;width:210px;height:210px;border-radius:50%;background:conic-gradient(${grad});flex:none;box-shadow:0 2px 10px rgba(0,0,0,.08)">
             <div style="position:absolute;inset:48px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:30px;color:#1a3a6b">${R ? fmt(all) : '—'}</b><small style="color:#666">أوردر اترفع</small><small style="color:#888">${R ? fmt(Math.round(g('all').v)) + ' ج' : ''}</small></div></div>
+          ${(() => { const W = H.qp && H.qp.wallet; return `<div style="flex:none;min-width:170px;background:#f3f8f4;border:2px solid #2f7d55;border-radius:14px;padding:14px 16px;text-align:center">
+            <div style="font-size:14px;font-weight:800;color:#1f3d36">👛 التحصيل الإجمالي</div><div style="font-size:30px;font-weight:900;color:#2f7d55;margin:4px 0">${W != null ? fmt(W) : (H.qpErr ? '—' : H.qpAsked ? '⏳' : '<button class="hm-btn" data-hm-qp style="font-size:14px">🚚 هات الرقم</button>')}</div>
+            <div style="font-size:12px;color:#5f6368">${W != null ? 'ج — المحفظة على QP (كل الأيام)' : 'دوس 🔄 حدّث فوق'}${H.qp && H.qp.walletN != null ? '<br>' + fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div></div>`; })()}
           <div style="flex:1;min-width:260px">${R ? leg || '<p style="color:var(--muted)">مفيش أوردرات اليوم ده.</p>' : '<p style="color:var(--muted)">⏳</p>'}
             ${R && g('delivered').n ? `<div style="margin-top:8px;font-size:13.5px"><span>💰 اتحصّل: <b>${fmt(g('col').n)}</b> أوردر بـ <b>${fmt(Math.round(g('col').v))}</b> ج</span><br><span>⏳ اتسلم ولسه ماتحصّلش: <b>${fmt(g('uncol').n)}</b> أوردر بـ <b>${fmt(Math.round(g('uncol').v))}</b> ج</span></div>` : ''}</div></div>`; })()}
       <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">الأوردرات اللي اترفعت على QP في اليوم ده — وحالتها دلوقتي (من QP نفسه).</p></div>`;
@@ -18490,6 +18493,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     let h = `<div class="hm-head"><div><h1>${hi} ${esc(m.full_name || m.username || '')} 👋</h1>
       <p>${now.toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}${H.at ? ' · آخر تحديث ' + H.at.toLocaleTimeString('ar-EG', { hour:'2-digit', minute:'2-digit' }) : ''}</p></div>
       <button class="hm-btn" id="hmRefresh" ${H.loading ? 'disabled' : ''}>${H.loading ? '⏳ بيحمّل...' : '🔄 حدّث'}</button></div>`;
+    if(can('qp')) h += qpDayCard();   // 🚚 أول حاجة فوق
     if(can('ads')) h += cpaCard();
 
     // صف الأرقام السريعة
@@ -18515,7 +18519,6 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(can('accounts')){ const tot = H.acc ? H.acc.reduce((a, x) => a + (x.total || 0), 0) : null;
       k.push(`<a class="hm-kpi" href="#/accounts" style="--bc:#2f7d55"><div class="l">🏦 الفلوس في الخزنة</div><div class="n">${tot != null ? fmt(tot) + ' ج' : '⏳'}</div><div class="s">${H.acc && H.acc[0] ? esc(H.acc.map(x => x.title).join(' · ')) : ''}</div></a>`); }
     h += `<div class="hm-kpis">${k.join('')}</div>`;
-    if(can('qp')) h += qpDayCard();
     // 📢 إعلانات امبارح — مختصرة: سطر لكل ميديا باير (الصرف · الأوردرات · CPA)
     h += `<div class="hm-grid">`;
     if(can('ads')){
