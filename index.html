@@ -18180,7 +18180,7 @@ create policy "sheets: upload" on storage.objects for insert to authenticated wi
 /* ⭐ ترتيب القايمة: الأساسي فوق (Squad / رفع الأوردرات / مبيعات مباشرة / الحسابات / المخزن)
    وأي لينك تاني اتحط جنب Squad (زي EOD وتحليل المكونات) يرجع لمجموعة "العمل" */
 (function(){
-  const FAV = ['#/squad', '#/up2', '#/accounts', '#/dept/warehouse'];   // 📤 الرفع الأساسي نزل في 📂 أقسام فرعية   // 🆕 رفع الأوردرات البديل تحت رفع الأوردرات على طول
+  const FAV = ['#/home', '#/squad', '#/up2', '#/accounts', '#/dept/warehouse'];   // 📤 الرفع الأساسي نزل في 📂 أقسام فرعية   // 🆕 رفع الأوردرات البديل تحت رفع الأوردرات على طول
   // ⬇️ أقسام بتتحط في آخر القايمة تحت
   const BOTTOM = ['#/qp-delete', '#/pickup', '#/direct', '#/suppliers', '#/transfers'];
   function arrangeBottom(){
@@ -18304,6 +18304,37 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     H.today = { n:L.length, v:L.reduce((a, o) => a + (Number(o.amount) || 0), 0), top:Object.entries(by).sort((a, b) => b[1].n - a[1].n).slice(0, 6).map(([id, x]) => ({ name:names[id] || 'موظف', ...x })) };
   }
   // 📤 كام أوردر مستني الرفع من كل مصدر (بعد آخر أوردر اتاخد ومن غير اللي اترفع/اتشال)
+  /* 🚚 يوم على QP (زي أول صفحة في QP): اختار يوم — الأوردرات اللي اترفعت فيه حصلها إيه دلوقتي */
+  const QD = { day:'', busy:false, r:null, err:'' };
+  const qdYmd = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  async function qdLoad(){
+    const A = window.QP && window.QP.api; if(!A || !A.hasCreds()){ QD.err = 'سجّل دخول QP من قسم 🚚 QP على الجهاز ده.'; return draw(); }
+    if(!QD.day) QD.day = qdYmd(new Date(Date.now() - 864e5));
+    QD.busy = true; QD.err = ''; draw();
+    try{ const L = ((await (A.fetchLive || A.fetchRange)(QD.day, QD.day)) || []).filter(o => !o.order_date || qdYmd(new Date(o.order_date)) === QD.day);
+      const v = o => Number(String(o.total_amount ?? o.price ?? 0).replace(/[^\d.]/g, '')) || 0, R = { all:{ n:0, v:0 } };
+      const cat = o => (A.category ? A.category(o) : ({ '1':'pending', '2':'ofd', '3':'delivered', '4':'hold', '5':'undelivered', '6':'undelivered' })[String(o.Order_Delivery_Status ?? '').trim()]) || 'other';
+      L.forEach(o => { const c = cat(o), x = R[c] = R[c] || { n:0, v:0 }; x.n++; x.v += v(o); R.all.n++; R.all.v += v(o);
+        if(c === 'delivered'){ const k = o.Order_Collect_Status === true ? 'col' : 'uncol', y = R[k] = R[k] || { n:0, v:0 }; y.n++; y.v += v(o); } });
+      QD.r = R; }catch(e){ QD.err = 'ماقدرتش أجيب من QP: ' + (e.message || e); }
+    QD.busy = false; draw();
+  }
+  window.__hmQD = { load:qdLoad, day:d => { QD.day = d; qdLoad(); }, shift:n => { const d = new Date((QD.day || qdYmd(new Date())) + 'T12:00:00'); d.setDate(d.getDate() + n); QD.day = qdYmd(d); qdLoad(); } };
+  function qpDayCard(){
+    if(!QD.day){ QD.day = qdYmd(new Date(Date.now() - 864e5)); if(window.QP && window.QP.api && window.QP.api.hasCreds()) setTimeout(qdLoad, 50); }
+    const R = QD.r, g = k => (R && R[k]) || { n:0, v:0 }, all = g('all').n, pc = n => all ? Math.round(n / all * 100) + '%' : '';
+    const box = (l, k, c, sub) => { const x = g(k); return `<div style="background:#fff;border:1.5px solid ${c}33;border-top:4px solid ${c};border-radius:12px;padding:10px 12px"><div style="font-size:13px;color:#555;font-weight:700">${l}</div>
+      <div style="font-size:26px;font-weight:900;color:${c}">${R ? fmt(x.n) : '—'} <small style="font-size:13px;color:#888">${R ? pc(x.n) : ''}</small></div><div style="font-size:12.5px;color:#666">${R ? fmt(Math.round(x.v)) + ' ج' : ''}${sub ? ' · ' + sub : ''}</div></div>`; };
+    const lbl = QD.day ? new Date(QD.day + 'T12:00:00').toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' }) : '';
+    return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h3 style="margin:0">🚚 يوم على QP — ${esc(lbl)}</h3>
+        <button class="hm-btn" onclick="__hmQD.shift(-1)">◀ اليوم اللي قبله</button><input type="date" value="${QD.day}" onchange="__hmQD.day(this.value)" style="padding:5px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"><button class="hm-btn" onclick="__hmQD.shift(1)">اللي بعده ▶</button>
+        <button class="hm-btn" onclick="__hmQD.load()" ${QD.busy ? 'disabled' : ''}>${QD.busy ? '⏳ بيجيب...' : '🔄 حدّث'}</button></div>
+      ${QD.err ? `<p style="color:#b3261e;margin:0 0 8px">${esc(QD.err)}</p>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+        ${box('📦 اترفع اليوم ده', 'all', '#1a3a6b')}${box('✅ اتسلم', 'delivered', '#276749')}${box('💰 اتحصّل', 'col', '#2f7d55')}${box('⏳ اتسلم ولسه ماتحصّلش', 'uncol', '#b08d57')}
+        ${box('🛵 تحت التسليم', 'ofd', '#9a6b14')}${box('✋ هولد', 'hold', '#8a6d3b')}${box('💔 مااتسلمش (Undelivered)', 'undelivered', '#b3423a')}${box('🕒 Pending', 'pending', '#6b6659')}</div>
+      <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">الأوردرات اللي اترفعت على QP في اليوم ده — وحالتها دلوقتي (من QP نفسه).</p></div>`;
+  }
   async function loadPending(){
     // 🆕 من البديل (اتحسبت آخر مرة اتداس فيها "هات كل الأوردرات" أو اترفع) — مش من "وقفنا فين" بتاع الأساسي
     try{ const { data: u2 } = await sb().from('app_kv').select('value').eq('key', 'up2_pend').maybeSingle(); const v = u2 && u2.value;
@@ -18479,6 +18510,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     if(can('accounts')){ const tot = H.acc ? H.acc.reduce((a, x) => a + (x.total || 0), 0) : null;
       k.push(`<a class="hm-kpi" href="#/accounts" style="--bc:#2f7d55"><div class="l">🏦 الفلوس في الخزنة</div><div class="n">${tot != null ? fmt(tot) + ' ج' : '⏳'}</div><div class="s">${H.acc && H.acc[0] ? esc(H.acc.map(x => x.title).join(' · ')) : ''}</div></a>`); }
     h += `<div class="hm-kpis">${k.join('')}</div>`;
+    if(can('qp')) h += qpDayCard();
     // 📢 إعلانات امبارح — مختصرة: سطر لكل ميديا باير (الصرف · الأوردرات · CPA)
     h += `<div class="hm-grid">`;
     if(can('ads')){
