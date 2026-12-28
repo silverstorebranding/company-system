@@ -18330,9 +18330,14 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
         <button class="hm-btn" onclick="__hmQD.shift(-1)">◀ اليوم اللي قبله</button><input type="date" value="${QD.day}" onchange="__hmQD.day(this.value)" style="padding:5px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit"><button class="hm-btn" onclick="__hmQD.shift(1)">اللي بعده ▶</button>
         <button class="hm-btn" onclick="__hmQD.load()" ${QD.busy ? 'disabled' : ''}>${QD.busy ? '⏳ بيجيب...' : '🔄 حدّث'}</button></div>
       ${QD.err ? `<p style="color:#b3261e;margin:0 0 8px">${esc(QD.err)}</p>` : ''}
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
-        ${box('📦 اترفع اليوم ده', 'all', '#1a3a6b')}${box('✅ اتسلم', 'delivered', '#276749')}${box('💰 اتحصّل', 'col', '#2f7d55')}${box('⏳ اتسلم ولسه ماتحصّلش', 'uncol', '#b08d57')}
-        ${box('🛵 تحت التسليم', 'ofd', '#9a6b14')}${box('✋ هولد', 'hold', '#8a6d3b')}${box('💔 مااتسلمش (Undelivered)', 'undelivered', '#b3423a')}${box('🕒 Pending', 'pending', '#6b6659')}</div>
+      ${(() => { const P = [['delivered', '✅ اتسلم', '#5b6ee1'], ['ofd', '🛵 تحت التسليم', '#7cc47f'], ['hold', '✋ هولد', '#3f8f4a'], ['undelivered', '💔 مااتسلمش', '#6b6f80'], ['pending', '🕒 Pending', '#f4b740'], ['other', '❔ تاني', '#c9a0dc']].filter(([k]) => g(k).n);
+        let acc = 0; const grad = all ? P.map(([k, , c]) => { const a = acc, b = acc += g(k).n / all * 100; return `${c} ${a}% ${b}%`; }).join(',') : '#eee 0 100%';
+        const leg = P.map(([k, l, c]) => `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #f1f1f1"><span style="width:14px;height:14px;border-radius:50%;background:${c};flex:none"></span><b style="min-width:120px">${l}</b><b style="font-size:17px;color:${c}">${fmt(g(k).n)}</b><span style="color:#888">${pc(g(k).n)}</span><span style="color:#666;margin-inline-start:auto">${fmt(Math.round(g(k).v))} ج</span></div>`).join('');
+        return `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+          <div style="position:relative;width:210px;height:210px;border-radius:50%;background:conic-gradient(${grad});flex:none;box-shadow:0 2px 10px rgba(0,0,0,.08)">
+            <div style="position:absolute;inset:48px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><b style="font-size:30px;color:#1a3a6b">${R ? fmt(all) : '—'}</b><small style="color:#666">أوردر اترفع</small><small style="color:#888">${R ? fmt(Math.round(g('all').v)) + ' ج' : ''}</small></div></div>
+          <div style="flex:1;min-width:260px">${R ? leg || '<p style="color:var(--muted)">مفيش أوردرات اليوم ده.</p>' : '<p style="color:var(--muted)">⏳</p>'}
+            ${R && g('delivered').n ? `<div style="margin-top:8px;font-size:13.5px"><span>💰 اتحصّل: <b>${fmt(g('col').n)}</b> أوردر بـ <b>${fmt(Math.round(g('col').v))}</b> ج</span><br><span>⏳ اتسلم ولسه ماتحصّلش: <b>${fmt(g('uncol').n)}</b> أوردر بـ <b>${fmt(Math.round(g('uncol').v))}</b> ج</span></div>` : ''}</div></div>`; })()}
       <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">الأوردرات اللي اترفعت على QP في اليوم ده — وحالتها دلوقتي (من QP نفسه).</p></div>`;
   }
   async function loadPending(){
