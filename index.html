@@ -23004,6 +23004,17 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const rd = L.filter(ready); rd.forEach(r => { const g = String(r.grp || r.src || '—').replace(/ — .*$/, ''); by[g] = (by[g] || 0) + 1; });
     const v = { at:new Date().toISOString(), ready:rd.length, wait:L.filter(r => r.conf === 'wait' || r.conf === 'fail').length, prob:L.filter(isProb).length, total:L.length, by, from:S.st && S.st.from };
     sb().from('app_kv').upsert({ key:'up2_pend', value:v, updated_at:v.at, updated_by_name: me().full_name || me().username || '' }).then(() => {}, () => {}); }catch(e){} }
+  // 🧮 تقسيمة المرفوع: Kidzzly / Bunny / باقي البراندات — وكام قطعة بولار وكام دفاية
+  function brk(orders){
+    const G = { kid:{ l:'🧸 Kidzzly', n:0, v:0, pol:0, daf:0 }, bun:{ l:'🐰 Bunny', n:0, v:0, pol:0, daf:0 }, oth:{ l:'🏷️ باقي البراندات', n:0, v:0, by:{} } };
+    (orders || []).forEach(o => { const nt = String(o.notes || '').toLowerCase(), c = String(o.contents || ''), k = /kid/.test(nt) ? 'kid' : /bunny/.test(nt) ? 'bun' : 'oth', x = G[k];
+      x.n++; x.v += Number(o.amount) || 0;
+      if(k === 'oth'){ const b = String(o.notes || '—').split(/[\s\/|]/)[0] || '—'; x.by[b] = (x.by[b] || 0) + 1; return; }
+      let n = window.piecesTag ? window.piecesTag(c) : 0; if(!(n > 0) && typeof window.prPiecesSmart === 'function') try{ n = window.prPiecesSmart(c, o.amount, k === 'kid' ? 'kidzzly' : 'bunny'); }catch(e){}
+      n = n > 0 ? n : 1; const pl = /بولار|polar/i.test(c) ? (typeof window.prPolarPcs === 'function' ? window.prPolarPcs(c, n) : n) : 0; x.pol += pl; x.daf += n - pl; });
+    const f = n => Number(n || 0).toLocaleString('ar-EG'), seg = x => x.n ? `<span style="white-space:nowrap"><b>${x.l} ${f(x.n)}</b> أوردر (${f(Math.round(x.v))} ج)${x.pol != null ? ` — 🧥 ${f(x.pol)} بولار · 🧸 ${f(x.daf)} دفاية` : ''}${x.by ? ' — ' + Object.entries(x.by).sort((a, b) => b[1] - a[1]).map(([b, n]) => esc(b) + ' ' + f(n)).join('، ') : ''}</span>` : '';
+    return { G, html:[G.kid, G.bun, G.oth].map(seg).filter(Boolean).join(' &nbsp;|&nbsp; '), text:[G.kid, G.bun, G.oth].filter(x => x.n).map(x => `${x.l} ${x.n}${x.pol != null ? ` (🧥 ${x.pol} بولار · 🧸 ${x.daf} دفاية)` : ''}`).join(' · ') };
+  }
   async function upload(onlyOk, only){
     if(S.sending) return; const L = only ? only.filter(r => !r.serial && !r.cx && !blocking(problems(r)).length) : (S.rows || []).filter(r => ready(r) && (!onlyOk || okConf(r)));
     if(!L.length){ if(only){ S.msg = '⚠️ صلّح المشكلة اللي مكتوبة جنب الأوردر الأول.'; S.err = true; draw(); } return; }
@@ -23033,7 +23044,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
       const list = [entry].concat(old).filter((x, i) => i < 40 || new Date(x.at).getTime() >= from).slice(0, 400);
       await sb().from('app_kv').upsert({ key:'up_history', value:{ list }, updated_at:new Date().toISOString(), updated_by_name:by }); H.list = list; }catch(e){} }
     saveSum();
-    S.sending = false; S.prog = ''; S.msg = bad ? `⚠️ اترفع ${ok} و QP رفض ${bad} — دوس "❌ QP رفض" فوق تشوفهم ومشاكلهم.` : `✅ اترفع ${ok} أوردر على QP.`; if(bad) S.onlyRej = true; S.err = !!bad; draw();
+    S.sending = false; S.prog = ''; S.msg = (bad ? `⚠️ اترفع ${ok} و QP رفض ${bad} — دوس "❌ QP رفض" فوق تشوفهم ومشاكلهم.` : `✅ اترفع ${ok} أوردر على QP.`) + (ok ? '\n🧮 ' + brk(L.filter(r => r.serial).map(r => ({ notes:r.notes, contents:r.contents, amount:Number(digits(r.amount)) || 0 }))).text : ''); if(bad) S.onlyRej = true; S.err = !!bad; draw();
   }
 
   // 🔁 الموبايل المتكرر: كل الأوردرات اللي ليها نفس الموبايل بتتجمع تحت بعض في مجموعة لوحدها (بعد ✏️ و ⏸️ على طول)
@@ -23428,7 +23439,8 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         const came = live && up != null ? live.length + up : null, d = v => v == null ? '—' : v;
         const chip = (l, v, c) => `<span style="display:inline-flex;align-items:baseline;gap:5px;background:#fff;border:1.5px solid ${c}33;border-radius:999px;padding:3px 12px;font-size:12.5px;color:#555">${l} <b style="font-size:15px;color:${c}">${d(v)}</b></span>`;
         return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px" title="النهارده بس (من 12 بالليل) — جه = اللي جه النهارده ولسه ماترفعش + اللي اترفع النهارده · بيتحدّث لما تدوس 📦 هات كل الأوردرات"><b style="font-size:12.5px;color:#5f6368;align-self:center">📅 النهارده:</b>
-          ${chip('📥 جه', came, '#1a73e8')}${chip('🚀 اترفع', up, '#2f7d55')}${chip('🟠 ماأكدش', wt, '#b06000')}${chip('🔴 اتكنسل', cx, '#a50e0e')}</div>`; })()}
+          ${chip('📥 جه', came, '#1a73e8')}${chip('🚀 اترفع', up, '#2f7d55')}${chip('🟠 ماأكدش', wt, '#b06000')}${chip('🔴 اتكنسل', cx, '#a50e0e')}</div>${(() => { if(H.list === null){ H.list = undefined; loadHist(); } const OL = [].concat(...(H.list || []).filter(e => new Date(e.at).getTime() >= f0).map(e => e.orders || []));
+            if(!OL.length) return ''; const B = brk(OL); return `<div style="font-size:12.5px;color:#444;margin:-2px 0 10px;line-height:1.9">🚀 <b>اترفع النهارده (${OL.length}):</b> ${B.html}</div>`; })()}`; })()}
       ${(() => { qpToday(); const Q = S.qpT || {}, v = Q.n == null ? (Q.err ? '؟' : '⏳') : Q.n;
         return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="كل الأوردرات اللي حالتها Pending على QP دلوقتي (آخر 60 يوم) — من QP نفسه، بيتحدث كل 3 دقايق">
           <span style="font-size:34px;font-weight:900;color:#2f7d55;min-width:44px;text-align:center">${v}</span>
