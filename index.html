@@ -23006,14 +23006,14 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     sb().from('app_kv').upsert({ key:'up2_pend', value:v, updated_at:v.at, updated_by_name: me().full_name || me().username || '' }).then(() => {}, () => {}); }catch(e){} }
   // 🧮 تقسيمة المرفوع: Kidzzly / Bunny / باقي البراندات — وكام قطعة بولار وكام دفاية
   function brk(orders){
-    const G = { kid:{ l:'🧸 Kidzzly', n:0, v:0, pol:0, daf:0 }, bun:{ l:'🐰 Bunny', n:0, v:0, pol:0, daf:0 }, oth:{ l:'🏷️ باقي البراندات', n:0, v:0, by:{} } };
+    const G = { kid:{ l:'🧸 Kidzzly', n:0, v:0, pol:0, daf:0, oP:0, oD:0, oM:0 }, bun:{ l:'🐰 Bunny', n:0, v:0, pol:0, daf:0, oP:0, oD:0, oM:0 }, oth:{ l:'🏷️ باقي البراندات', n:0, v:0, by:{} } };
     (orders || []).forEach(o => { const nt = String(o.notes || '').toLowerCase(), c = String(o.contents || ''), k = /kid/.test(nt) ? 'kid' : /bunny/.test(nt) ? 'bun' : 'oth', x = G[k];
       x.n++; x.v += Number(o.amount) || 0;
       if(k === 'oth'){ const b = String(o.notes || '—').split(/[\s\/|]/)[0] || '—'; x.by[b] = (x.by[b] || 0) + 1; return; }
       let n = window.piecesTag ? window.piecesTag(c) : 0; if(!(n > 0) && typeof window.prPiecesSmart === 'function') try{ n = window.prPiecesSmart(c, o.amount, k === 'kid' ? 'kidzzly' : 'bunny'); }catch(e){}
-      n = n > 0 ? n : 1; const pl = /بولار|polar/i.test(c) ? (typeof window.prPolarPcs === 'function' ? window.prPolarPcs(c, n) : n) : 0; x.pol += pl; x.daf += n - pl; });
-    const f = n => Number(n || 0).toLocaleString('ar-EG'), seg = x => x.n ? `<span style="white-space:nowrap"><b>${x.l} ${f(x.n)}</b> أوردر (${f(Math.round(x.v))} ج)${x.pol != null ? ` — 🧥 ${f(x.pol)} بولار · 🧸 ${f(x.daf)} دفاية` : ''}${x.by ? ' — ' + Object.entries(x.by).sort((a, b) => b[1] - a[1]).map(([b, n]) => esc(b) + ' ' + f(n)).join('، ') : ''}</span>` : '';
-    return { G, html:[G.kid, G.bun, G.oth].map(seg).filter(Boolean).join(' &nbsp;|&nbsp; '), text:[G.kid, G.bun, G.oth].filter(x => x.n).map(x => `${x.l} ${x.n}${x.pol != null ? ` (🧥 ${x.pol} بولار · 🧸 ${x.daf} دفاية)` : ''}`).join(' · ') };
+      n = n > 0 ? n : 1; const pl = /بولار|polar/i.test(c) ? (typeof window.prPolarPcs === 'function' ? window.prPolarPcs(c, n) : n) : 0; x.pol += pl; x.daf += n - pl; if(!pl) x.oD++; else if(pl >= n) x.oP++; else x.oM++; });
+    const f = n => Number(n || 0).toLocaleString('ar-EG'), seg = x => x.n ? `<span style="white-space:nowrap"><b>${x.l} ${f(x.n)}</b> أوردر (${f(Math.round(x.v))} ج)${x.pol != null ? ` — 🧥 بولار ${f(x.oP)} أوردر (${f(x.pol - 0)} قطعة) · 🧸 دفاية ${f(x.oD)} أوردر (${f(x.daf)} قطعة)${x.oM ? ` · 🔀 الاتنين ${f(x.oM)} أوردر` : ''}` : ''}${x.by ? ' — ' + Object.entries(x.by).sort((a, b) => b[1] - a[1]).map(([b, n]) => esc(b) + ' ' + f(n)).join('، ') : ''}</span>` : '';
+    return { G, html:[G.kid, G.bun, G.oth].map(seg).filter(Boolean).join(' &nbsp;|&nbsp; '), text:[G.kid, G.bun, G.oth].filter(x => x.n).map(x => `${x.l} ${x.n}${x.pol != null ? ` (🧥 بولار ${x.oP} أوردر/${x.pol} قطعة · 🧸 دفاية ${x.oD} أوردر/${x.daf} قطعة${x.oM ? ` · 🔀 الاتنين ${x.oM}` : ''})` : ''}`).join(' · ') };
   }
   async function upload(onlyOk, only){
     if(S.sending) return; const L = only ? only.filter(r => !r.serial && !r.cx && !blocking(problems(r)).length) : (S.rows || []).filter(r => ready(r) && (!onlyOk || okConf(r)));
