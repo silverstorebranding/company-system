@@ -23439,8 +23439,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         const came = live && up != null ? live.length + up : null, d = v => v == null ? '—' : v;
         const chip = (l, v, c) => `<span style="display:inline-flex;align-items:baseline;gap:5px;background:#fff;border:1.5px solid ${c}33;border-radius:999px;padding:3px 12px;font-size:12.5px;color:#555">${l} <b style="font-size:15px;color:${c}">${d(v)}</b></span>`;
         return `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px" title="النهارده بس (من 12 بالليل) — جه = اللي جه النهارده ولسه ماترفعش + اللي اترفع النهارده · بيتحدّث لما تدوس 📦 هات كل الأوردرات"><b style="font-size:12.5px;color:#5f6368;align-self:center">📅 النهارده:</b>
-          ${chip('📥 جه', came, '#1a73e8')}${chip('🚀 اترفع', up, '#2f7d55')}${chip('🟠 ماأكدش', wt, '#b06000')}${chip('🔴 اتكنسل', cx, '#a50e0e')}</div>${(() => { if(H.list === null){ H.list = undefined; loadHist(); } const OL = [].concat(...(H.list || []).filter(e => new Date(e.at).getTime() >= f0).map(e => e.orders || []));
-            if(!OL.length) return ''; const B = brk(OL); return `<div style="font-size:12.5px;color:#444;margin:-2px 0 10px;line-height:1.9">🚀 <b>اترفع النهارده (${OL.length}):</b> ${B.html}</div>`; })()}`; })()}
+          ${chip('📥 جه', came, '#1a73e8')}${chip('🚀 اترفع', up, '#2f7d55')}${chip('🟠 ماأكدش', wt, '#b06000')}${chip('🔴 اتكنسل', cx, '#a50e0e')}</div>`; })()}
       ${(() => { qpToday(); const Q = S.qpT || {}, v = Q.n == null ? (Q.err ? '؟' : '⏳') : Q.n;
         return `<div style="display:flex;align-items:center;gap:14px;background:#e8f5ee;border:2px solid #2f7d55;border-radius:14px;padding:12px 18px;margin:0 0 12px" title="كل الأوردرات اللي حالتها Pending على QP دلوقتي (آخر 60 يوم) — من QP نفسه، بيتحدث كل 3 دقايق">
           <span style="font-size:34px;font-weight:900;color:#2f7d55;min-width:44px;text-align:center">${v}</span>
@@ -23464,6 +23463,11 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     if(!R) return h + (S.busy ? '' : '<p style="color:var(--muted)">دوس "📦 هات كل الأوردرات".</p>');
     const nBad = R.filter(r => !r.serial && r.sel && blocking(problems(r)).length).length, nUp = R.filter(r => r.serial).length;
     h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;margin:4px 0 8px;align-items:center"><b>📥 ${R.length} أوردر</b><b style="color:#188038">✅ جاهز ${nReady}</b><b style="color:#a50e0e">⚠️ فيه مشكلة ${nBad}</b>${nUp ? `<b style="color:#1a73e8">🚀 اترفع ${nUp}</b>` : ''}<span style="color:#ccc">|</span>${['ok', 'wait', 'fail', 'cx'].map(c => { const n = R.filter(r => r.conf === c && !r.serial).length; return n ? `<b style="color:${CONF[c][1]}">${CONF[c][0]} ${n}</b>` : ''; }).join(' ')}
+      ${(() => { const RD = R.filter(ready), t0 = new Date(); t0.setHours(0, 0, 0, 0); if(H.list === null){ H.list = undefined; loadHist(); }
+          const OL = [].concat(...(H.list || []).filter(e => new Date(e.at).getTime() >= t0.getTime()).map(e => e.orders || [])), m = r => ({ notes:r.notes, contents:r.contents, amount:Number(digits(r.amount)) || 0 });
+          return `<div style="flex-basis:100%;font-size:13px;color:#333;line-height:2;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:10px;padding:6px 12px">
+            ${RD.length ? `<div>🧮 <b>الجاهز للرفع (${RD.length}):</b> ${brk(RD.map(m)).html}</div>` : ''}
+            ${OL.length ? `<div>🚀 <b>اترفع النهارده (${OL.length}):</b> ${brk(OL).html}</div>` : ''}</div>`; })()}
       ${nQP ? `<label style="cursor:pointer"><input type="checkbox" id="u2HideQP" ${S.hideQP ? 'checked' : ''}> اخفي اللي اترفع/اتاخد قبل كده — 🚚 على QP أو 📍 الأساسي خده (${nQP})</label>` : ''}</div>`;
     if(!V.length) return h + '<div class="card"><p style="margin:0;color:var(--muted)">مفيش أوردرات 👌</p></div>';
     const LET = 'ABCDEFGHIJKLMNOP';
