@@ -22817,10 +22817,32 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const norm = s => String(s || '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ًٌٍَُِّْـ]/g, '').toLowerCase().trim();
   async function cities(){ if(S.cities) return S.cities; const j = await qp('cities');
     return S.cities = (Array.isArray(j) ? j : (j && (j.results || j.data)) || []).map(c => String(c.name || c.city || '').trim()).filter(Boolean); }
+  // 🏙️ أسماء بالإنجليزي + مناطق معروفة → المحافظة (لو اسم مدينة QP مش مكتوب في العنوان بالظبط)
+  const CITY_ALIAS = [[/cairo|القاهر|مدينه نصر|مصر الجديد|التجمع|المعادي|حلوان|الرحاب|مدينتي|الشروق|المقطم|عين شمس|شبرا مصر|الزيتون|المطريه|المرج|الماظه|الزمالك|وسط البلد|العباسيه|حدائق القبه|دار السلام|المعصره|البساتين|القطاميه|العاشر من رمضان/, 'قاهره'],
+    [/giza|الجيز|الهرم|فيصل|اكتوبر|october|الشيخ زايد|زايد|الدقي|المهندسين|العجوزه|امبابه|بولاق الدكرور|الوراق|حدائق الاهرام|العمرانيه|الطالبيه|البدرشين|العياط|الحوامديه|ابو النمرس|كرداسه/, 'جيزه'],
+    [/alex|اسكندر|الاسكندر|سيدي بشر|العجمي|ميامي|سموحه|المنتزه|برج العرب|العامريه|المندره|محرم بك/, 'اسكندريه'],
+    [/qalyub|قليوب|شبرا الخيمه|بنها|العبور|الخانكه|الخصوص|القناطر|طوخ|كفر شكر|شبين القناطر/, 'قليوبيه'],
+    [/sharq|شرقي|الزقازيق|بلبيس|منيا القمح|ابو حماد|فاقوس|ههيا|ديرب نجم|كفر صقر|ابو كبير/, 'شرقيه'],
+    [/dakahl|دقهلي|المنصوره|ميت غمر|طلخا|السنبلاوين|دكرنس|المنزله|بلقاس|شربين/, 'دقهليه'],
+    [/gharb|غربي|طنطا|المحله|كفر الزيات|زفتى|السنطه|سمنود|بسيون|قطور/, 'غربيه'],
+    [/menof|منوفي|شبين الكوم|منوف|السادات|اشمون|قويسنا|الباجور|بركه السبع|الشهداء/, 'منوفيه'],
+    [/behera|beheira|بحير|دمنهور|كفر الدوار|رشيد|ادكو|ابو حمص|كوم حماده|ايتاي البارود|وادي النطرون/, 'بحيره'],
+    [/kafr|كفر الشيخ|دسوق|مطوبس|سيدي سالم|الحامول/, 'كفر الشيخ'],
+    [/damiet|دمياط|راس البر|فارسكور|الزرقا|كفر سعد/, 'دمياط'], [/port ?said|بورسعيد|بور سعيد|بورفؤاد/, 'بورسعيد'],
+    [/ismail|اسماعيلي|الاسماعيلي|فايد|القنطره|التل الكبير/, 'اسماعيليه'], [/suez|السويس/, 'سويس'],
+    [/fayoum|faiyum|فيوم|الفيوم/, 'فيوم'], [/beni ?suef|بني سويف/, 'بني سويف'], [/minya|المنيا|منيا|ملوي|مغاغه|سمالوط|بني مزار/, 'منيا'],
+    [/assiut|asyut|اسيوط|أسيوط/, 'اسيوط'], [/sohag|سوهاج/, 'سوهاج'], [/qena|(^|[\s\-،,])قنا($|[\s\-،,])/, 'قنا'], [/luxor|الاقصر|اقصر/, 'اقصر'], [/aswan|اسوان/, 'اسوان'],
+    [/red sea|hurghada|البحر الاحمر|الغردقه|الغردقة|سفاجا|القصير|مرسي علم/, 'بحر الاحمر'], [/matrouh|مطروح|العلمين|مرسي مطروح/, 'مطروح'],
+    [/south sinai|شرم|دهب|طور سيناء|جنوب سيناء/, 'جنوب سيناء'], [/north sinai|العريش|شمال سيناء/, 'شمال سيناء'], [/new valley|الوادي الجديد|الخارجه/, 'الوادي الجديد']];
   function guessCity(text){
     if(!S.cities) return ''; const t = ' ' + norm(text).split(/[\s,،\-\/]+/).map(w => w.replace(/^ال/, '')).join(' ') + ' '; let best = '';
     S.cities.forEach(c => { const n = norm(c).split(/\s+/).map(w => w.replace(/^ال/, '')).join(' '); if(n && t.includes(' ' + n + ' ') && n.length > norm(best).length) best = c; });
-    return best;
+    if(best) return best;
+    // مالقيناش اسم مدينة QP في العنوان → بنشوف المنطقة / الاسم الإنجليزي ونجيب محافظتها من مدن QP
+    const raw = norm(text);
+    for(const [re, gov] of CITY_ALIAS){ if(!re.test(raw)) continue; const g = norm(gov).split(/\s+/).map(w => w.replace(/^ال/, '')).join(' ');
+      const hit = S.cities.find(c => norm(c).split(/\s+/).map(w => w.replace(/^ال/, '')).join(' ') === g) || S.cities.find(c => norm(c).replace(/^ال/, '').includes(g)); if(hit) return hit; }
+    return '';
   }
 
   /* ---------- الحالة المحفوظة ---------- */
@@ -22979,7 +23001,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
   const okConf = r => (r.conf === 'ok' || !r.conf) && !r.cx;
   // 🏠 ملخص البديل للرئيسية (📤 مستنية الرفع) — بيتحفظ بعد كل "هات كل الأوردرات" وكل رفعة
   function saveSum(){ try{ const L = (S.rows || []).filter(r => !r.serial && !r.cx && !r.taken && !r.onQP && !r.dupOf), by = {};
-    const rd = L.filter(r => ready(r) && okConf(r)); rd.forEach(r => { const g = String(r.grp || r.src || '—').replace(/ — .*$/, ''); by[g] = (by[g] || 0) + 1; });
+    const rd = L.filter(ready); rd.forEach(r => { const g = String(r.grp || r.src || '—').replace(/ — .*$/, ''); by[g] = (by[g] || 0) + 1; });
     const v = { at:new Date().toISOString(), ready:rd.length, wait:L.filter(r => r.conf === 'wait' || r.conf === 'fail').length, prob:L.filter(isProb).length, total:L.length, by, from:S.st && S.st.from };
     sb().from('app_kv').upsert({ key:'up2_pend', value:v, updated_at:v.at, updated_by_name: me().full_name || me().username || '' }).then(() => {}, () => {}); }catch(e){} }
   async function upload(onlyOk, only){
@@ -23420,7 +23442,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
         <a class="kd-btn" href="#/qp-delete" style="background:#fff;color:#1a3a6b;border-color:#9db4d8;font-size:15px;padding:10px 16px;text-decoration:none">📷 البوالص</a>
         <button class="kd-btn" id="u2Def" style="background:${DF.open ? '#b06000' : '#fff4e0'};color:${DF.open ? '#fff' : '#8a5a00'};border-color:#f0c36d;font-size:15px;padding:10px 16px">⏸️ ضم المؤجلين${(() => { if(DF.log === null){ if(!DF.ld){ DF.ld = true; Promise.all([loadDefLog(), loadDefSheet()]).then(draw).catch(() => {}); } return ' (⏳)'; }
           const n = defBatches().reduce((a, b) => a + b.list.length, 0); return ` (${n})`; })()}</button>
-        ${(() => { const n = R ? R.filter(r => ready(r) && okConf(r)).length : 0; return `<button class="kd-btn" id="u2UpOk" ${n && !S.sending && !S.busy ? '' : 'disabled'} style="background:${n ? '#188038' : '#9aa'};color:#fff;border-color:transparent;font-size:15px;padding:10px 16px" title="بيرفع اللي عليه ☑ وجاهز: 🟢 أكّد + اللي مش محتاج تأكيد — ومش بيرفع 🟠 لسه ماأكدش ولا 📵 ولا 🔴 لغى">🟢 ارفع المتأكدين + اللي مش محتاج تأكيد${n ? ` (${n})` : ''}</button>`; })()}
+        ${(() => { const n = R ? R.filter(ready).length : 0; return `<button class="kd-btn" id="u2UpOk" ${n && !S.sending && !S.busy ? '' : 'disabled'} style="font-size:15px;padding:10px 16px" title="بيرفع كل اللي عليه ☑ وجاهز (من غير مشاكل) — إلا 🔴 لغى">🚀 ارفع الجاهز كله${n ? ` (${n})` : ''}</button>`; })()}
         <span style="margin-inline-start:auto;font-size:13px;color:var(--muted)">📅 من <input type="datetime-local" id="u2From" value="${S.st ? esc(new Date(new Date(S.st.from).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16)) : ''}" style="font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px"> لحد دلوقتي</span>
       </div>`;
     h += defHtml();
@@ -23465,7 +23487,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const $ = id => document.getElementById(id);
     if($('u2Fetch')) $('u2Fetch').onclick = fetchAll;
     if($('u2Up')) $('u2Up').onclick = () => upload(false);
-    if($('u2UpOk')) $('u2UpOk').onclick = () => upload(true);
+    if($('u2UpOk')) $('u2UpOk').onclick = () => upload(false);   // 🚀 الجاهز كله
     if($('u2HideQP')) $('u2HideQP').onchange = e => { S.hideQP = e.target.checked; draw(); };
     if($('u2From')) $('u2From').onchange = async e => { const v = e.target.value; if(!v) return; if(!S.st) await loadState(); S.st.from = new Date(v).toISOString(); try{ await saveState(); }catch(_){} S.rows = null; S.msg = '📅 اتغيّر تاريخ البداية — دوس هات كل الأوردرات.'; S.err = false; draw(); };
     if($('u2All')) $('u2All').onchange = e => { (S.rows || []).forEach(r => { if(!r.serial && !r.cx && !r.taken && !r.onQP) r.sel = e.target.checked; }); draw(); };
