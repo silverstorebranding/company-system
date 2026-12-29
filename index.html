@@ -27167,7 +27167,7 @@ table.cs input{height:28px}
       const q = sb().from('app_kv').select('value').eq('key', CRE_KV).maybeSingle();
       const { data, error } = await Promise.race([q, new Promise((_, rj) => setTimeout(() => rj(new Error('الاتصال اتأخر — دوسي 🔄 حمّلي تاني')), 12000))]); if(error) throw error;
       if(tok !== creTok) return;
-      C.data = fix((data && data.value) || CRE_DEF()); try{ localStorage.setItem('np_cre_cache', JSON.stringify(C.data)); }catch(e){} }
+      C.data = fix((data && data.value) || CRE_DEF()); C.loaded = true; try{ localStorage.setItem('np_cre_cache', JSON.stringify(C.data)); }catch(e){} }
     catch(e){ if(tok !== creTok) return; C.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف app_kv_creatives.sql في Supabase مرة واحدة.' : (e.message || String(e)); if(!C.data) C.data = fix(CRE_DEF()); }
     draw();
   }
@@ -27179,17 +27179,22 @@ table.cs input{height:28px}
   const askUrl = (name, cur) => { const u = prompt(`🔗 الصق لينك فولدر الدرايف بتاع "${name}":`, cur || ''); if(u === null) return null; const v = u.trim();
     if(v && !/^https?:\/\//i.test(v)){ alert('اللينك لازم يبدأ بـ https://'); return null; } return v; };
   function creView(){
-    let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختاري إيطالي أو أطفالي، ودوسي على المنتج يفتحلك فولدر الدرايف بتاعه.</p></div>`;
+    let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختاري إيطالي أو أطفالي ← اعملي فولدر باسم ← وجوّاه حطي لينك الدرايف اللي هترفعي عليه الكريتيفس.</p></div>`;
+    // 🔘 الزرارين بيظهروا على طول — حتى قبل ما الداتا تيجي
+    h += `<div class="cre-cats">${CRE_CATS.map(([k, l, c]) => `<button class="cre-cat${C.cat === k ? ' on' : ''}" style="--c:${c}" data-crecat="${k}">${l}<small>${C.data ? ar(C.data[k].length) + ' فولدر' : '…'}</small></button>`).join('')}</div>`;
     if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)} <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>`;
-    if(!C.data) return h + `<div class="card">⏳ بيحمّل... <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>`;
-    h += `<div class="cre-cats">${CRE_CATS.map(([k, l, c]) => `<button class="cre-cat${C.cat === k ? ' on' : ''}" style="--c:${c}" data-crecat="${k}">${l}<small>${ar(C.data[k].length)} منتج</small></button>`).join('')}</div>`;
     if(C.msg) h += `<div style="font-size:13px;margin:4px 0 10px">${esc(C.msg)}</div>`;
     if(!C.cat) return h + creCss;
-    const cat = CRE_CATS.find(x => x[0] === C.cat), L = C.data[C.cat];
-    h += `<div class="card"><h3 style="margin:0 0 10px">${cat[1]}</h3><div class="cre-grid">${L.map((x, i) => `<div class="cre-p" style="--c:${cat[2]}">
-        ${x.url ? `<a class="cre-go" href="${esc(x.url)}" target="_blank" rel="noopener">📁 ${esc(x.name)}</a>` : `<button class="cre-go off" data-creset="${i}">📁 ${esc(x.name)}<small>لسه مفيش لينك — دوسي تحطيه</small></button>`}
-        <div class="cre-x"><button data-creset="${i}" title="غيّري لينك الفولدر">🔗 اللينك</button><button data-creren="${i}" title="غيّري الاسم">✎</button>${me().is_admin ? `<button data-credel="${i}" title="امسحي">🗑️</button>` : ''}</div></div>`).join('')}
-      <button class="cre-add" data-creadd>➕ إضافة منتج</button></div></div>`;
+    const cat = CRE_CATS.find(x => x[0] === C.cat);
+    if(!C.data) return h + `<div class="card"><h3 style="margin:0 0 10px">${cat[1]}</h3>⏳ بيجيب الفولدرات... <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>` + creCss;
+    const L = C.data[C.cat];
+    h += `<div class="card"><h3 style="margin:0 0 10px">${cat[1]} — الفولدرات</h3><div class="cre-grid">${L.map((x, i) => `<div class="cre-p" style="--c:${cat[2]}">
+        <div class="cre-n">📁 ${esc(x.name)}</div>
+        <label class="cre-l">🔗 لينك الدرايف:</label>
+        <input class="cre-in" data-creurl="${i}" value="${esc(x.url || '')}" placeholder="الصقي لينك فولدر الدرايف هنا" dir="ltr">
+        <div class="cre-x"><button data-cresave="${i}" class="sv">💾 احفظي اللينك</button>${x.url ? `<a class="cre-open" href="${esc(x.url)}" target="_blank" rel="noopener">📂 افتحي الدرايف</a>` : ''}</div>
+        <div class="cre-x"><button data-creren="${i}" title="غيّري الاسم">✎ الاسم</button>${me().is_admin ? `<button data-credel="${i}" title="امسحي">🗑️</button>` : ''}</div></div>`).join('')}
+      <button class="cre-add" data-creadd>➕ فولدر جديد</button></div></div>`;
     return h + creCss;
   }
   const creCss = `<style>.cre-cats{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
@@ -27200,17 +27205,22 @@ table.cs input{height:28px}
     .cre-go{display:block;text-align:center;text-decoration:none;background:var(--c);color:#fff;border:none;border-radius:11px;padding:14px 8px;font-family:inherit;font-size:16.5px;font-weight:800;cursor:pointer}
     .cre-go.off{background:transparent;color:var(--c);border:2px dashed var(--c)}.cre-go small{display:block;font-size:11.5px;font-weight:600;margin-top:2px}
     .cre-x{display:flex;gap:6px;justify-content:center}.cre-x button{border:1px solid var(--border);background:transparent;border-radius:8px;padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer;color:var(--ink)}
+    .cre-n{font-size:17px;font-weight:800;color:var(--c)}.cre-l{font-size:12.5px;color:var(--muted)}
+    .cre-in{width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #cfd6df;background:#fff;border-radius:8px;font-family:inherit;font-size:13px}
+    .cre-x .sv{background:var(--c);color:#fff;border-color:transparent;font-weight:700}.cre-open{background:#1a73e8;color:#fff;border-radius:8px;padding:4px 10px;font-size:12.5px;font-weight:700;text-decoration:none}
     .cre-add{border:2px dashed var(--border);background:transparent;border-radius:14px;min-height:96px;font-family:inherit;font-size:16px;font-weight:800;cursor:pointer;color:var(--ink)}</style>`;
   function wireCre(main){
     main.querySelectorAll('[data-creload]').forEach(b => b.onclick = () => loadCre());
-    if(!C.data) return;
     main.querySelectorAll('[data-crecat]').forEach(b => b.onclick = () => { C.cat = C.cat === b.dataset.crecat ? '' : b.dataset.crecat; C.msg = ''; try{ localStorage.setItem('np_cre_cat', C.cat); }catch(e){} draw(); });
+    if(!C.data) return;
+    if(!C.loaded){ main.querySelectorAll('[data-cresave],[data-creren],[data-credel],[data-creadd]').forEach(b => b.onclick = () => alert('⏳ لحظة — لسه بيجيب آخر نسخة من السيستم، جرّبي تاني بعد ثانية.')); return; }   // مانعدّلش قبل الداتا الحقيقية
     const L = C.cat ? C.data[C.cat] : [];
-    main.querySelectorAll('[data-creset]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creset]; const u = askUrl(x.name, x.url); if(u === null) return; x.url = u; saveCre(u ? 'اتحفظ لينك ' + x.name : 'اتشال لينك ' + x.name); });
+    main.querySelectorAll('[data-cresave]').forEach(b => b.onclick = () => { const i = +b.dataset.cresave, x = L[i], inp = main.querySelector(`[data-creurl="${i}"]`), u = (inp && inp.value || '').trim();
+      if(u && !/^https?:\/\//i.test(u)){ alert('اللينك لازم يبدأ بـ https://'); return; } x.url = u; saveCre(u ? 'اتحفظ لينك ' + x.name : 'اتشال لينك ' + x.name); });
     main.querySelectorAll('[data-creren]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creren]; const n = prompt('اسم المنتج:', x.name); if(!n || !n.trim()) return; x.name = n.trim(); saveCre('اتغيّر الاسم'); });
     main.querySelectorAll('[data-credel]').forEach(b => b.onclick = () => { const i = +b.dataset.credel; if(!confirm(`تمسحي "${L[i].name}"؟`)) return; const n = L[i].name; L.splice(i, 1); saveCre('اتمسح ' + n); });
-    const ad = main.querySelector('[data-creadd]'); if(ad) ad.onclick = () => { const n = prompt('اسم المنتج الجديد:'); if(!n || !n.trim()) return; const u = askUrl(n.trim(), ''); if(u === null) return;
-      L.push({ name:n.trim(), url:u }); saveCre('اتضاف ' + n.trim()); };
+    const ad = main.querySelector('[data-creadd]'); if(ad) ad.onclick = () => { const n = prompt('اسم الفولدر الجديد:'); if(!n || !n.trim()) return;
+      L.push({ name:n.trim(), url:'' }); saveCre('اتعمل فولدر ' + n.trim() + ' — حطي جوّاه لينك الدرايف'); };
   }
   /* ✏️ تعديل لاندات: اللاندات اللي حملتها شغالة (من أدمن اللاندات) ← كل واحدة بزرار يفتح محرر جزء الطلب (الصور والأسامي والترتيب) */
   const isLands = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'landings';
