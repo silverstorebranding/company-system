@@ -27107,7 +27107,35 @@ table.cs input{height:28px}
   const prodOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'new_products')); };
   const ersalOK = () => { const m = me(); return !!(m.is_admin || somaya(m) || hasSec(m, 'ersal_focus')); };
   window.npTabs = act => { const T = [prodOK() && ['prod', '#/new-products', '🆕 رفع المنتجات الجديدة'], ersalOK() && ['ersal', '#/ersal-focus', '📨 إرسال فوكس'], prodOK() && ['photo', '#/new-products/photo', '📸 التصوير'], prodOK() && ['lands', '#/new-products/landings', '✏️ تعديل لاندات'], (prodOK() || ersalOK()) && ['cre', '#/new-products/creatives', '🎨 Creatives']].filter(Boolean);
-    return `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, h, l]) => `<a href="${h}" class="${k === act ? 'on' : ''}">${l}</a>`).join('') : ''}</div>`; };
+    const LK = npLocks(), adm = !!me().is_admin, lk = k => LK[k] && LK[k].off;
+    let h = `<div class="np-tabs"><div class="np-ttl">🛍️ المنتجات الجديدة وإرسال فوكس</div>${T.length > 1 ? T.map(([k, hr, l]) => lk(k) && !adm
+      ? `<span class="np-lk" title="${esc((LK[k].msg || 'مقفول دلوقتي'))}">🔒 ${l}</span>`
+      : `<a href="${hr}" class="${k === act ? 'on' : ''}">${lk(k) ? '🔒 ' : ''}${l}</a>`).join('') : ''}</div>`;
+    const cur = LK[act] || {};
+    // 💬 رسالة الأدمن بتبان تحت الزرار لما يكون مقفول
+    const msgs = T.filter(([k]) => lk(k) && LK[k].msg && !(k === act && !adm)).map(([k, , l]) => `<div class="np-lkmsg">🔒 <b>${l}</b>: ${esc(LK[k].msg)}</div>`).join('');
+    if(adm) h += `<div class="np-lkadm">🛡️ <b>للأدمن:</b> <label><input type="checkbox" id="npLkOff" ${cur.off ? 'checked' : ''}> 🔒 اقفلي التبويب ده (مايتدسش عليه)</label>
+        <input id="npLkMsg" value="${esc(cur.msg || '')}" placeholder="الرسالة اللي هتبان تحت الزرار للناس..."> <button id="npLkSave" data-act="${act}">💾 احفظي</button> <span id="npLkSt"></span></div>`;
+    h += msgs;
+    // اللي مش أدمن ودخل تبويب مقفول (من لينك مثلًا) ← مايشوفش المحتوى
+    if(lk(act) && !adm) h += `<div class="np-lkmsg np-lkbig">🔒 التبويب ده مقفول دلوقتي${cur.msg ? ' — ' + esc(cur.msg) : ''}</div><style>#main .np-lkbig ~ *{display:none!important}</style>`;
+    return h; };
+  // 🔒 قفل التبويبات — app_kv np_tab_locks = { prod:{ off, msg }, ersal:{...}, ... } (الأدمن بس)
+  let npLK = null, npLKAt = 0;
+  try{ npLK = JSON.parse(localStorage.getItem('np_tab_locks') || 'null'); }catch(e){}
+  function npLocks(){
+    if(Date.now() - npLKAt > 60000 && sb()){ npLKAt = Date.now();
+      sb().from('app_kv').select('value').eq('key', 'np_tab_locks').maybeSingle().then(({ data }) => { const v = (data && data.value) || {}, ch = JSON.stringify(v) !== JSON.stringify(npLK || {});
+        npLK = v; try{ localStorage.setItem('np_tab_locks', JSON.stringify(v)); }catch(e){} if(ch) window.dispatchEvent(new Event('hashchange')); }, () => {}); }
+    return npLK || {};
+  }
+  document.addEventListener('click', async e => { const b = e.target.closest && e.target.closest('#npLkSave'); if(!b) return; e.preventDefault();
+    const st = document.getElementById('npLkSt'), v = Object.assign({}, npLK || {}), k = b.dataset.act;
+    v[k] = { off: document.getElementById('npLkOff').checked, msg: document.getElementById('npLkMsg').value.trim(), by: me().full_name || me().username || '', at: new Date().toISOString() };
+    if(st) st.textContent = '⏳';
+    const { error } = await sb().from('app_kv').upsert({ key:'np_tab_locks', value:v, updated_at:new Date().toISOString(), updated_by_name: me().full_name || me().username || '' });
+    if(error){ if(st) st.textContent = '⚠️ ' + error.message; return; }
+    npLK = v; try{ localStorage.setItem('np_tab_locks', JSON.stringify(v)); }catch(e){} window.dispatchEvent(new Event('hashchange')); });
   /* 📸 التصوير: لكل يوم لينك (فولدر الصور / الدرايف) — app_kv np_photo_<YYYY-MM> = { days:{ 'YYYY-MM-DD':{ link, by, at } } } */
   const isPhoto = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'photo';
   const P = { month:cairoDay().slice(0, 7), data:null, err:'', msg:{}, edit:{} };
@@ -27343,6 +27371,12 @@ table.cs input{height:28px}
 .np-ttl{font-weight:800;font-size:13px;color:var(--muted);margin-inline-end:6px;flex-basis:100%}
 .np-tabs a{padding:9px 16px;border-radius:10px;border:1.5px solid var(--line);text-decoration:none;color:var(--ink);font-weight:700;font-size:14.5px;background:var(--panel)}
 .np-tabs a.on{background:#1f3d36;border-color:#1f3d36;color:#fff}
+.np-tabs .np-lk{padding:9px 16px;border-radius:10px;border:1.5px dashed #c9ced6;color:#9aa1ab;font-weight:700;font-size:14.5px;background:#f1f3f5;cursor:not-allowed}
+.np-lkmsg{background:#fff6e0;border:1px solid #f0d48a;color:#7a5a00;border-radius:10px;padding:8px 12px;margin:-6px 0 12px;font-size:14px}
+.np-lkbig{font-size:16px;padding:16px;text-align:center}
+.np-lkadm{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;background:#f3f6fb;border:1px dashed #b9c6da;border-radius:10px;padding:8px 10px;margin:-6px 0 12px}
+.np-lkadm #npLkMsg{flex:1;min-width:200px;padding:7px 9px;border:1.5px solid #cfd6df;border-radius:8px;font-family:inherit}
+.np-lkadm button{padding:7px 12px;border-radius:8px;border:none;background:#1f3d36;color:#fff;font-family:inherit;font-weight:700;cursor:pointer}
 .np-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:10px}
 @media(max-width:1100px){.np-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.np-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
