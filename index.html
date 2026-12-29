@@ -18311,13 +18311,37 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
     const A = window.QP && window.QP.api; if(!A || !A.hasCreds()){ QD.err = 'سجّل دخول QP من قسم 🚚 QP على الجهاز ده.'; return draw(); }
     if(!QD.day) QD.day = qdYmd(new Date(Date.now() - 864e5));
     QD.busy = true; QD.err = ''; draw();
-    try{ const L = ((await (A.fetchLive || A.fetchRange)(QD.day, QD.day)) || []).filter(o => !o.order_date || qdYmd(new Date(o.order_date)) === QD.day);
+    try{ QD.r = await qdStats(A, QD.day); }catch(e){ QD.err = 'ماقدرتش أجيب من QP: ' + (e.message || e); }
+    QD.busy = false; draw();
+    // 📅 آخر ٥ أيام قبل اليوم المختار — تحت الكارت
+    const base = QD.day; QD.hist = QD.hist || {};
+    for(let i = 1; i <= 5; i++){ if(QD.day !== base) return; const d = new Date(base + 'T12:00:00'); d.setDate(d.getDate() - i); const k = qdYmd(d);
+      if(QD.hist[k] && !QD.hist[k].err && Date.now() - QD.hist[k].at < 5 * 60e3) continue;
+      QD.hist[k] = { busy:true }; draw();
+      try{ QD.hist[k] = { r:await qdStats(A, k), at:Date.now() }; }catch(e){ QD.hist[k] = { err:e.message || String(e) }; }
+      draw(); }
+  }
+  async function qdStats(A, day){
+    { const L = ((await (A.fetchLive || A.fetchRange)(day, day)) || []).filter(o => !o.order_date || qdYmd(new Date(o.order_date)) === day);
       const v = o => Number(String(o.total_amount ?? o.price ?? 0).replace(/[^\d.]/g, '')) || 0, R = { all:{ n:0, v:0 } };
       const cat = o => (A.category ? A.category(o) : ({ '1':'pending', '2':'ofd', '3':'delivered', '4':'hold', '5':'undelivered', '6':'undelivered' })[String(o.Order_Delivery_Status ?? '').trim()]) || 'other';
       L.forEach(o => { const c = cat(o), x = R[c] = R[c] || { n:0, v:0 }; x.n++; x.v += v(o); R.all.n++; R.all.v += v(o);
         if(c === 'delivered'){ const k = o.Order_Collect_Status === true ? 'col' : 'uncol', y = R[k] = R[k] || { n:0, v:0 }; y.n++; y.v += v(o); } });
-      QD.r = R; }catch(e){ QD.err = 'ماقدرتش أجيب من QP: ' + (e.message || e); }
-    QD.busy = false; draw();
+      return R; }
+  }
+  const QD_P = [['delivered', '✅ اتسلم', '#5b6ee1'], ['ofd', '🛵 تحت التسليم', '#7cc47f'], ['hold', '✋ هولد', '#3f8f4a'], ['undelivered', '💔 مااتسلمش', '#6b6f80'], ['pending', '🕒 Pending', '#f4b740'], ['other', '❔ تاني', '#c9a0dc']];
+  function qdHist(){
+    if(!QD.day) return '';
+    const rows = [1, 2, 3, 4, 5].map(i => { const d = new Date(QD.day + 'T12:00:00'); d.setDate(d.getDate() - i); const k = qdYmd(d), H5 = (QD.hist || {})[k] || {}, R = H5.r;
+      const lbl = d.toLocaleDateString('ar-EG', { weekday:'long', day:'numeric', month:'long' });
+      const g = x => (R && R[x]) || { n:0, v:0 }, all = g('all').n, pc = n => all ? Math.round(n / all * 100) + '%' : '';
+      const bar = R && all ? `<div style="display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eee;margin:6px 0">${QD_P.filter(([x]) => g(x).n).map(([x, l, c]) => `<span title="${esc(l + ': ' + fmt(g(x).n) + ' — ' + pc(g(x).n))}" style="width:${g(x).n / all * 100}%;background:${c}"></span>`).join('')}</div>` : '';
+      const chips = R ? (all ? QD_P.filter(([x]) => g(x).n).map(([x, l, c]) => `<span style="white-space:nowrap"><b style="color:${c}">${l} ${fmt(g(x).n)}</b> <small style="color:#888">${pc(g(x).n)}</small></span>`).join(' · ')
+          + (g('delivered').n ? `<br><small style="color:#555">💰 اتحصّل ${fmt(g('col').n)} بـ ${fmt(Math.round(g('col').v))} ج · ⏳ لسه ماتحصّلش ${fmt(g('uncol').n)} بـ ${fmt(Math.round(g('uncol').v))} ج</small>` : '') : '<span style="color:var(--muted)">مفيش أوردرات اليوم ده.</span>')
+        : H5.err ? `<span style="color:#b3261e">ماقدرتش أجيب: ${esc(H5.err)}</span>` : '<span style="color:var(--muted)">⏳ بيجيب...</span>';
+      return `<div style="padding:10px 0;border-top:1px solid #eee"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="min-width:170px;cursor:pointer;color:#1a3a6b" onclick="__hmQD.day('${k}')" title="افتح اليوم ده فوق">📅 ${esc(lbl)}</b>
+        ${R ? `<b style="font-size:17px">${fmt(all)}</b> <span style="color:#666">أوردر · ${fmt(Math.round(g('all').v))} ج</span>` : ''}</div>${bar}<div style="font-size:13.5px;line-height:1.8">${chips}</div></div>`; }).join('');
+    return `<div style="margin-top:14px"><h4 style="margin:0 0 4px">📆 آخر ٥ أيام قبله</h4>${rows}</div>`;
   }
   window.__hmQD = { load:qdLoad, day:d => { QD.day = d; qdLoad(); }, shift:n => { const d = new Date((QD.day || qdYmd(new Date())) + 'T12:00:00'); d.setDate(d.getDate() + n); QD.day = qdYmd(d); qdLoad(); } };
   function qpDayCard(){
@@ -18351,7 +18375,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
             <div style="font-size:12px;color:#5f6368">${W != null ? 'ج — المحفظة على QP (كل الأيام)' : 'دوس 🔄 حدّث فوق'}${H.qp && H.qp.walletN != null ? '<br>' + fmt(H.qp.walletN) + ' أوردر اتسلم ولسه ماتحصّلش' : ''}</div></div>`; })()}
           <div style="flex:1;min-width:260px">${R ? leg || '<p style="color:var(--muted)">مفيش أوردرات اليوم ده.</p>' : '<p style="color:var(--muted)">⏳</p>'}
             ${R && g('delivered').n ? `<div style="margin-top:8px;font-size:13.5px"><span>💰 اتحصّل: <b>${fmt(g('col').n)}</b> أوردر بـ <b>${fmt(Math.round(g('col').v))}</b> ج</span><br><span>⏳ اتسلم ولسه ماتحصّلش: <b>${fmt(g('uncol').n)}</b> أوردر بـ <b>${fmt(Math.round(g('uncol').v))}</b> ج</span></div>` : ''}</div></div>`; })()}
-      <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">الأوردرات اللي اترفعت على QP في اليوم ده — وحالتها دلوقتي (من QP نفسه).</p></div>`;
+      <p style="margin:8px 0 0;font-size:12.5px;color:var(--muted)">الأوردرات اللي اترفعت على QP في اليوم ده — وحالتها دلوقتي (من QP نفسه).</p>${qdHist()}</div>`;
   }
   async function loadPending(){
     // 🆕 من البديل (اتحسبت آخر مرة اتداس فيها "هات كل الأوردرات" أو اترفع) — مش من "وقفنا فين" بتاع الأساسي
