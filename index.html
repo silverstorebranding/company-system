@@ -27157,11 +27157,18 @@ table.cs input{height:28px}
   const CRE_DEF = () => ({ italy:[{ name:'طقم فص', url:'' }, { name:'طقم محبس', url:'' }, { name:'طقم ضهر حيه', url:'' }], kids:[] });
   const C = { data:null, err:'', msg:'', cat:'' };
   try{ C.cat = localStorage.getItem('np_cre_cat') || ''; }catch(e){}
+  // ⚡ بيعرض آخر نسخة محفوظة على الجهاز على طول، ويجيب الجديد في الخلفية — ومهلة 12 ثانية بدل ما يفضل يحمّل للأبد
+  try{ const c = JSON.parse(localStorage.getItem('np_cre_cache') || 'null'); if(c && typeof c === 'object') C.data = c; }catch(e){}
+  let creTok = 0;
   async function loadCre(){
-    C.err = ''; C.data = null; draw();
-    try{ const { data, error } = await sb().from('app_kv').select('value').eq('key', CRE_KV).maybeSingle(); if(error) throw error;
-      C.data = (data && data.value) || CRE_DEF(); CRE_CATS.forEach(([k]) => { if(!Array.isArray(C.data[k])) C.data[k] = []; }); }
-    catch(e){ C.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف app_kv_creatives.sql في Supabase مرة واحدة.' : (e.message || String(e)); C.data = CRE_DEF(); }
+    const tok = ++creTok; C.err = ''; draw();
+    const fix = d => { CRE_CATS.forEach(([k]) => { if(!Array.isArray(d[k])) d[k] = []; }); return d; };
+    try{ if(!sb()) throw new Error('لسه بيتصل بالسيستم — دوسي 🔄 حمّلي تاني');
+      const q = sb().from('app_kv').select('value').eq('key', CRE_KV).maybeSingle();
+      const { data, error } = await Promise.race([q, new Promise((_, rj) => setTimeout(() => rj(new Error('الاتصال اتأخر — دوسي 🔄 حمّلي تاني')), 12000))]); if(error) throw error;
+      if(tok !== creTok) return;
+      C.data = fix((data && data.value) || CRE_DEF()); try{ localStorage.setItem('np_cre_cache', JSON.stringify(C.data)); }catch(e){} }
+    catch(e){ if(tok !== creTok) return; C.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف app_kv_creatives.sql في Supabase مرة واحدة.' : (e.message || String(e)); if(!C.data) C.data = fix(CRE_DEF()); }
     draw();
   }
   async function saveCre(note){
@@ -27173,8 +27180,8 @@ table.cs input{height:28px}
     if(v && !/^https?:\/\//i.test(v)){ alert('اللينك لازم يبدأ بـ https://'); return null; } return v; };
   function creView(){
     let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختاري إيطالي أو أطفالي، ودوسي على المنتج يفتحلك فولدر الدرايف بتاعه.</p></div>`;
-    if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)}</div>`;
-    if(!C.data) return h + `<div class="card">⏳ بيحمّل...</div>`;
+    if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)} <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>`;
+    if(!C.data) return h + `<div class="card">⏳ بيحمّل... <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>`;
     h += `<div class="cre-cats">${CRE_CATS.map(([k, l, c]) => `<button class="cre-cat${C.cat === k ? ' on' : ''}" style="--c:${c}" data-crecat="${k}">${l}<small>${ar(C.data[k].length)} منتج</small></button>`).join('')}</div>`;
     if(C.msg) h += `<div style="font-size:13px;margin:4px 0 10px">${esc(C.msg)}</div>`;
     if(!C.cat) return h + creCss;
@@ -27195,6 +27202,8 @@ table.cs input{height:28px}
     .cre-x{display:flex;gap:6px;justify-content:center}.cre-x button{border:1px solid var(--border);background:transparent;border-radius:8px;padding:4px 10px;font-family:inherit;font-size:12.5px;cursor:pointer;color:var(--ink)}
     .cre-add{border:2px dashed var(--border);background:transparent;border-radius:14px;min-height:96px;font-family:inherit;font-size:16px;font-weight:800;cursor:pointer;color:var(--ink)}</style>`;
   function wireCre(main){
+    main.querySelectorAll('[data-creload]').forEach(b => b.onclick = () => loadCre());
+    if(!C.data) return;
     main.querySelectorAll('[data-crecat]').forEach(b => b.onclick = () => { C.cat = C.cat === b.dataset.crecat ? '' : b.dataset.crecat; C.msg = ''; try{ localStorage.setItem('np_cre_cat', C.cat); }catch(e){} draw(); });
     const L = C.cat ? C.data[C.cat] : [];
     main.querySelectorAll('[data-creset]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creset]; const u = askUrl(x.name, x.url); if(u === null) return; x.url = u; saveCre(u ? 'اتحفظ لينك ' + x.name : 'اتشال لينك ' + x.name); });
