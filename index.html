@@ -3041,7 +3041,7 @@ const Squad = (function(){
           ${L.map(x => `<option value="${esc(x)}" ${cur === x ? 'selected' : ''}>📨 ${esc(x)}</option>`).join('')}
         </select>`;
   }
-  // ♻️ مصدر الأوردرات المتجددة من "🎯 أيام تحت الهدف" — بيتحط لوحده لما تدوسي "جدّدي" (البراند في الاسم عشان الـ notes في الرفع)
+  // ♻️ مصدر الأوردرات المتجددة من "🎯 أيام تحت الهدف" — بيتحط لوحده لما تدوس "جدّدي" (البراند في الاسم عشان الـ notes في الرفع)
   const RENEW_SOURCES = { acc:'تجديد من اندلفرد - دريم', kidzzly:'تجديد من اندلفرد - كيدزلي', bunny:'تجديد من اندلفرد - bunny' };
   const isRenewSrc = x => Object.values(RENEW_SOURCES).includes(x);
   const isSource = x => ORDER_SOURCES.includes(x) || isRenewSrc(x) || isErsalPage(x);
@@ -3495,7 +3495,7 @@ const Squad = (function(){
             + '#REUP#' + JSON.stringify(list.map(o => ({ id:o.id, at:o.created_at, n:o.customer_name || o.customer_phone || '' }))),
           due_date: today });
       };
-      const fix = 'لو الأوردر اترفع برقم تاني عدّلي الرقم في Squad، ولو اتلغى غيّري حالته لـ "اتلغى"، غير كده ارفعيه على QP النهارده.';
+      const fix = 'لو الأوردر اترفع برقم تاني عدّل الرقم في Squad، ولو اتلغى غيّر حالته لـ "اتلغى"، غير كده ارفعه على QP النهارده.';
       // خدمة العملاء: كل واحدة أوردراتها بس
       const byAgent = {}; miss.forEach(o => { if(o.agent_id) (byAgent[o.agent_id] = byAgent[o.agent_id] || []).push(o); });
       const mgrList = miss, adminList = miss;
@@ -3658,7 +3658,7 @@ const Squad = (function(){
     const label = order.customer_name ? `أوردر "${order.customer_name}"` : 'الأوردر ده';
     if(!window.confirm(`متأكد إنك عايز تمسح ${label}؟ الخطوة دي مش هترجع.`)) return;
     // .select() بيرجّع الصفوف اللي اتمسحت فعلاً — لو رجع فاضي يبقى قاعدة البيانات رفضت المسح من غير ما تطلع إيرور
-    if(!isAdminUser() && order.agent_id !== sqUid()){ showToast('تقدري تمسحي أوردراتك بس.', 'error'); return; }
+    if(!isAdminUser() && order.agent_id !== sqUid()){ showToast('تقدر تمسح أوردراتك بس.', 'error'); return; }
     const { data, error } = await sb.from('orders').delete().eq('id', order.id).select('id');
     if(error){ showToast('مقدرناش نمسح الأوردر: ' + error.message, 'error'); return; }
     if(!data || !data.length){
@@ -3989,8 +3989,8 @@ const Squad = (function(){
     // مستوى التسليم في الشهر
     const RL = myRate == null || teamRate == null ? null : myRate < teamRate - 0.05 ? { t:'منخفض', c:'low', e:'🔴' } : myRate <= teamRate + 0.05 ? { t:'متوسط', c:'mid', e:'🟡' } : { t:'عالي', c:'high', e:'🟢' };
     const note = !mine ? 'لسه مفيش أوردرات النهارده — أول أوردر بيفرق 🙂'
-      : rank === 1 && mine === top ? 'إنتي في الأول النهارده 👏'
-      : mine >= avg ? 'فوق متوسط الفريق النهارده — كمّلي كده'
+      : rank === 1 && mine === top ? 'إنت في الأول النهارده 👏'
+      : mine >= avg ? 'فوق متوسط الفريق النهارده — كمّل كده'
       : `فاضلك ${gap} ${gap === 1 ? 'أوردر' : 'أوردرات'} وتوصلي لمتوسط الفريق النهارده`;
     const rateNote = myRate == null || teamRate == null ? '' : myRate >= teamRate ? 'نسبة تسليمك أحسن من متوسط الفريق 👍' : 'نسبة تسليمك أقل من متوسط الفريق — المتابعة مع العملاء بتفرق';
     return `<div class="sq-perf">
@@ -4243,7 +4243,7 @@ const Squad = (function(){
     return head('أوردر جديد', 'املأ بيانات الأوردر واختار الطلب من الليستة، وهيتسجل على اسمك فورًا بالتاريخ والساعة.') + `
       <div class="sq-form">
         ${state.error ? `<div class="sq-err">${esc(state.error)}</div>` : ''}
-        ${prefill && prefill.recov ? `<div class="sq-err" style="background:#e3f3e8;border-color:#a9d8b8;color:#1f5f3a">♻️ <b>تجديد ${prefill.mode === 'edit' ? 'بتعديل' : 'لنفس الطلب'}</b> — أوردر ${prefill.recov.kind === 'hold' ? 'هولد' : 'اندلفرد'} من يوم ${esc(prefill.recov.day)} (شحنة ${esc(prefill.recov.serial)}). البيانات اتملت لوحدها${prefill.mode === 'edit' ? '، عدّلي اللي محتاج يتغير' : ''}، واختاري المصدر وسجّلي. <button type="button" class="sq-btn ghost" id="sq-prefill-x" style="padding:3px 10px;margin-inline-start:6px">إلغاء التجديد</button></div>` : ''}
+        ${prefill && prefill.recov ? `<div class="sq-err" style="background:#e3f3e8;border-color:#a9d8b8;color:#1f5f3a">♻️ <b>تجديد ${prefill.mode === 'edit' ? 'بتعديل' : 'لنفس الطلب'}</b> — أوردر ${prefill.recov.kind === 'hold' ? 'هولد' : 'اندلفرد'} من يوم ${esc(prefill.recov.day)} (شحنة ${esc(prefill.recov.serial)}). البيانات اتملت لوحدها${prefill.mode === 'edit' ? '، عدّل اللي محتاج يتغير' : ''}، واختار المصدر وسجّل. <button type="button" class="sq-btn ghost" id="sq-prefill-x" style="padding:3px 10px;margin-inline-start:6px">إلغاء التجديد</button></div>` : ''}
         <form id="sq-order-form">
           ${orderFields('sq-new', prefill ? { customer_name:prefill.customer_name, customer_phone:prefill.customer_phone, customer_address:prefill.customer_address, amount:prefill.amount, order_details:prefill.order_details, size:prefill.size,
             page_name: prefill.recov ? (RENEW_SOURCES[prefill.brand] || '') : (prefill.page_name || '') } : undefined)}
@@ -4625,7 +4625,7 @@ const Squad = (function(){
     loadMyOrders(); loadLeaderboard(); loadToday();
   }
 
-  /* 📨 مهمة لموظفة خدمة العملاء: "راجعي حالة الاستلام في QP" — بتوصلها في 📨 الرسايل والمهام بإشعار وصوت */
+  /* 📨 مهمة لموظفة خدمة العملاء: "راجع حالة الاستلام في QP" — بتوصلها في 📨 الرسايل والمهام بإشعار وصوت */
   function verifyFind(id){
     const R = state.verify.result; if(!R) return null;
     for(const [k, L] of [['notDel', R.notDel], ['notYet', R.notYet], ['review', R.review], ['nomatch', R.nomatch]]){
@@ -4640,8 +4640,8 @@ const Squad = (function(){
     const qps = x.q ? [x.q] : (x.cands || []);
     const qLine = qps.map(q => `• QP ${q.serial} — ${api ? api.label(q) : ''} — ${numVal(q.price)} ج`).join('\n');
     return { kind:'task', from_id: me.id, from_name: me.full_name || me.username || 'الأدمن', to_id: o.agent_id, to_name: profileNameMap[o.agent_id] || '',
-      title: `⚠️ راجعي حالة استلام أوردر ${o.customer_name || o.customer_phone || ''} في QP`,
-      body: `الرجاء التأكد من حالة الاستلام في QP للأوردر ده:\n${why}\n\n👤 العميل: ${o.customer_name || '—'}\n📞 الموبايل: ${o.customer_phone || '—'}\n📍 العنوان: ${o.customer_address || '—'}\n🧾 الطلب: ${o.order_details || '—'}${o.size ? '\n📏 المقاس: ' + o.size : ''}\n💰 السعر: ${o.amount ? o.amount + ' ج' : '—'}\n📅 تاريخ الأوردر: ${fmtDate(o.created_at)}${o.page_name ? '\n📣 المصدر: ' + o.page_name : ''}${qLine ? '\n\nفي QP:\n' + qLine : ''}\n\nلو اتسلم فعلاً ابعتيلي ما يثبت ده، ولو مااتسلمش عدّلي حالته.`,
+      title: `⚠️ راجع حالة استلام أوردر ${o.customer_name || o.customer_phone || ''} في QP`,
+      body: `الرجاء التأكد من حالة الاستلام في QP للأوردر ده:\n${why}\n\n👤 العميل: ${o.customer_name || '—'}\n📞 الموبايل: ${o.customer_phone || '—'}\n📍 العنوان: ${o.customer_address || '—'}\n🧾 الطلب: ${o.order_details || '—'}${o.size ? '\n📏 المقاس: ' + o.size : ''}\n💰 السعر: ${o.amount ? o.amount + ' ج' : '—'}\n📅 تاريخ الأوردر: ${fmtDate(o.created_at)}${o.page_name ? '\n📣 المصدر: ' + o.page_name : ''}${qLine ? '\n\nفي QP:\n' + qLine : ''}\n\nلو اتسلم فعلاً ابعتلي ما يثبت ده، ولو مااتسلمش عدّل حالته.`,
       due_date: localYmd(new Date(Date.now() + DAY)) };
   }
   async function sendVerifyTasks(ids){
@@ -10776,8 +10776,8 @@ textarea.eod-in{resize:vertical;min-height:70px}
       if(old.length) await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: old.map(l => l.vid) }) });
       if(!L.length) return;
       if(isMgr && Date.now() - Math.min(...L.map(l => l.cs_at || Date.now())) < 30 * 60 * 1000) return;   // جهاز المديرة: احتياطي بس لو محدش من الأدمن فتح السيستم بعد نص ساعة
-      const body = `كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب — كلّميهم، واللي توافق دوسي ➕ أوردر جديد Bunny (المصدر bunny lost).` + LEADS_MARK_S + JSON.stringify(L.map(leadJ(nm)));
-      const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:R0.full_name || R0.username || '', to_id:S.mgr, to_name:(await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })()), title:`📞 أوردرات تكلميها من البانل (${L.length})`, body }]);
+      const body = `كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب — كلّمهم، واللي توافق دوس ➕ أوردر جديد Bunny (المصدر bunny lost).` + LEADS_MARK_S + JSON.stringify(L.map(leadJ(nm)));
+      const { error } = await sb().from('inbox').insert([{ kind:'message', from_id:R0.id, from_name:R0.full_name || R0.username || '', to_id:S.mgr, to_name:(await (async () => { try{ const { data } = await sb().from('profiles').select('full_name, username').eq('id', S.mgr).maybeSingle(); return data ? (data.full_name || data.username) : ''; }catch(e){ return ''; } })()), title:`📞 أوردرات تكلمها من البانل (${L.length})`, body }]);
       if(error) return;
       L.forEach(l => { done[l.vid] = Date.now(); }); try{ localStorage.setItem('cs_leads_sent', JSON.stringify(done)); }catch(e){}
       await fetch(API, { method:'POST', headers:{ authorization:'Bearer ' + tok, 'content-type':'application/json' }, body: JSON.stringify({ vids: L.map(l => l.vid) }) });
@@ -14834,7 +14834,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       L = L.filter(z => String(z.serial) !== sr);
       L.unshift({ serial:sr, name:q.full_name || '', phone:q.phone || '', amount:q.total_amount ?? q.price ?? '', day:y, at:new Date().toISOString(), by, sentDay:null, uploaded:q.order_date ? ymd(new Date(q.order_date)) : '' }); n++; });
     PP.list = L.slice(0, 2000);
-    try{ await savePP(); X.list = []; X.msg = `✅ اتسجل ${n} أوردر مؤجل من امبارح — هيطلعوا في شيت الـ Pending النهارده. دلوقتي صوّري اللي مش جاهز النهارده (لو فيه) ودوسي نزّل الشيت.`; X.msgErr = false; }
+    try{ await savePP(); X.list = []; X.msg = `✅ اتسجل ${n} أوردر مؤجل من امبارح — هيطلعوا في شيت الـ Pending النهارده. دلوقتي صوّر اللي مش جاهز النهارده (لو فيه) ودوس نزّل الشيت.`; X.msgErr = false; }
     catch(e){ X.msg = 'مااتحفظش: ' + e.message; X.msgErr = true; }
     draw();
   }
@@ -15502,7 +15502,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       const m = sq.filter(o => phoneOf(o.customer_phone) === phoneOf(x.q.phone)).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
       x.agent = m ? (SQ.names[m.agent_id] || '') : '';
       if(m && X.notify && m.agent_id) inbox.push({ kind:'message', from_id: me().id, from_name: by, to_id: m.agent_id, to_name: SQ.names[m.agent_id] || '',
-        title: `🗑️ اتشال أوردر ${x.q.full_name || ''} من QP`, body: `البوليصة ${x.serial} اتمسحت من QP.\nالسبب: ${x.reason}\n👤 ${x.q.full_name || '—'} — 📞 ${x.q.phone || '—'}\n🧾 ${x.q.shipment_contents || '—'} — 💰 ${x.q.total_amount ?? x.q.price ?? '—'} ج\n\nكلّمي العميل وبلّغيه.` });
+        title: `🗑️ اتشال أوردر ${x.q.full_name || ''} من QP`, body: `البوليصة ${x.serial} اتمسحت من QP.\nالسبب: ${x.reason}\n👤 ${x.q.full_name || '—'} — 📞 ${x.q.phone || '—'}\n🧾 ${x.q.shipment_contents || '—'} — 💰 ${x.q.total_amount ?? x.q.price ?? '—'} ج\n\nكلّم العميل وبلّغه.` });
       if(m && X.cancelSquad && m.status !== 'cancelled') cancelIds.push(m.id);
     });
     if(inbox.length) await sbc().from('inbox').insert(inbox);
@@ -15878,7 +15878,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     const EX = X.mode === 'exclude', RDY = X.mode === 'ready', AG = X.mode === 'again';
     h += `
 <div class="card"><h3>${AG ? '🔁 ارفع أوردرات تاني على QP بسريال جديد' : HELD ? '📦 أوردرات بوالصها معايا ومتجهزتش' : RDY ? '✅ الأوردرات اللي اتجهزت ← شيت لـ QP + امسح الباقي' : EX ? '1️⃣ ⏸️ صوّر البوالص المؤجلة' : SH ? '📄 بوالص ← شيت' : '🗑️ مسح بوالص من QP'}</h3>
-      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">${AG ? 'صوّر بوالص الأوردرات (أو اكتب أرقامها) — السيستم بيجيب بياناتها من QP، وتدوس "ارفعهم تاني" فيتعمل لكل واحد أوردر <b>جديد بسريال جديد</b> بنفس البيانات. <b>الأوردر القديم بيفضل على QP زي ما هو</b> ومش بيتلمس.' : HELD ? 'ليستة لوحدها (مش بتختلط بالجاهزين) — صوّر بوالص الأوردرات اللي معاك ومتجهزتش، وهتلاقيها تحت بكل بياناتها من QP، ونزّلها شيت.' : RDY ? '1) امسح باركود بوالص الأوردرات <b>اللي اتجهزت</b> (أو اكتب أرقامها). 2) نزّل شيت الجاهزين وابعته لـ QP. 3) هات الباقي (Pending ومااتمسحش) وامسحه من QP.' : EX ? 'صوّري بوالص الأوردرات اللي <b>لسه ماتجهزتش</b> (أو اكتبي أرقامها) — هتظهر تحت، وبعدين امسحيها من QP وابعتيها لقسم الأوردرات المؤجلة، ونزّلي شيت الـ Pending.' : SH ? 'صوّر باركود البوالص (أو اكتب أرقامها) — السيستم بيجيب بيانات كل بوليصة من QP: العميل، الموبايل، العنوان، المحتوى، السعر، الـ notes والحالة — وتنزّلهم في شيت.' : (me().is_admin ? '' : '🔐 معاك صلاحية مسح البوالص. ') + 'امسح باركود البوالص اللي أوردراتها ماتجهزتش، راجع الليستة، وبعدين امسحهم من QP مرة واحدة. QP بيمسح الأوردرات اللي لسه <b>Pending</b> بس.'}</p>
+      <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted)">${AG ? 'صوّر بوالص الأوردرات (أو اكتب أرقامها) — السيستم بيجيب بياناتها من QP، وتدوس "ارفعهم تاني" فيتعمل لكل واحد أوردر <b>جديد بسريال جديد</b> بنفس البيانات. <b>الأوردر القديم بيفضل على QP زي ما هو</b> ومش بيتلمس.' : HELD ? 'ليستة لوحدها (مش بتختلط بالجاهزين) — صوّر بوالص الأوردرات اللي معاك ومتجهزتش، وهتلاقيها تحت بكل بياناتها من QP، ونزّلها شيت.' : RDY ? '1) امسح باركود بوالص الأوردرات <b>اللي اتجهزت</b> (أو اكتب أرقامها). 2) نزّل شيت الجاهزين وابعته لـ QP. 3) هات الباقي (Pending ومااتمسحش) وامسحه من QP.' : EX ? 'صوّر بوالص الأوردرات اللي <b>لسه ماتجهزتش</b> (أو اكتب أرقامها) — هتظهر تحت، وبعدين امسحها من QP وابعتها لقسم الأوردرات المؤجلة، ونزّل شيت الـ Pending.' : SH ? 'صوّر باركود البوالص (أو اكتب أرقامها) — السيستم بيجيب بيانات كل بوليصة من QP: العميل، الموبايل، العنوان، المحتوى، السعر، الـ notes والحالة — وتنزّلهم في شيت.' : (me().is_admin ? '' : '🔐 معاك صلاحية مسح البوالص. ') + 'امسح باركود البوالص اللي أوردراتها ماتجهزتش، راجع الليستة، وبعدين امسحهم من QP مرة واحدة. QP بيمسح الأوردرات اللي لسه <b>Pending</b> بس.'}</p>
       <div class="up-row">
         ${X.scanning ? '<button class="up-btn" id="upScanStop">⏹️ وقّف الكاميرا</button>' : '<button class="up-btn pri" id="upScanStart">📷 امسح البوالص بالكاميرا</button>'}
         <label class="up-file">📸 صوّر البوليصة<input type="file" id="upPhoto" accept="image/*" capture="environment"></label>
@@ -15937,7 +15937,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
   const U = { list:null, people:null, sending:false };
   const urgKey = r => r.srcKey === 'squad' || isEasy(r.srcKey) ? skipKey(r) : 'row|' + phoneOf(r.phone) + '|' + (r.name || '');
   // 🟠 أوردر اتبعت للشيت عشان العميل لسه ماأكدش (مش عشان مشكلة في البيانات)
-  const CONF_PB = '🟠 العميل لسه ماأكدش — كلّميه وأكّدي الأوردر';
+  const CONF_PB = '🟠 العميل لسه ماأكدش — كلّمه وأكّدي الأوردر';
   const isConfU = u => !!u && ((u.data && u.data.conf) || /^🟠/.test(String(u.problem || '')));
   const urgProb = r => [...(r.__toConf ? [CONF_PB] : []), ...problemsOf(r)].join('، ') || 'محتاج مراجعة';
   const rowData = r => ({ conf: !!r.__toConf, name:r.name, phone:phoneOf(r.phone), address:r.address, amount:r.amount, contents:contentsOf(r), city:r.city || '', note:r.note || '',
@@ -16098,12 +16098,12 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
     for(const [aid, L] of Object.entries(byA)){
       const nmA = ((ppl.find(p => p.id === aid) || {}).name) || L[0].agent || 'موظفة', batch = Date.now().toString(36) + aid.slice(0, 4);
       const recs = L.map(r => ({ batch, status:'open', from_id:me().id, from_name:by, assigned_to:aid, assigned_name:nmA, row_key:urgKey(r),
-        problem:'📵 رقم الموبايل غلط — عدّلي الرقم', data:rowData(r), note:'غلطات سكواد: الأوردر مش هيترفع على QP لحد ما الرقم يتصلّح' }));
+        problem:'📵 رقم الموبايل غلط — عدّل الرقم', data:rowData(r), note:'غلطات سكواد: الأوردر مش هيترفع على QP لحد ما الرقم يتصلّح' }));
       const { error } = await sbc().from('urgent_orders').insert(recs);
       if(error) return flash(/urgent_orders|relation|schema cache/i.test(error.message) ? 'جدول الأوردرات العاجلة مش متعمل — شغّل ملف urgent_orders.sql في Supabase.' : 'ماتبعتش: ' + error.message, true);
       await sbc().from('inbox').insert({ kind:'task', from_id:me().id, from_name:by, to_id:aid, to_name:nmA,
-        title:`📵 ${L.length === 1 ? 'أوردر' : L.length + ' أوردرات'} سجلتيها في Squad والموبايل غلط — عدّليه`,
-        body:`الأوردرات دي مش هتترفع على QP لحد ما الرقم يتصلّح:\n${L.map(r => `• ${r.name || '—'} — الرقم المكتوب: ${String(r.phone || '').trim() || 'فاضي'}${r.page ? ' · ' + r.page : ''}`).join('\n')}\n\nكلّمي العميلة وخدي الرقم الصح، وافتحي Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) وعدّلي الرقم ودوسي ✔ تم — هيوصلني إشعار على طول.` });
+        title:`📵 ${L.length === 1 ? 'أوردر' : L.length + ' أوردرات'} سجلتيها في Squad والموبايل غلط — عدّله`,
+        body:`الأوردرات دي مش هتترفع على QP لحد ما الرقم يتصلّح:\n${L.map(r => `• ${r.name || '—'} — الرقم المكتوب: ${String(r.phone || '').trim() || 'فاضي'}${r.page ? ' · ' + r.page : ''}`).join('\n')}\n\nكلّم العميلة وخدي الرقم الصح، وافتح Squad ← 🚨 مشاكل بيانات الأوردر (عاجل) وعدّل الرقم ودوس ✔ تم — هيوصلني إشعار على طول.` });
       sent += L.length; names.push(nmA + ' (' + L.length + ')');
     }
     await loadUrgent(); draw();
@@ -16162,7 +16162,7 @@ details.up-grp:not([open]){padding:6px 8px}details.up-grp:not([open]) .up-grp-h 
       <label style="font-size:13px;color:var(--muted)">لمين؟</label>
       <select id="urgTo" style="width:100%;padding:9px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin:4px 0 10px"><option value="">— اختار —</option>${(U.people || []).map(p => `<option value="${esc(p.id)}" ${P.to === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
       <label style="font-size:13px;color:var(--muted)">ملاحظة (اختياري)</label>
-      <input id="urgNote" value="${esc(P.note)}" placeholder="مثلاً: كلّمي العملاء وخدي العنوان كامل" style="width:100%;padding:9px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-top:4px;box-sizing:border-box">
+      <input id="urgNote" value="${esc(P.note)}" placeholder="مثلاً: كلّم العملاء وخدي العنوان كامل" style="width:100%;padding:9px;border:1.5px solid var(--line);border-radius:9px;font-family:inherit;margin-top:4px;box-sizing:border-box">
       <div style="max-height:180px;overflow:auto;margin-top:10px;font-size:12.5px;color:var(--muted)">${P.rows.map(r => `• ${esc(r.name || '—')} — ${esc(problemsOf(r).join('، '))}`).join('<br>')}</div>
       <div class="up-row" style="margin-top:14px"><button class="up-btn ok" id="urgSend" ${U.sending ? 'disabled' : ''}>${U.sending ? '⏳' : '📨 ابعتهم'}</button><button class="up-btn" id="urgCancel">إلغاء</button></div></div></div>`;
   }
@@ -18988,7 +18988,7 @@ a.hm-kpi:hover{box-shadow:0 6px 16px rgba(0,0,0,.07)}
   function monthLabel(m){ return new Date(m + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' }); }
   function view(){
     const admin = isAdm();
-    if(!canPR()) return `<div class="pagehead"><h1>💵 الرواتب</h1></div><div class="card"><p style="margin:0">كشف الرواتب كله للأدمن بس. راتبك من <a href="#/my-salary">💵 راتبي</a>${'' }، ولو إنتي مديرة: رواتب فريقك من <a href="#/team">👥 فريقي ورواتبهم</a>.</p></div>`;
+    if(!canPR()) return `<div class="pagehead"><h1>💵 الرواتب</h1></div><div class="card"><p style="margin:0">كشف الرواتب كله للأدمن بس. راتبك من <a href="#/my-salary">💵 راتبي</a>${'' }، ولو إنت مدير: رواتب فريقك من <a href="#/team">👥 فريقي ورواتبهم</a>.</p></div>`;
     let h = `<div class="pagehead"><h1>💵 الرواتب</h1><p>${admin ? 'كل الموظفين ومرتباتهم، والخصومات والإضافات والسلف كل شهر، والصرف.' : 'كشف المرتبات. تقدر تطلب خصم أو مكافأة لأي موظف وتكتب السبب — الأدمن هو اللي بيحدد القيمة ويوافق.'}</p></div>`;
     if(S.missing) return h + `<div class="pr-msg err">جداول الرواتب لسه مش متعملة في Supabase.${admin ? ' شغّل الكود ده مرة واحدة في Supabase → SQL Editor:' : ' كلّم الأدمن.'}</div>${admin ? `<pre class="pr-sql">${esc(PAYROLL_SQL)}</pre>` : ''}`;
     if(S.msg) h += `<div class="pr-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
@@ -19545,7 +19545,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
 </tr>`;
   }
   function sheetView(){
-    let h = `<div class="ug-sqhead"><b>📋 الشيت — أوردرات محتاجة خدمة العملاء</b><span>كل الأوردرات اللي فيها مشاكل واللي العميل لسه ماأكدهاش تحت بعض. عدّلي في الخانة على طول، وبعدين دوسي ✔ تمام / ✅ أكّد — والأوردر بيرجع لصفحة الرفع لوحده.</span></div>`;
+    let h = `<div class="ug-sqhead"><b>📋 الشيت — أوردرات محتاجة خدمة العملاء</b><span>كل الأوردرات اللي فيها مشاكل واللي العميل لسه ماأكدهاش تحت بعض. عدّل في الخانة على طول، وبعدين دوس ✔ تمام / ✅ أكّد — والأوردر بيرجع لصفحة الرفع لوحده.</span></div>`;
     if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.</div>`;
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
@@ -19582,10 +19582,10 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
         ${['name', 'phone', 'city', 'address', 'amount', 'contents', 'note'].map(k => cell(u, k)).join('')}
         <td class="txt" title="${esc(srcOfU(D))}">${esc(srcOfU(D))}${D.agent ? ' · ' + esc(D.agent) : ''}</td><td class="txt">${esc(tm(D.orderAt) || '—')}</td><td class="txt" title="من ${esc(u.from_name || '')}">${esc(tm(u.created_at))}</td></tr>`; };
     const sec = (t, n, cls) => `<tr class="gs-sec ${cls}"><td class="rn"></td><td colspan="${COLS.length}"><span>${t} — ${n}</span></td></tr>`;
-    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:6px 0 8px"><b style="color:#a50e0e">⚠️ فيها مشاكل: ${P.length}</b><b style="color:#7a4a00">🟠 لسه ماأكدوش: ${C.length}</b><span style="color:var(--muted)">عدّلي في أي خانة على طول زي إكسيل، وبعدين دوسي ✔ تمام / ✅ أكّد في أول السطر.</span></div>`;
+    h += `<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:6px 0 8px"><b style="color:#a50e0e">⚠️ فيها مشاكل: ${P.length}</b><b style="color:#7a4a00">🟠 لسه ماأكدوش: ${C.length}</b><span style="color:var(--muted)">عدّل في أي خانة على طول زي إكسيل، وبعدين دوس ✔ تمام / ✅ أكّد في أول السطر.</span></div>`;
     h += (P.length || C.length) ? `<div class="gs-wrap"><table class="gs" style="width:${38 + COLS.reduce((a, c) => a + c[1], 0)}px"><colgroup><col style="width:38px">${COLS.map(c => `<col style="width:${c[1]}px">`).join('')}</colgroup>
       <thead><tr class="gs-let"><th class="rn"></th>${COLS.map((c, i) => `<th>${LET[i]}</th>`).join('')}</tr><tr class="gs-hd"><th class="rn">1</th>${COLS.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
-      <tbody>${P.length ? sec('⚠️ فيها مشاكل في البيانات', P.length, 'p') + P.map(row).join('') : ''}${C.length ? sec('🟠 العميل لسه ماأكدش — كلّميه', C.length, '') + C.map(row).join('') : ''}</tbody></table></div>`
+      <tbody>${P.length ? sec('⚠️ فيها مشاكل في البيانات', P.length, 'p') + P.map(row).join('') : ''}${C.length ? sec('🟠 العميل لسه ماأكدش — كلّمه', C.length, '') + C.map(row).join('') : ''}</tbody></table></div>`
       : '<div class="card"><p style="color:var(--muted);margin:0">مفيش أوردرات في الشيت دلوقتي 👌</p></div>';
     const fin = S.list.filter(u => u.status !== 'open' && isRecent(u) && afterCut(u)).sort((x, y) => new Date(y.done_at || y.created_at) - new Date(x.done_at || x.created_at));
     const ST = u => u.status === 'failed' ? ['#b3261e', '#fdecea', isConfU(u) ? '❌ العميل لغى' : '❌ مانفعش'] : u.status === 'merged' ? ['#2b6cb0', '#eaf2fb', '🚀 اترفع'] : ['#23784a', '#eaf7ef', isConfU(u) ? '✅ أكّد — مستني رفع' : '✅ اتصلح — مستني رفع'];
@@ -19596,7 +19596,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
   function view(){
     if(sheetMode()) return sheetView();
     const sq = !isUG();
-    let h = `<div class="${sq ? 'ug-sqhead' : 'pagehead'}">${sq ? '<b>🚨 مشاكل بيانات الأوردر (عاجل)</b>' : '<h1>🚨 مشاكل بيانات الأوردر (عاجل)</h1>'}<${sq ? 'span' : 'p'}>أوردرات فيها رقم غلط / عنوان ناقص. أي حد في Squad يقدر يعدّل — كلّمي العميلة، صلّحي الخانة، ودوسي <b>✔ تمام</b>. الأوردر بيرجع لوحده لصفحة الرفع.</${sq ? 'span' : 'p'}></div>`;
+    let h = `<div class="${sq ? 'ug-sqhead' : 'pagehead'}">${sq ? '<b>🚨 مشاكل بيانات الأوردر (عاجل)</b>' : '<h1>🚨 مشاكل بيانات الأوردر (عاجل)</h1>'}<${sq ? 'span' : 'p'}>أوردرات فيها رقم غلط / عنوان ناقص. أي حد في Squad يقدر يعدّل — كلّم العميلة، صلّح الخانة، ودوس <b>✔ تمام</b>. الأوردر بيرجع لوحده لصفحة الرفع.</${sq ? 'span' : 'p'}></div>`;
     if(S.missing) return h + `<div class="ug-msg err">جدول الأوردرات العاجلة لسه مش متعمل في Supabase.${me().is_admin ? ' شغّل ملف urgent_orders.sql في SQL Editor.' : ' كلّم الأدمن.'}</div>`;
     if(S.msg) h += `<div class="ug-msg ${S.msgErr ? 'err' : ''}">${esc(S.msg)}</div>`;
     if(!S.list) return h + '<p style="color:var(--muted)">⏳ بيحمّل...</p>';
@@ -19717,9 +19717,9 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
   const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const num = v => { const x = parseInt(String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, ''), 10); return isNaN(x) ? 0 : x; };
   const T = {
-    'inv-pickup':  { k:'pickup', t:'📤 بيكب المخزن', sub:'اكتبي عدد القطع اللي خرّجتيها النهارده من كل صنف ومقاس، ودوسي 💾 حفظ. الأعداد بتتجمع عند الأدمن ويطلعها من المخزن.', post:'➖ اعمله إخراج من المخزن', dir:-1, src:null, note:'بيكب' },
-    'inv-returns': { k:'returns', t:'↩️ المرتجعات', sub:'اكتبي عدد القطع اللي رجعت من كل صنف ومقاس، ودوسي 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'return', note:'مرتجع' },
-    'inv-new':     { k:'new', t:'🆕 بضاعة جديدة', sub:'اكتبي عدد القطع اللي وصلت من كل صنف ومقاس، ودوسي 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'purchase', note:'بضاعة جديدة' }
+    'inv-pickup':  { k:'pickup', t:'📤 بيكب المخزن', sub:'اكتب عدد القطع اللي خرّجتها النهارده من كل صنف ومقاس، ودوس 💾 حفظ. الأعداد بتتجمع عند الأدمن ويطلعها من المخزن.', post:'➖ اعمله إخراج من المخزن', dir:-1, src:null, note:'بيكب' },
+    'inv-returns': { k:'returns', t:'↩️ المرتجعات', sub:'اكتب عدد القطع اللي رجعت من كل صنف ومقاس، ودوس 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'return', note:'مرتجع' },
+    'inv-new':     { k:'new', t:'🆕 بضاعة جديدة', sub:'اكتب عدد القطع اللي وصلت من كل صنف ومقاس، ودوس 💾 حفظ. الأدمن بس اللي بيضيفها للمخزن.', post:'➕ ضيفه للمخزن', dir:1, src:'purchase', note:'بضاعة جديدة' }
   };
   const route = () => (location.hash.replace('#/', '') || 'home').split('/')[0];
   const cur = () => T[route()];
@@ -19755,7 +19755,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     S.all = (data || []).map(r => ({ key:r.key, uid:r.key.slice(pre.length), at:r.updated_at, ...(r.value || {}) }));
   }
   async function save(){
-    if(!S.dirty) return flash('مفيش تغيير تحفظيه.');
+    if(!S.dirty) return flash('مفيش تغيير تحفظه.');
     S.busy = true; draw();
     const q = {}; Object.entries(S.q).forEach(([id, n]) => { n = num(n); if(n > 0) q[id] = n; });
     const value = { ...(S.mine || {}), uid:me().id, name: me().full_name || me().username || '', q, at:new Date().toISOString() };
@@ -19816,7 +19816,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
 
   // 🖨️ ورقة فاضية: نفس ترتيب الأشكال بالظبط (بالطول) والمقاسات (بالعرض) — بتتظبط لوحدها عشان تيجي في ورقة A4 أو اتنين بالكتير
   function printBlank(){
-    const items = S.items || []; if(!items.length) return flash('الأصناف لسه بتحمّل — استني ثانية وجرّبي تاني.', true);
+    const items = S.items || []; if(!items.length) return flash('الأصناف لسه بتحمّل — استنى ثانية وجرّب تاني.', true);
     const zs = [...new Set(items.map(i => i.z))].sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999) || a.localeCompare(b));
     const brands = {}; items.forEach(i => { (brands[i.b] = brands[i.b] || new Set()).add(i.d); });
     const B = Object.keys(brands).sort((a, b) => a.localeCompare(b, 'ar')).map(b => [b, [...brands[b]].sort((a, c) => a.localeCompare(c, 'ar'))]);
@@ -19827,7 +19827,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     let h = `<table><thead><tr><th class="nm">الشكل</th>${zs.map(z => `<th>${z ? esc(z) : '—'}</th>`).join('')}<th>المجموع</th></tr></thead><tbody>`;
     B.forEach(([b, L]) => { h += `<tr class="bh"><td colspan="${zs.length + 2}">${esc(b)}</td></tr>` + L.map(d => `<tr><td class="nm">${esc(d)}</td>${zs.map(() => '<td></td>').join('')}<td></td></tr>`).join(''); });
     h += '</tbody></table>';
-    const w = window.open('', '_blank'); if(!w) return flash('المتصفح منع الصفحة — اسمحي بالـ Pop-ups وجرّبي تاني.', true);
+    const w = window.open('', '_blank'); if(!w) return flash('المتصفح منع الصفحة — اسمح بالـ Pop-ups وجرّب تاني.', true);
     w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>بيكب ${esc(BN)}</title><style>
       @page{size:A4 portrait;margin:8mm}
       *{box-sizing:border-box}body{margin:0;font-family:Tahoma,Arial,sans-serif;color:#000}
@@ -19933,14 +19933,14 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       const it = (S.items || []).find(i => i.b === r.b && i.d === r.d && String(i.z) === String(z)), id = it ? it.id : 'v:' + r.b + '|' + r.d + '|' + z;
       S.q[id] = String(num(S.q[id]) + q); n += q; }));
     if(!n) return flash('مفيش أعداد متطابقة تتحط في الشيت.', true);
-    S.dirty = true; flash(`✅ اتحط ${fmt(n)} قطعة في الشيت تحت — راجعيها ودوسي 💾 حفظ.`);
+    S.dirty = true; flash(`✅ اتحط ${fmt(n)} قطعة في الشيت تحت — راجعها ودوس 💾 حفظ.`);
   }
   async function rsCode(raw){
     const sr = (String(raw).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/\d{6,12}/) || [])[0];
     if(!sr) return '❌ مش قادر أقرا رقم البوليصة';
     await rsLoad();
     if(S.rs.some(x => x.s === sr)) return '✋ ' + sr + ' اتصوّرت قبل كده';
-    if(!window.QPLookup) return '❌ افتحي صفحة 📤 رفع الأوردرات مرة الأول وارجعي';
+    if(!window.QPLookup) return '❌ افتح صفحة 📤 رفع الأوردرات مرة الأول وارجع';
     const r = await window.QPLookup(sr);
     const by = me().full_name || me().username || '';
     if(!r.q){ S.rs.unshift({ s:sr, err:r.err || 'مش لاقيها في QP', at:Date.now(), by }); await rsSave(); draw(); return '⚠️ ' + sr + ': ' + (r.err || 'مش لاقيها في QP'); }
@@ -19957,7 +19957,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     K.forEach(x => Object.entries(x.sizes || {}).forEach(([k, v]) => sz[k] = (sz[k] || 0) + v));
     const szs = Object.keys(sz).sort((a, b) => (parseFloat(a) || 999) - (parseFloat(b) || 999));
     let h = `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <h3 style="margin:0">↩️ بوالص المرتجعات — ${S.day}</h3><button class="ish-btn ok" data-ish="rscan">📷 صوّري بوليصة مرتجع</button></div>
+      <h3 style="margin:0">↩️ بوالص المرتجعات — ${S.day}</h3><button class="ish-btn ok" data-ish="rscan">📷 صوّر بوليصة مرتجع</button></div>
       <p style="margin:8px 0">📦 <b>${fmt(L.length)}</b> بوليصة · 🧸 أطفال: <b>${fmt(K.length)}</b> بوليصة = <b style="font-size:17px">${fmt(pcs)}</b> قطعة${O.length ? ` · غير أطفال (إيطالي وغيره): ${fmt(O.length)} بوليصة` : ''}${E.length ? ` · <span class="ish-warn">⚠️ ${fmt(E.length)} مالقيناهاش</span>` : ''}</p>
       ${szs.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${szs.map(k => `<span style="padding:5px 10px;border:1px solid var(--line);border-radius:16px;font-size:13.5px">مقاس ${esc(k)}: <b>${fmt(sz[k])}</b></span>`).join('')}</div>` : ''}`;
     const A = rsAgg();
@@ -19966,8 +19966,8 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
       h += `<div class="tablewrap" style="max-height:420px;overflow:auto;margin:6px 0 10px"><table class="pr"><tr><th style="text-align:right">الشكل</th>${zs.map(z => `<th>${z === '؟' ? 'مقاس ؟' : 'مقاس ' + esc(z)}</th>`).join('')}<th>المجموع</th></tr>
         ${A.rows.map(r => { const t = Object.values(r.z).reduce((a, n) => a + n, 0); return `<tr${r.hit ? '' : ' style="background:#fff8e6"'}><td class="lbl" style="text-align:right">${r.hit ? '<small style="color:var(--muted)">' + esc(r.b) + ' — </small>' + esc(r.d) : '❓ ' + esc(r.d)}</td>${zs.map(z => `<td>${r.z[z] ? '<b>' + fmt(r.z[z]) + '</b>' : ''}</td>`).join('')}<td><b>${fmt(t)}</b></td></tr>`; }).join('')}
       </table></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button class="ish-btn ok" data-ish="rsfill">⬇️ حطّي الأعداد دي في الشيت</button>
-        <span style="font-size:12.5px;color:var(--muted)">بيتحط بس اللي الشكل بتاعه اتعرف والمقاس مكتوب. ${A.unk.length ? `<b style="color:#b3423a">${fmt(A.unk.length)} سطر</b> (❓ أو مقاس ؟) اكتبيهم بإيدك.` : ''}</span></div>`;
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><button class="ish-btn ok" data-ish="rsfill">⬇️ حط الأعداد دي في الشيت</button>
+        <span style="font-size:12.5px;color:var(--muted)">بيتحط بس اللي الشكل بتاعه اتعرف والمقاس مكتوب. ${A.unk.length ? `<b style="color:#b3423a">${fmt(A.unk.length)} سطر</b> (❓ أو مقاس ؟) اكتبهم بإيدك.` : ''}</span></div>`;
     }
     if(L.length) h += `<details><summary style="cursor:pointer;font-weight:700">📋 البوالص (${fmt(L.length)})</summary><div class="tablewrap" style="max-height:360px;overflow:auto;margin-top:6px"><table class="pr">
       <tr><th>البوليصة</th><th>العميل</th><th>المحتوى</th><th>القطع</th><th>المقاسات</th><th></th></tr>
@@ -19975,11 +19975,11 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
         <td style="text-align:right;max-width:280px;white-space:normal;font-size:12.5px">${x.err ? '⚠️ ' + esc(x.err) : (!x.kids ? '<b>' + esc(x.brand) + '</b> · ' : '') + esc(x.c || '')}</td>
         <td><b>${x.kids ? (x.n ? fmt(x.n) : '؟') : '—'}</b></td><td style="font-size:12.5px">${x.kids ? Object.entries(x.sizes || {}).map(([k, v]) => esc(k) + ':' + v).join(' · ') : ''}</td>
         <td><button class="ish-btn" data-rsdel="${esc(x.s)}" title="شيلها" style="padding:2px 8px">✖</button></td></tr>`).join('')}</table></div></details>`;
-    h += `<p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">الأعداد من محتوى الأوردر في QP. الصفوف الصفرا = المحتوى مش واضح، اتأكدي منها بعينك. لازم يكون معمول دخول QP على الجهاز ده.</p></div>`;
+    h += `<p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">الأعداد من محتوى الأوردر في QP. الصفوف الصفرا = المحتوى مش واضح، اتأكد منها بعينك. لازم يكون معمول دخول QP على الجهاز ده.</p></div>`;
     return h;
   }
   function view(){
-    const C = cur(), admin = !!me().is_admin, canMerge = false;   // 📤 البيكب والمرتجعات والبضاعة الجديدة: شيت واحد بتكتبي فيه بس (من غير تابات الدمج)
+    const C = cur(), admin = !!me().is_admin, canMerge = false;   // 📤 البيكب والمرتجعات والبضاعة الجديدة: شيت واحد بتكتب فيه بس (من غير تابات الدمج)
     if(!canMerge) S.tab = 'mine';
     let h = `<a href="#/dept/warehouse" style="display:inline-block;margin-bottom:8px;font-weight:700;text-decoration:none">→ رجوع للمخزن</a><div class="pagehead"><h1>${C.t}</h1><p>${C.sub}</p></div>`;
     if(S.msg) h += `<div class="ish-msg ${S.err ? 'err' : ''}">${esc(S.msg)}</div>`;
@@ -20025,11 +20025,11 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     main.querySelectorAll('[data-ishq]').forEach(el => el.oninput = () => { el.value = el.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
       S.q[el.dataset.ishq] = el.value; S.dirty = true; el.classList.toggle('has', !!num(el.value));
       const t = main.querySelector('#ishMyTot'); if(t) t.textContent = fmt(Object.values(S.q).reduce((a, n) => a + num(n), 0)); });
-    main.querySelectorAll('[data-rsdel]').forEach(b => b.onclick = async () => { if(!confirm('تشيلي البوليصة ' + b.dataset.rsdel + ' من الليستة؟')) return; S.rs = (S.rs || []).filter(x => x.s !== b.dataset.rsdel); await rsSave(); draw(); });
+    main.querySelectorAll('[data-rsdel]').forEach(b => b.onclick = async () => { if(!confirm('تشيل البوليصة ' + b.dataset.rsdel + ' من الليستة؟')) return; S.rs = (S.rs || []).filter(x => x.s !== b.dataset.rsdel); await rsSave(); draw(); });
     main.querySelectorAll('[data-ish]').forEach(b => b.onclick = async () => { const k = b.dataset.ish;
       if(k === 'postall'){ if(S.dirty && !confirm('فيه أعداد مش محفوظة عندك — هتترحّل من غيرها. تكمل؟')) return; S.all = null; await loadAll(); await post(); return; }
       if(k === 'rsfill') return rsFill();
-      if(k === 'rscan'){ if(!window.BarScan) return flash('قارئ الباركود مش متحمّل، اعملي Refresh.', true); window.BarScan.open({ title:'↩️ صوّري بوالص المرتجعات', continuous:true, onCode:rsCode }); return; }
+      if(k === 'rscan'){ if(!window.BarScan) return flash('قارئ الباركود مش متحمّل، اعمل Refresh.', true); window.BarScan.open({ title:'↩️ صوّر بوالص المرتجعات', continuous:true, onCode:rsCode }); return; }
       if(k === 'print') printBlank(); else if(k === 'save') save(); else if(k === 'post') post(); else if(k === 'xlsx') xlsx(); else if(k === 'reload'){ S.all = null; draw(); await loadAll(); S.itemsBrand = ''; await loadItems(); draw(); } });
   }
   function mount(){
@@ -21102,7 +21102,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     if(error){ alert('ماتحفظش: ' + error.message); return; }
     try{ const { data:t } = await sb().from('order_transfers').select('order_id, created_by, created_by_name, amount, customer_name').eq('id', id).maybeSingle();
       if(t){ if(t.created_by && t.created_by !== m.id) await sb().from('inbox').insert({ kind:'message', from_id:m.id, from_name:m.full_name || m.username || '', to_id:t.created_by, to_name:t.created_by_name,
-        body: status === 'confirmed' ? `✔ اتأكد وصول تحويل ${fmt(t.amount)} ج (${t.customer_name || ''}).` : `✕ تحويل ${fmt(t.amount)} ج (${t.customer_name || ''}) موصلش — راجعي مع العميلة.` });
+        body: status === 'confirmed' ? `✔ اتأكد وصول تحويل ${fmt(t.amount)} ج (${t.customer_name || ''}).` : `✕ تحويل ${fmt(t.amount)} ج (${t.customer_name || ''}) موصلش — راجع مع العميلة.` });
         delete has[t.order_id]; scan(); } }catch(e){}
     if(isTR()) load();
   }
@@ -21425,7 +21425,7 @@ table.gs tbody tr:hover td:not(.rn){background:#f5f9ff}
     h += `<div class="tm-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
       ${[['الأساسي', base, ''], ['🏆 عمولة Squad', comm, '#2f7d55'], ['+ مكافآت', bonus, '#2f7d55'], ['− خصومات', ded, '#b3261e'], ['💸 سلف', adv, '#b3261e'], ['💰 الصافي', net, 'var(--brass-d)'], ['💵 اتصرف', paid, ''], ['⏳ الباقي', net - paid, '']]
         .map(([l, v, c]) => `<div class="card" style="margin:0;padding:12px 14px"><div style="font-size:22px;font-weight:800;color:${c || 'inherit'}">${fmt(v)} ج</div><div style="font-size:12.5px;color:var(--muted)">${l}</div></div>`).join('')}</div>`;
-    if(S.comm) h += `<div class="card"><h3>🏆 عمولة Squad — ${esc(mLabel)}</h3><p style="margin:0;font-size:14px">${fmt(S.comm.orders)} أوردر · نسبة التسليم ${Math.round((S.comm.delRate || 0) * 100)}% · 🧾 أوردرات عمومًا ${S.comm.active ? fmt(S.comm.pend) : '0 (التسليم تحت 50%)'} · ✅ مسلّمة ${fmt(S.comm.del)} · 🏢 مكتب ${fmt(S.comm.off)} = <b>${fmt(comm)} ج</b>${S.eod != null ? ` · 📝 سجّلتي EOD ${fmt(S.eod)} يوم` : ''}</p></div>`;
+    if(S.comm) h += `<div class="card"><h3>🏆 عمولة Squad — ${esc(mLabel)}</h3><p style="margin:0;font-size:14px">${fmt(S.comm.orders)} أوردر · نسبة التسليم ${Math.round((S.comm.delRate || 0) * 100)}% · 🧾 أوردرات عمومًا ${S.comm.active ? fmt(S.comm.pend) : '0 (التسليم تحت 50%)'} · ✅ مسلّمة ${fmt(S.comm.del)} · 🏢 مكتب ${fmt(S.comm.off)} = <b>${fmt(comm)} ج</b>${S.eod != null ? ` · 📝 سجّلت EOD ${fmt(S.eod)} يوم` : ''}</p></div>`;
     h += `<div class="card"><h3>📒 الخصومات والمكافآت والسلف — ${esc(mLabel)}</h3>${S.entries.length ? `<div style="overflow-x:auto"><table class="tm-t"><thead><tr><th>التاريخ</th><th>النوع</th><th>السبب</th><th>المبلغ</th></tr></thead><tbody>
       ${S.entries.map(x => `<tr><td>${esc(x.entry_date || '')}</td><td style="color:${x.kind === 'bonus' ? '#2f7d55' : x.kind === 'payment' ? 'inherit' : '#b3261e'}">${esc(KL[x.kind] || x.kind)}</td><td style="white-space:normal">${esc(x.reason || '')}${x.note ? ' — ' + esc(x.note) : ''}</td><td><b>${fmt(x.amount)} ج</b></td></tr>`).join('')}</tbody></table></div>` : '<p style="margin:0;color:var(--muted)">مفيش حاجة الشهر ده 👌</p>'}</div>`;
     return h;
@@ -21803,7 +21803,7 @@ table.gs tr.wk td.day{color:#c5221f}
     if(error){ draw(); return alert('ماتسجلش: ' + error.message); }
     if(E){
       if(ins && ins.id) try{ await sb().from('order_issue_replies').insert({ issue_id:ins.id, body:`@${E.name} — لازم ردك على المشكلة دي: إيه اللي هيتم فيها؟` + (info ? '\n\n' + info : ''), by_id:me().id, by_name:nm() }); }catch(e){}
-      await notify(E.id, '🧩 مشكلة أوردر جديدة — لازم ردك' + (f.name ? ' — ' + f.name : ''), `❗ المشكلة: ${f.problem}\nمن: ${nm()}\n\n${info || ((f.name ? '👤 ' + f.name + '\n' : '') + (f.phone ? '📞 ' + f.phone + '\n' : '') + (f.serial ? '📦 ' + f.serial + '\n' : '') + '(مالقيناش الأوردر في السيستم بالرقم ده)')}\n\nادخلي 🧩 مشاكل الأوردرات وردي: إيه اللي هيتم في المشكلة دي؟`);
+      await notify(E.id, '🧩 مشكلة أوردر جديدة — لازم ردك' + (f.name ? ' — ' + f.name : ''), `❗ المشكلة: ${f.problem}\nمن: ${nm()}\n\n${info || ((f.name ? '👤 ' + f.name + '\n' : '') + (f.phone ? '📞 ' + f.phone + '\n' : '') + (f.serial ? '📦 ' + f.serial + '\n' : '') + '(مالقيناش الأوردر في السيستم بالرقم ده)')}\n\nادخل 🧩 مشاكل الأوردرات وردي: إيه اللي هيتم في المشكلة دي؟`);
     }
     // إشعار للأدمن
     try{ const { data:ad } = await sb().from('profiles').select('id').eq('is_admin', true); for(const a of (ad || [])) await notify(a.id, '🧩 مشكلة أوردر جديدة' + (f.name ? ' — ' + f.name : ''), f.problem + (info ? '\n\n' + info : '') + '\nافتح 🧩 مشاكل الأوردرات.'); }catch(e){}
@@ -21822,7 +21822,7 @@ table.gs tr.wk td.day{color:#c5221f}
     const { error } = await sb().from('order_issues').update({ assigned_to:p.id, assigned_name:p.name }).eq('id', id);
     if(error) return alert('ماتحفظش: ' + error.message);
     await sb().from('order_issue_replies').insert({ issue_id:id, body:`@${p.name} — محتاجين ردك: إيه سبب المشكلة دي؟`, by_id:me().id, by_name:nm() });
-    await notify(p.id, `🧩 اتعملك منشن في مشكلة أوردر${x.customer_name ? ' — ' + x.customer_name : ''}`, `${x.problem}\n${x.phone ? '📞 ' + x.phone + '\n' : ''}${x.serial ? '📦 ' + x.serial + '\n' : ''}ادخلي 🧩 مشاكل الأوردرات وردي بالسبب.`);
+    await notify(p.id, `🧩 اتعملك منشن في مشكلة أوردر${x.customer_name ? ' — ' + x.customer_name : ''}`, `${x.problem}\n${x.phone ? '📞 ' + x.phone + '\n' : ''}${x.serial ? '📦 ' + x.serial + '\n' : ''}ادخل 🧩 مشاكل الأوردرات وردي بالسبب.`);
     load();
   }
   async function setStatus(id, st){ const { error } = await sb().from('order_issues').update({ status:st, closed_by_name: st === 'closed' ? nm() : null, closed_at: st === 'closed' ? new Date().toISOString() : null }).eq('id', id); if(error) return alert(error.message); load(); }
@@ -21840,7 +21840,7 @@ table.gs tr.wk td.day{color:#c5221f}
       <tr class="total"><td>الإجمالي</td><td>${T.n}</td><td>${T.closed}</td><td>${T.n - T.closed}</td></tr></table></div></details>`;
   }
   function view(){
-    let h = `<div class="pagehead"><h1>🧩 مشاكل الأوردرات</h1><p>اكتبي بيانات الأوردر ومشكلته — المشكلة بتروح لإسراء على طول ولازم ترد إيه اللي هيتم فيها، والأدمن يقدر يعمل منشن لحد تاني. كل الكلام تحت المشكلة.</p></div>`;
+    let h = `<div class="pagehead"><h1>🧩 مشاكل الأوردرات</h1><p>اكتب بيانات الأوردر ومشكلته — المشكلة بتروح لإسراء على طول ولازم ترد إيه اللي هيتم فيها، والأدمن يقدر يعمل منشن لحد تاني. كل الكلام تحت المشكلة.</p></div>`;
     if(S.err) return h + `<div class="mono-note">${esc(S.err)}</div>`;
     const f = S.form;
     h += `<div class="card"><h3>➕ مشكلة جديدة</h3><div class="oi-grid">
@@ -21860,7 +21860,7 @@ table.gs tr.wk td.day{color:#c5221f}
         ${waitE(x) ? `<div style="margin:6px 0;padding:7px 10px;border-radius:8px;background:#fdecea;color:#a3271a;font-size:13.5px;font-weight:700">⏳ لازم رد من ${esc(x.assigned_name || EN)} على المشكلة دي: إيه اللي هيتم فيها؟</div>` : ''}
         <div class="oi-d">${x.customer_name ? `<span>👤 ${esc(x.customer_name)}</span>` : ''}${x.phone ? `<span style="direction:ltr">📞 ${esc(x.phone)}</span>` : ''}${x.serial ? `<span style="direction:ltr">📦 ${esc(x.serial)}</span>` : ''}${x.brand ? `<span>🏷️ ${esc(x.brand)}</span>` : ''}</div>
         ${R.length ? `<div class="oi-rep">${R.map(r => `<div class="oi-r" style="white-space:pre-line"><b>${esc(r.by_name || '')}:</b> ${esc(r.body)} <small>${esc(when(r.created_at))}</small></div>`).join('')}</div>` : ''}
-        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input class="oi-in" id="oir_${x.id}" placeholder="${waitE(x) && me().id === x.assigned_to ? 'اكتبي ردك: إيه اللي هيتم في المشكلة دي؟' : 'اكتب رد...'}" style="flex:1;min-width:200px"><button class="oi-btn pri" data-oirep="${x.id}">ابعت</button>
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><input class="oi-in" id="oir_${x.id}" placeholder="${waitE(x) && me().id === x.assigned_to ? 'اكتب ردك: إيه اللي هيتم في المشكلة دي؟' : 'اكتب رد...'}" style="flex:1;min-width:200px"><button class="oi-btn pri" data-oirep="${x.id}">ابعت</button>
           ${me().is_admin ? `<select class="oi-in" style="width:auto" data-oimen="${x.id}"><option value="">@ منشن لـ...</option>${(S.people || []).map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : ''}
           ${x.status === 'closed' ? `<button class="oi-btn" data-oist="${x.id}" data-st="open">↩️ افتحها تاني</button>` : `<button class="oi-btn" data-oist="${x.id}" data-st="closed">✅ اتحلّت — اقفلها</button>`}</div></div>`; }).join('') || '<p style="color:var(--muted)">مفيش مشاكل هنا 👌</p>';
     return h;
@@ -21992,13 +21992,13 @@ table.gs tr.wk td.day{color:#c5221f}
       <div style="font-size:14px;line-height:1.8">رقم الشحنة القديمة: <b style="direction:ltr;display:inline-block">${esc(x.up.serial)}</b><br>
       ${rq ? '✅ التعديل اتحفظ، والأوردر <b>رجع لقسم 📤 رفع الأوردرات</b> عشان يترفع كأوردر جديد بالبيانات الجديدة.' : '⚠️ التعديل اتحفظ بس الأوردر <b>مارجعش للرفع</b>: ' + esc(S.rqErr || '')}</div>
       <div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#fff3cd;color:#6b4a00;font-size:14px;line-height:1.8"><b>المطلوب منك دلوقتي — واحدة من الاتنين:</b><br>
-      1️⃣ <b>كلّمي جروب QP</b> وقوليلهم إن الأوردر اتعدّل وبعتنا أوردر جديد، ويلغوا الشحنة القديمة (الرسالة جاهزة تحت).<br>
-      2️⃣ أو <b>شوفي لو البيك أب لسه Pending</b> والمندوب مااستلمش الشحنة ← روحي عدّليها في <b>قسم التجهيزات</b> قبل ما تخرج.</div>
+      1️⃣ <b>كلّم جروب QP</b> وقوليلهم إن الأوردر اتعدّل وبعتنا أوردر جديد، ويلغوا الشحنة القديمة (الرسالة جاهزة تحت).<br>
+      2️⃣ أو <b>شوف لو البيك أب لسه Pending</b> والمندوب مااستلمش الشحنة ← روحي عدّلها في <b>قسم التجهيزات</b> قبل ما تخرج.</div>
       <label style="font-size:12.5px;color:var(--muted);display:block;margin-top:10px">رسالة جروب QP:</label>
       <textarea id="eoQpT" rows="7" style="width:100%;box-sizing:border-box;margin-top:4px;padding:8px;border:1.5px solid var(--line);border-radius:8px;font-family:inherit;font-size:13.5px;background:var(--panel);color:var(--ink)">${esc(txt)}</textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button class="eo-btn pri" id="eoQpC">📋 انسخي رسالة QP</button>
-        ${rq ? '<button class="eo-btn" id="eoQpU" title="لو عدّلتيها في التجهيزات قبل ما تخرج ومش محتاجين أوردر جديد">📦 اتعدّلت في التجهيزات — مش محتاجين أوردر جديد</button>' : ''}
+        <button class="eo-btn pri" id="eoQpC">📋 انسخ رسالة QP</button>
+        ${rq ? '<button class="eo-btn" id="eoQpU" title="لو عدّلتها في التجهيزات قبل ما تخرج ومش محتاجين أوردر جديد">📦 اتعدّلت في التجهيزات — مش محتاجين أوردر جديد</button>' : ''}
         <button class="eo-btn" id="eoQpX">تمام</button></div></div>`;
     document.body.appendChild(d);
     const $ = id => document.getElementById(id);
@@ -22019,7 +22019,7 @@ table.gs tr.wk td.day{color:#c5221f}
     S.msg = '🚫 الأوردر اتلغى' + (x.up ? ' — ⚠️ بس هو مرفوع على QP بالفعل (' + x.up.serial + ')، لازم يتلغي من QP كمان.' : '.'); search();
   }
   function view(){
-    let h = `<div class="pagehead"><h1>✏️ تعديل أوردر موجود</h1><p>العميلة طلبت ورجعت على الواتساب عايزة تلغي أو تعدّل أو تزوّد؟ دوّري برقم الموبايل، وعدّلي أو الغي الأوردر من مصدره (EasyOrders أو Squad).</p></div>
+    let h = `<div class="pagehead"><h1>✏️ تعديل أوردر موجود</h1><p>العميلة طلبت ورجعت على الواتساب عايزة تلغي أو تعدّل أو تزوّد؟ دوّري برقم الموبايل، وعدّل أو الغي الأوردر من مصدره (EasyOrders أو Squad).</p></div>
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="eo-in" id="eoQ" placeholder="📞 رقم موبايل العميلة" inputmode="tel" value="${esc(S.q)}" style="max-width:280px;direction:ltr"><button class="eo-btn pri" id="eoGo">${S.busy ? '⏳ بيدوّر...' : '🔎 دوّري'}</button></div></div>`;
     if(S.msg) h += `<div class="mono-note" style="background:#e3f3e8;border-color:#a9d8b8;color:#23784a">${esc(S.msg)}</div>`;
     if(!S.res) return h;
@@ -22032,7 +22032,7 @@ table.gs tr.wk td.day{color:#c5221f}
           <div style="display:flex;gap:8px;margin-top:8px"><button class="eo-btn pri" data-eosave="${i}">💾 احفظ التعديل</button><button class="eo-btn" data-eox>إلغاء</button></div>`
         : `<div style="margin-top:6px;font-size:14px"><b>${esc(x.name)}</b> · <span style="direction:ltr">${esc(x.phone)}</span> · ${esc(x.amount)} ج<br><span style="color:var(--muted)">${esc(x.address)}${x.city ? ' — ' + esc(x.city) : ''}</span><br>🛍️ ${esc(x.contents)}</div>
           ${cx ? '' : `<div style="display:flex;gap:8px;margin-top:8px"><button class="eo-btn" data-eoedit="${i}">✏️ عدّل</button><button class="eo-btn red" data-eocx="${i}">🚫 الغي الأوردر</button></div>`}`}
-        ${x.up && !cx ? `<div class="eo-warn">⚠️ الأوردر ده اترفع على QP برقم ${esc(x.up.serial)} — لو عدّلتيه هيرجع يترفع كأوردر جديد، وهيطلعلك المطلوب تبلّغي بيه جروب QP أو التجهيزات.</div>` : ''}</div>`; }).join('');
+        ${x.up && !cx ? `<div class="eo-warn">⚠️ الأوردر ده اترفع على QP برقم ${esc(x.up.serial)} — لو عدّلته هيرجع يترفع كأوردر جديد، وهيطلعلك المطلوب تبلّغ بيه جروب QP أو التجهيزات.</div>` : ''}</div>`; }).join('');
   }
   function draw(){
     if(!isEO()) return;
@@ -22359,7 +22359,7 @@ table.gs tr.wk td.day{color:#c5221f}
     const nm = me().full_name || me().username || '';
     for(const [id, L] of Object.entries(by)){
       const body = L.map(d => `📅 ${d.k}: ${d.L.length} أوردر · اتسلم ${d.del.length} (${Math.round(d.rate * 100)}%) · ناقص ${d.need} عشان ${pctT()} · ✋ هولد ${d.hold.length} · 💔 اندلفرد ${d.und.length}`).join('\n');
-      await sb().from('inbox').insert({ kind:'task', from_id:me().id, from_name:nm, to_id:id, to_name:nameOf(id), title:`${B().icon} تابعي أيام ${B().name} اللي تسليمها أقل من ${pctT()} (${L.length} يوم)`, body:body + `\n\nافتحي 🎯 أيام التسليم تحت الهدف ← ${B().name}، ودوسي على "اندلفرد" أو "هولد" في كل يوم عشان تشتغلي عليهم.\n\n💰 كل يوم يتحقق = +${kdAmt('add', B().name)} ج، وكل يوم مايتحققش = −${kdAmt('ded', B().name)} ج.` });
+      await sb().from('inbox').insert({ kind:'task', from_id:me().id, from_name:nm, to_id:id, to_name:nameOf(id), title:`${B().icon} تابع أيام ${B().name} اللي تسليمها أقل من ${pctT()} (${L.length} يوم)`, body:body + `\n\nافتح 🎯 أيام التسليم تحت الهدف ← ${B().name}، ودوس على "اندلفرد" أو "هولد" في كل يوم عشان تشتغل عليهم.\n\n💰 كل يوم يتحقق = +${kdAmt('add', B().name)} ج، وكل يوم مايتحققش = −${kdAmt('ded', B().name)} ج.` });
     }
     alert('📨 اتبعتت المهام لـ ' + Object.keys(by).length + ' موظفة.');
   }
@@ -22405,7 +22405,7 @@ table.gs tr.wk td.day{color:#c5221f}
     return `<div class="card"><h3>💰 حافز وخصم أيام التسليم — ${B().icon} ${esc(nm)} — ${new Date(S.month + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}${monthEnded ? '' : ' <small style="color:var(--muted);font-weight:500">(لسه الشهر مخلصش — الأرقام بتتغير)</small>'}</h3>
       ${admin ? `<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:0 0 10px;font-size:14px"><label>🟢 اليوم اللي اتحقق: + ${inp('add')} ج</label><label>🔴 اليوم اللي ماتحققش: − ${inp('ded')} ج</label></div>` : ''}
       ${L.length ? `<div class="tablewrap"><table class="pr" style="width:100%"><tr><th>الموظفة</th><th>الأيام المطلوبة</th><th>✅ اتحققت</th><th>❌ ماتحققتش</th><th>الصافي</th></tr>
-        ${L.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td style="color:#2f7d55">${r.closed}</td><td style="color:#c0392b">${r.days - r.closed}</td><td><b style="color:${r.net < 0 ? '#c0392b' : '#2f7d55'}">${r.net < 0 ? '−' : '+'}${fmt(Math.abs(r.net))} ج</b></td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">مفيش أيام متوزعة عليكي الشهر ده.</p>'}
+        ${L.map(r => `<tr><td class="lbl">${esc(r.name || '—')}</td><td>${r.days}</td><td style="color:#2f7d55">${r.closed}</td><td style="color:#c0392b">${r.days - r.closed}</td><td><b style="color:${r.net < 0 ? '#c0392b' : '#2f7d55'}">${r.net < 0 ? '−' : '+'}${fmt(Math.abs(r.net))} ج</b></td></tr>`).join('')}</table></div>` : '<p style="color:var(--muted);margin:0">مفيش أيام متوزعة عليك الشهر ده.</p>'}
       ${admin ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="kd-btn" id="kdPay" style="background:#2f7d55;color:#fff;border-color:#2f7d55">💵 سجّل في الرواتب (${S.month})</button><span style="font-size:12.5px;color:var(--muted);align-self:center">بيسجّل إضافة "حافز" وخصم "جزاء" لكل موظفة <b>بكل البراندات مع بعض</b>، وبيبدّل أي تسجيل قديم لنفس الشهر.</span></div>` : ''}</div>`;
   }
 
@@ -22464,7 +22464,7 @@ table.gs tr.wk td.day{color:#c5221f}
     });
   }
   function view(){
-    let h = `<div class="pagehead"><h1>🎯 أيام التسليم تحت الهدف</h1><p>لكل يوم: اتسلم كام، وناقص كام أوردر عشان نوصل الهدف (🧸 Kidzzly 60% · 💍 Dream 40% · 🐰 Bunny 60% · ☁️ Fluffy 60%). دوسي على "💔 اندلفرد" أو "✋ هولد" يفتحلك تاب جديد تشتغلي فيه على أوردرات اليوم ده.</p></div>
+    let h = `<div class="pagehead"><h1>🎯 أيام التسليم تحت الهدف</h1><p>لكل يوم: اتسلم كام، وناقص كام أوردر عشان نوصل الهدف (🧸 Kidzzly 60% · 💍 Dream 40% · 🐰 Bunny 60% · ☁️ Fluffy 60%). دوس على "💔 اندلفرد" أو "✋ هولد" يفتحلك تاب جديد تشتغل فيه على أوردرات اليوم ده.</p></div>
       <div class="card"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         ${Object.entries(BR).map(([k, b]) => `<button class="kd-btn ${S.brand === k ? 'kd-on' : ''}" data-kdb="${k}">${b.icon} ${b.name} (${Math.round(b.target * 100)}%)</button>`).join('')}
         <select class="kd-sel" id="kdM" style="width:auto">${(() => { const L = [], d = new Date(); d.setDate(1);
@@ -22519,7 +22519,7 @@ table.gs tr.wk td.day{color:#c5221f}
   }
   function workView(){
     const W = S.w; if(!W) return '';
-    let h = `<div class="pagehead"><h1>${B().icon} ${B().name} — ${esc(dayTxt(W.day))}</h1><p>اشتغلي على أوردرات اليوم ده: كلّمي العميل، ولو عايزة تطلب تاني دوسي <b>🔁 جدّدي نفس الطلب</b> أو <b>✏️ جدّدي بتعديل</b> — هيفتحلك أوردر جديد في Squad متملي ببياناتها، ويتسجل تحت اسمك ومتعلّم إنه تجديد لليوم ده. التجديد بيتحسبلك لما يتسلم.</p></div>`;
+    let h = `<div class="pagehead"><h1>${B().icon} ${B().name} — ${esc(dayTxt(W.day))}</h1><p>اشتغل على أوردرات اليوم ده: كلّم العميل، ولو عايزة تطلب تاني دوس <b>🔁 جدّدي نفس الطلب</b> أو <b>✏️ جدّدي بتعديل</b> — هيفتحلك أوردر جديد في Squad متملي ببياناتها، ويتسجل تحت اسمك ومتعلّم إنه تجديد لليوم ده. التجديد بيتحسبلك لما يتسلم.</p></div>`;
     if(W.err) return h + `<div class="mono-note">${esc(W.err)}</div>`;
     if(W.busy || !W.d) return h + '<p style="color:var(--muted)">⏳ بيجيب أوردرات اليوم من QP...</p>';
     const d = enrich({ ...W.d }, W.brand, W.day), rd = d.renDel, closed = d.closed, missing = d.missing;
@@ -22530,14 +22530,14 @@ table.gs tr.wk td.day{color:#c5221f}
     if(!L.length) return h + '<p style="color:var(--muted)">مفيش أوردرات هنا.</p>';
     if(W.kind === 'hold'){ const sent = W.gSent || (W.gSent = new Set()), nx = L.findIndex(q => !sent.has(String(q.serial)));
       h += `<div class="card" style="font-size:14px"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="kd-btn" id="kwGrp" style="background:#25d366;color:#fff;border-color:#25d366">📣 ابعت الهولد لجروب الواتساب (${L.length})</button>${W.gOpen ? `<span style="color:var(--muted)">اتبعت ${L.filter(q => sent.has(String(q.serial))).length} من ${L.length}</span>` : ''}</div>
-        ${W.gOpen ? `<p style="margin:8px 0;color:var(--muted);font-size:13px">كل أوردر في رسالة لوحده: دوسي <b>💬 ابعت</b> (أو <b>▶️ ابعت اللي بعده</b>) — هيفتح واتساب والرسالة جاهزة، اختاري الجروب ودوسي إرسال، وارجعي هنا للي بعده.</p>
+        ${W.gOpen ? `<p style="margin:8px 0;color:var(--muted);font-size:13px">كل أوردر في رسالة لوحده: دوس <b>💬 ابعت</b> (أو <b>▶️ ابعت اللي بعده</b>) — هيفتح واتساب والرسالة جاهزة، اختار الجروب ودوس إرسال، وارجع هنا للي بعده.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">${nx >= 0 ? `<button class="kd-btn" data-gs="${nx}" style="background:#2f7d55;color:#fff;border-color:#2f7d55">▶️ ابعت اللي بعده (${nx + 1})</button>` : '<b style="color:#2f7d55">✅ كل الأوردرات اتبعتت</b>'}<button class="kd-btn" id="kwGrpRst">↺ من الأول</button></div>
         ${L.map((q, i) => `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px dashed var(--line)"><span style="white-space:pre-line">${sent.has(String(q.serial)) ? '✅ ' : ''}${esc(grpMsg(q))}</span><span style="white-space:nowrap"><button class="kd-btn" data-gs="${i}">💬 ابعت</button> <button class="kd-btn" data-gc="${i}" title="انسخ الرسالة">📋</button></span></div>`).join('')}` : ''}</div>`; }
     const last = serial => { const n = S.log.filter(x => String(x.serial) === String(serial)); const notes = n.filter(x => x.type === 'note'); return { renew:n.filter(x => x.type === 'renew').pop(), note:notes[notes.length - 1], notes }; };
     // 🔁 أوردرات آخر متابعة ليها "مبتردش / رقم غلط" ولسه ماتجددتش = محتاجة متابعة تانية
     const needAgain = x => !x.renew && x.note && NO_REPLY.includes(x.note.note);
     const nAgain = L.filter(q => needAgain(last(q.serial))).length;
-    if(nAgain || W.again) h += `<div style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="kd-btn ${W.again ? 'kd-on' : ''}" id="kwAgain" style="${W.again ? '' : 'border-color:#c0392b;color:#c0392b'}">🔁 محتاجة متابعة تانية (${nAgain})</button>${W.again ? '<span style="font-size:13px;color:var(--muted)">بيظهر بس الأوردرات اللي العميل مردّش فيها — دوسي تاني ترجعي للكل</span>' : ''}</div>`;
+    if(nAgain || W.again) h += `<div style="margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="kd-btn ${W.again ? 'kd-on' : ''}" id="kwAgain" style="${W.again ? '' : 'border-color:#c0392b;color:#c0392b'}">🔁 محتاجة متابعة تانية (${nAgain})</button>${W.again ? '<span style="font-size:13px;color:var(--muted)">بيظهر بس الأوردرات اللي العميل مردّش فيها — دوس تاني ترجع للكل</span>' : ''}</div>`;
     const tm = t => new Date(t).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
     h += L.map((q, i) => { const ph = String(q.phone || '').replace(/\D/g, '').replace(/^0/, ''), x = last(q.serial), again = needAgain(x);
       if(W.again && !again) return '';
@@ -23067,7 +23067,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     S.busy = true; S.prog = 'بيبعت للشيت...'; draw();
     const by = me().full_name || me().username || '', batch = Date.now().toString(36);
     const mk = (to, nm) => L.map(r => { const m = /^e:(.+):(\d+)$/.exec(r.k), sq = /^s:(.+)$/.exec(r.k);
-      return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:r.k, problem:[...(r.conf === 'wait' ? ['🟠 العميل لسه ماأكدش — كلّميه وأكّدي الأوردر'] : r.conf === 'fail' ? ['🟠 رسالة التأكيد ماوصلتش للعميل — كلّميه وأكّدي الأوردر'] : []), ...blocking(problems(r))].join('، ') || 'محتاج مراجعة', note:null,
+      return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:r.k, problem:[...(r.conf === 'wait' ? ['🟠 العميل لسه ماأكدش — كلّمه وأكّدي الأوردر'] : r.conf === 'fail' ? ['🟠 رسالة التأكيد ماوصلتش للعميل — كلّمه وأكّدي الأوردر'] : []), ...blocking(problems(r))].join('، ') || 'محتاج مراجعة', note:null,
         data:{ alt:true, conf: r.conf === 'wait' || r.conf === 'fail', name:r.name, phone:phone11(r.phone) || String(r.phone || ''), address:r.address, amount:r.amount, contents:r.contents, city:r.city || '', note:'',
           srcKey: sq ? 'squad' : m ? m[1] : (r.kind || ''), seq: m ? Number(m[2]) : null, sqId: sq ? sq[1] : null, page:r.page || '', orderAt:r.at || '', srcLabel:r.src || '', qpNote:String(r.notes || '').trim(), estatus:r.estatus || '' } }; });
     let { error } = await sb().from('urgent_orders').insert(mk(null, 'خدمة العملاء'));
@@ -23159,7 +23159,7 @@ table.dr a.dr-n{font-weight:700;text-decoration:underline dotted;cursor:pointer}
     const by = me().full_name || me().username || '', batch = Date.now().toString(36);
     const mk = (to, nm) => L.map(x => { const c = (defConf(x) || {}).c, addr = String(x.address || '').trim();
       return { batch, status:'open', from_id:me().id, from_name:by, assigned_to:to, assigned_name:nm, row_key:'d:' + x.serial, note:null,
-        problem: c === 'fail' ? '🟠 رسالة التأكيد ماوصلتش للعميل (أوردر مؤجل) — كلّميه وأكّدي' : '🟠 العميل لسه ماأكدش (أوردر مؤجل) — كلّميه وأكّدي',
+        problem: c === 'fail' ? '🟠 رسالة التأكيد ماوصلتش للعميل (أوردر مؤجل) — كلّمه وأكّدي' : '🟠 العميل لسه ماأكدش (أوردر مؤجل) — كلّمه وأكّدي',
         data:{ alt:true, conf:true, restoreOf:String(x.serial), name:x.name || '', phone:phone11(x.phone) || String(x.phone || ''), address:addr, amount:String(x.amount ?? '').replace(/\.00$/, ''), contents:x.contents || '', city:x.city || guessCity(addr), note:'',
           srcKey:'restore', page:'', orderAt:x.at || '', srcLabel:'⏸️ مؤجل — كان ' + x.serial, qpNote:x.notes || '', estatus:'⏸️ مؤجل' } }; });
     let { error } = await sb().from('urgent_orders').insert(mk(null, 'خدمة العملاء'));
@@ -23968,8 +23968,8 @@ table.cs input{height:28px}
     ['سوس ابيض', '1766879316716012'], ['La Rose For Accessories', '857500714452594'],
   ];
   const by = () => me().full_name || me().username || '';
-  const defMsgMany = L => L.length === 1 ? defMsg(L[0]) : `🎯 الصفحات دي اتعملها ريتارجت وشغالة دلوقتي:\n${L.map(n => '• ' + n).join('\n')}\n\nيُرجى المتابعة بأعلى دقة — الرد على الرسايل بسرعة، وتسجيل الأوردرات اللي جاية منهم في Squad بمصدر "إرسال"، ولو فيه أي مشكلة ياريت تبلّغيني.\nشكرًا 🌷`;
-  const defMsg = nm => `🎯 البيدج "${nm}" اتعملها ريتارجت وشغالة دلوقتي.\n\nيُرجى المتابعة بأعلى دقة — الرد على الرسايل بسرعة، وتسجيل الأوردرات اللي جاية منها في Squad بمصدر "إرسال"، ولو فيه أي مشكلة ياريت تبلّغيني.\nشكرًا 🌷`;
+  const defMsgMany = L => L.length === 1 ? defMsg(L[0]) : `🎯 الصفحات دي اتعملها ريتارجت وشغالة دلوقتي:\n${L.map(n => '• ' + n).join('\n')}\n\nيُرجى المتابعة بأعلى دقة — الرد على الرسايل بسرعة، وتسجيل الأوردرات اللي جاية منهم في Squad بمصدر "إرسال"، ولو فيه أي مشكلة ياريت تبلّغني.\nشكرًا 🌷`;
+  const defMsg = nm => `🎯 البيدج "${nm}" اتعملها ريتارجت وشغالة دلوقتي.\n\nيُرجى المتابعة بأعلى دقة — الرد على الرسايل بسرعة، وتسجيل الأوردرات اللي جاية منها في Squad بمصدر "إرسال"، ولو فيه أي مشكلة ياريت تبلّغني.\nشكرًا 🌷`;
 
   async function load(){
     try{
@@ -24145,14 +24145,14 @@ table.cs input{height:28px}
       if(!(await save())){ C.msg = S.msg; return drawCS(); }
       if(p.rtById && act !== 'undo') sb().from('inbox').insert({ kind:'message', from_id:me().id, from_name:by(), to_id:p.rtById, to_name:p.rtBy || '',
         body: act === 'ack' ? `📥 استلمت البيدج "${p.name}" (ريتارجت) وبتابعها.` : `✅ خلصت متابعة البيدج "${p.name}" (ريتارجت).` }).then(() => {}, () => {});
-      C.msg = act === 'ack' ? `📥 اتعلّمت "${p.name}" إنك استلمتيها.` : act === 'done' ? `✅ اتعلّمت "${p.name}" إن المتابعة خلصت.` : `↩️ اترجّعت العلامة على "${p.name}".`;
+      C.msg = act === 'ack' ? `📥 اتعلّمت "${p.name}" إنك استلمتها.` : act === 'done' ? `✅ اتعلّمت "${p.name}" إن المتابعة خلصت.` : `↩️ اترجّعت العلامة على "${p.name}".`;
     }catch(e){ C.msg = '⚠️ مااتحفظش: ' + e.message; }
     drawCS();
   }
   function csView(){
     const C = S.cs;
     let h = `<div class="card"><h3 style="margin-top:0">📨 إرسال فوكس — الصفحات اللي اتعملها ريتارجت</h3>
-      <p style="font-size:13.5px;color:var(--muted);margin:0">علّمي <b>📥 استلمت</b> أول ما تستلمي البيدج، و<b>✅ خلصت المتابعة</b> لما تخلصيها — صاحب الريتارجت بيشوف العلامة عنده في قسم 📨 إرسال فوكس.</p></div>`;
+      <p style="font-size:13.5px;color:var(--muted);margin:0">علّم <b>📥 استلمت</b> أول ما تستلم البيدج، و<b>✅ خلصت المتابعة</b> لما تخلصها — صاحب الريتارجت بيشوف العلامة عنده في قسم 📨 إرسال فوكس.</p></div>`;
     if(C.msg) h += `<div class="mono-note">${esc(C.msg)}</div>`;
     if(!S.d) return h + `<div class="sq-loading">${S.err ? esc(S.err) : 'بنجيب الصفحات...'}</div>`;
     const L = S.d.pages.filter(p => p.rt).sort((a, b) => (!!a.done - !!b.done) || (!!a.ack - !!b.ack) || String(b.since || '').localeCompare(String(a.since || '')));
@@ -24472,7 +24472,7 @@ table.cs input{height:28px}
     const ft = D.fuToday || { hold:0, und:0 }, ftN = ft.hold + ft.und;   // اللي اتابعوه النهارده بس
     h += `<div class="sqd-g">
       <div class="sqd-t" style="--k:#c0392b"><div class="n">${fu ? fmt(fu.holdNo + fu.undNo) : '—'}</div><div class="l">📞 هولد + اندلفرد ملهمش حالة <button class="sqd-btn" data-sqd-qp style="font-size:12px;padding:3px 9px">${D.busy && D.qpAsk ? '⏳' : '🚚'} هات من QP</button></div>
-        <div class="s">${fu ? `ناقص متابعة: ✋ هولد <b>${fmt(fu.holdNo)}</b> · 💔 اندلفرد <b>${fmt(fu.undNo)}</b><br>اتابعو النهارده: ✋ <b>${fmt(ft.hold)}</b> · 💔 <b>${fmt(ft.und)}</b><br>من أوردرات آخر ${R.days} أيام${old ? `<br>⚠️ آخر تحديث ${esc(new Date(fu.at).toLocaleString('ar-EG', { weekday:'short', hour:'2-digit', minute:'2-digit' }))}` : ''}<br><a href="#/kidzzly-days">ابدأي المتابعة ←</a>` : 'محتاج حد يفتح Squad من جهاز عليه دخول QP عشان الرقم ده يتحسب.'}</div>${fu ? prog(ftN, ftN + fu.holdNo + fu.undNo) : ''}</div>
+        <div class="s">${fu ? `ناقص متابعة: ✋ هولد <b>${fmt(fu.holdNo)}</b> · 💔 اندلفرد <b>${fmt(fu.undNo)}</b><br>اتابعو النهارده: ✋ <b>${fmt(ft.hold)}</b> · 💔 <b>${fmt(ft.und)}</b><br>من أوردرات آخر ${R.days} أيام${old ? `<br>⚠️ آخر تحديث ${esc(new Date(fu.at).toLocaleString('ar-EG', { weekday:'short', hour:'2-digit', minute:'2-digit' }))}` : ''}<br><a href="#/kidzzly-days">ابدأ المتابعة ←</a>` : 'محتاج حد يفتح Squad من جهاز عليه دخول QP عشان الرقم ده يتحسب.'}</div>${fu ? prog(ftN, ftN + fu.holdNo + fu.undNo) : ''}</div>
       <div class="sqd-t" style="--k:#b08d3a"><div class="n">${target == null ? '—' : fmt(target) + ' ج'}</div><div class="l">🛒 تارجت المبيعات (أوردرات جديدة)</div>
         <div class="s">${target == null ? 'مقدرناش نحسب التارجت.<br>' : ''}اتباع النهارده <b>${fmt(sales.v)}</b> ج (${fmt(sales.n)} أوردر)</div>${target ? prog(sales.v, target, ' ج') : ''}</div>
       <div class="sqd-t" style="--k:#2f7d55"><div class="n">${renNeed == null ? '—' : fmt(renNeed)}</div><div class="l">♻️ تجديد من الاندلفرد (${Math.round(R.renPct * 100)}% من الناقص)</div>
@@ -24623,7 +24623,7 @@ table.cs input{height:28px}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div><b style="font-size:17px">🐰 Bunny Lost</b> <small style="color:var(--muted,#777)">ناس كتبوا رقمهم على لاندينج Bunny ومكملوش الطلب (آخر ${DAYS} يوم)</small></div>
         <button class="sq-btn sm ghost" data-blre ${X.busy ? 'disabled' : ''}>${X.busy ? '⏳ بيحدّث...' : '🔄 حدّث'}</button></div>
-      <p style="margin:8px 0 0;font-size:13.5px">كلّميها ← لو وافقت دوسي <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
+      <p style="margin:8px 0 0;font-size:13.5px">كلّمها ← لو وافقت دوس <b>➕ أوردر جديد Bunny</b> (المصدر بيتحط <b>bunny lost</b> لوحده). أي حد يدوس اتصال أو واتساب بيتعلّم <b>☎️ اتتابع</b> عند الكل، فمحدش يكلّم نفس العميلة مرتين.</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${fb('work', '📋 لسه ماجددوش (' + (n.open + n.fu) + ')')}${fb('open', '⏳ محدش كلّمها (' + n.open + ')')}${fb('fu', '☎️ اتتابعوا (' + n.fu + ')')}${fb('ren', '♻️ اتجددوا (' + n.ren + (base ? ' · ' + Math.round(n.ren / base * 100) + '%' : '') + ')')}${fb('rej', '🚫 رفضوا (' + n.rej + ')')}${fb('all', '📋 الكل (' + n.all + ')')}</div>
       <input id="blQ" value="${esc(X.q || '')}" placeholder="🔎 دوّر برقم أو اسم (في كل الأيام والتابات)" autocomplete="off" style="margin-top:10px;width:100%;max-width:420px;padding:9px 12px;border:1.5px solid #d9d4c7;border-radius:9px;font-family:inherit;font-size:14px;background:#fff;color:#1f2328">
     </div>
@@ -26363,7 +26363,7 @@ table.cs input{height:28px}
         const { error:e2 } = await kvSet('dbonus_' + B.month, fresh); if(e2) throw e2;
         try{ await sb().from('inbox').insert({ kind:'message', from_id:me().id, from_name:me().full_name || me().username || 'الإدارة', to_id:r.uid, to_name:nm,
           title:`🎉 مبروك! بونص ${ar(r.won[1])} ج`,
-          body:`🎁 حققتي شريحة ${ar(r.won[0])} أوردر يوم ${dTxt}\n✅ اتسلم ${ar(r.d)} من ${ar(r.n)} أوردر (${ar(r.rate)}%)\n💰 ${prev ? `اتضافلك ${ar(add)} ج كمان (البونص بقى ${ar(r.won[1])} ج)` : `اتضافلك ${ar(r.won[1])} ج بونص`}${entry ? ' في مرتب الشهر' : ''}.\nكمّلي كده 💪` }); }catch(e){}
+          body:`🎁 حققتي شريحة ${ar(r.won[0])} أوردر يوم ${dTxt}\n✅ اتسلم ${ar(r.d)} من ${ar(r.n)} أوردر (${ar(r.rate)}%)\n💰 ${prev ? `اتضافلك ${ar(add)} ج كمان (البونص بقى ${ar(r.won[1])} ج)` : `اتضافلك ${ar(r.won[1])} ج بونص`}${entry ? ' في مرتب الشهر' : ''}.\nكمّل كده 💪` }); }catch(e){}
         n++;
       }
       B.aw = fresh; if(n) B.ok = `🎁 اتسجل ${ar(n)} بونص جديد واتبعت رسايل لخدمة العملاء.`;
@@ -26420,7 +26420,7 @@ table.cs input{height:28px}
     const won = mine.filter(r => r.won), total = won.reduce((s, r) => s + r.won[1], 0), bestR = won.slice().sort((a, b) => b.won[0] - a.won[0])[0];
     const people = [...new Set(all.map(r => r.uid))].sort((a, b) => (B.names[a] || '').localeCompare(B.names[b] || '', 'ar'));
     let h = `<div class="db-wrap">
-      <div class="db-hero"><div class="db-hero-t"><h2>🎁 بونص التسليمات</h2><p>كل ما توصلي لعدد تسليمات أكبر في اليوم — البونص بيكبر 🚀</p></div>
+      <div class="db-hero"><div class="db-hero-t"><h2>🎁 بونص التسليمات</h2><p>كل ما توصل لعدد تسليمات أكبر في اليوم — البونص بيكبر 🚀</p></div>
         ${B.orders ? `<div class="db-hero-k"><div class="db-big">${ar(total)}<small> ج</small></div><div>بونص ${B.who === '*' ? 'الفريق' : 'الشهر'} · ${esc(mTxt)}</div><div class="db-sub">${ar(won.length)} يوم اتحقق</div></div>` : ''}</div>
       ${ladder(bestR ? bestR.won : null, tRow ? tRow.d : null)}
       <details class="db-rules" ${B.rulesOpen ? 'open' : ''}><summary>📜 شروط استحقاق البونص</summary><ol>
@@ -26497,7 +26497,7 @@ table.cs input{height:28px}
     return { title:'⏳ بونص في انتظار التسليمات',
       body:`${name}\nدي رسالة تلقائية من نظام البونص.\nالأيام دي حققتي فيها التارجت والبونص محجوز ليكي، ولسه مادخلش المرتب عشان نسبة التسليم ماوصلتش للمطلوب:\n\n`
         + L.map(x => `📅 ${dT(x.day)} — بونص ${ar(x.amt)} ج\n📦 ${ar(x.n)} أوردر · ✅ اتسلم ${ar(x.d)}\n🎯 المطلوب يتسلم ${ar(x.need)} ← فاضل ${x.left === 1 ? 'أوردر واحد بس' : ar(x.left) + ' تسليمات'}`).join('\n\n')
-        + `\n\n💰 إجمالي البونص المستني: ${ar(tot)} ج\nحاولي تتابعي الأوردرات اللي لسه ماتسلمتش عشان البونص يتضاف للمرتب 💪` };
+        + `\n\n💰 إجمالي البونص المستني: ${ar(tot)} ج\nحاولي تتابع الأوردرات اللي لسه ماتسلمتش عشان البونص يتضاف للمرتب 💪` };
   }
   async function sendRemind(){
     if(!me().is_admin || B.reBusy) return;
@@ -27114,8 +27114,8 @@ table.cs input{height:28px}
     const cur = LK[act] || {};
     // 💬 رسالة الأدمن بتبان تحت الزرار لما يكون مقفول
     const msgs = T.filter(([k]) => lk(k) && LK[k].msg && !(k === act && !adm)).map(([k, , l]) => `<div class="np-lkmsg">🔒 <b>${l}</b>: ${esc(LK[k].msg)}</div>`).join('');
-    if(adm) h += `<div class="np-lkadm">🛡️ <b>للأدمن:</b> <label><input type="checkbox" id="npLkOff" ${cur.off ? 'checked' : ''}> 🔒 اقفلي التبويب ده (مايتدسش عليه)</label>
-        <input id="npLkMsg" value="${esc(cur.msg || '')}" placeholder="الرسالة اللي هتبان تحت الزرار للناس..."> <button id="npLkSave" data-act="${act}">💾 احفظي</button> <span id="npLkSt"></span></div>`;
+    if(adm) h += `<div class="np-lkadm">🛡️ <b>للأدمن:</b> <label><input type="checkbox" id="npLkOff" ${cur.off ? 'checked' : ''}> 🔒 اقفل التبويب ده (مايتدسش عليه)</label>
+        <input id="npLkMsg" value="${esc(cur.msg || '')}" placeholder="الرسالة اللي هتبان تحت الزرار للناس..."> <button id="npLkSave" data-act="${act}">💾 احفظ</button> <span id="npLkSt"></span></div>`;
     h += msgs;
     // اللي مش أدمن ودخل تبويب مقفول (من لينك مثلًا) ← مايشوفش المحتوى
     if(lk(act) && !adm) h += `<div class="np-lkmsg np-lkbig">🔒 التبويب ده مقفول دلوقتي${cur.msg ? ' — ' + esc(cur.msg) : ''}</div><style>#main .np-lkbig ~ *{display:none!important}</style>`;
@@ -27161,7 +27161,7 @@ table.cs input{height:28px}
   }
   const paintPh = d => { const e = document.querySelector(`[data-phm="${d}"]`); if(e) e.textContent = P.msg[d] || ''; };
   function photoView(){
-    let h = window.npTabs('photo') + `<div class="pagehead"><h1>📸 التصوير</h1><p>كل يوم: حطي لينك الصور (درايف / فولدر) ودوسي 💾 حفظ — وبعدها زرار 🔗 فتح بيوديكي على اللينك.</p></div>`;
+    let h = window.npTabs('photo') + `<div class="pagehead"><h1>📸 التصوير</h1><p>كل يوم: حط لينك الصور (درايف / فولدر) ودوس 💾 حفظ — وبعدها زرار 🔗 فتح بيوديكي على اللينك.</p></div>`;
     if(P.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(P.err)}</div>`;
     if(!P.data) return h + `<div class="card">⏳ بيحمّل...</div>`;
     const months = []; { const t = new Date(); t.setDate(1); for(let i = 0; i < 12; i++){ months.push(t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0')); t.setMonth(t.getMonth() - 1); } }
@@ -27172,7 +27172,7 @@ table.cs input{height:28px}
         <select id="phMonth">${months.map(x => `<option value="${x}" ${x === P.month ? 'selected' : ''}>${new Date(x + '-15').toLocaleDateString('ar-EG', { month:'long', year:'numeric' })}</option>`).join('')}</select></div>
       <div class="ph-list">${days.map(d => { const r = P.data.days[d] || {}, v = P.edit[d] != null ? P.edit[d] : (r.link || ''), today = d === cairoDay();
         return `<div class="ph-row${r.link ? ' has' : ''}"><div class="ph-d">${esc(dLbl(d))}${today ? ' <small style="color:#2f7d55">(النهارده)</small>' : ''}${r.by ? `<small>${esc(r.by)}</small>` : ''}</div>
-          <input data-phl="${d}" value="${esc(v)}" placeholder="حطي اللينك هنا..." dir="ltr">
+          <input data-phl="${d}" value="${esc(v)}" placeholder="حط اللينك هنا..." dir="ltr">
           <button class="ph-b save" data-phs="${d}">💾 حفظ</button>
           ${r.link ? `<a class="ph-b open" href="${esc(r.link)}" target="_blank" rel="noopener">🔗 فتح</a>` : `<button class="ph-b open" disabled>🔗 فتح</button>`}
           <span class="ph-m" data-phm="${d}">${esc(P.msg[d] || '')}</span></div>`; }).join('')}</div></div>`;
@@ -27191,9 +27191,9 @@ table.cs input{height:28px}
   async function loadCre(){
     const tok = ++creTok; C.err = ''; draw();
     const fix = d => { CRE_CATS.forEach(([k]) => { if(!Array.isArray(d[k])) d[k] = []; }); return d; };
-    try{ if(!sb()) throw new Error('لسه بيتصل بالسيستم — دوسي 🔄 حمّلي تاني');
+    try{ if(!sb()) throw new Error('لسه بيتصل بالسيستم — دوس 🔄 حمّل تاني');
       const q = sb().from('app_kv').select('value').eq('key', CRE_KV).maybeSingle();
-      const { data, error } = await Promise.race([q, new Promise((_, rj) => setTimeout(() => rj(new Error('الاتصال اتأخر — دوسي 🔄 حمّلي تاني')), 12000))]); if(error) throw error;
+      const { data, error } = await Promise.race([q, new Promise((_, rj) => setTimeout(() => rj(new Error('الاتصال اتأخر — دوس 🔄 حمّل تاني')), 12000))]); if(error) throw error;
       if(tok !== creTok) return;
       C.data = fix((data && data.value) || CRE_DEF()); C.loaded = true; try{ localStorage.setItem('np_cre_cache', JSON.stringify(C.data)); }catch(e){} }
     catch(e){ if(tok !== creTok) return; C.err = /permission|policy|row-level/i.test(e.message || '') ? 'مفيش صلاحية — الأدمن يشغّل ملف app_kv_creatives.sql في Supabase مرة واحدة.' : (e.message || String(e)); if(!C.data) C.data = fix(CRE_DEF()); }
@@ -27207,21 +27207,21 @@ table.cs input{height:28px}
   const askUrl = (name, cur) => { const u = prompt(`🔗 الصق لينك فولدر الدرايف بتاع "${name}":`, cur || ''); if(u === null) return null; const v = u.trim();
     if(v && !/^https?:\/\//i.test(v)){ alert('اللينك لازم يبدأ بـ https://'); return null; } return v; };
   function creView(){
-    let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختاري إيطالي أو أطفالي ← اعملي فولدر باسم ← وجوّاه حطي لينك الدرايف اللي هترفعي عليه الكريتيفس.</p></div>`;
+    let h = window.npTabs('cre') + `<div class="pagehead"><h1>🎨 Creatives</h1><p>اختار إيطالي أو أطفالي ← اعمل فولدر باسم ← وجوّاه حط لينك الدرايف اللي هترفع عليه الكريتيفس.</p></div>`;
     // 🔘 الزرارين بيظهروا على طول — حتى قبل ما الداتا تيجي
     h += `<div class="cre-cats">${CRE_CATS.map(([k, l, c]) => `<button class="cre-cat${C.cat === k ? ' on' : ''}" style="--c:${c}" data-crecat="${k}">${l}<small>${C.data ? ar(C.data[k].length) + ' فولدر' : '…'}</small></button>`).join('')}</div>`;
-    if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)} <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>`;
+    if(C.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(C.err)} <button class="ph-b" data-creload>🔄 حمّل تاني</button></div>`;
     if(C.msg) h += `<div style="font-size:13px;margin:4px 0 10px">${esc(C.msg)}</div>`;
     if(!C.cat) return h + creCss;
     const cat = CRE_CATS.find(x => x[0] === C.cat);
-    if(!C.data) return h + `<div class="card"><h3 style="margin:0 0 10px">${cat[1]}</h3>⏳ بيجيب الفولدرات... <button class="ph-b" data-creload>🔄 حمّلي تاني</button></div>` + creCss;
+    if(!C.data) return h + `<div class="card"><h3 style="margin:0 0 10px">${cat[1]}</h3>⏳ بيجيب الفولدرات... <button class="ph-b" data-creload>🔄 حمّل تاني</button></div>` + creCss;
     const L = C.data[C.cat];
     h += `<div class="card"><h3 style="margin:0 0 10px">${cat[1]} — الفولدرات</h3><div class="cre-grid">${L.map((x, i) => `<div class="cre-p" style="--c:${cat[2]}">
         <div class="cre-n">📁 ${esc(x.name)}</div>
         <label class="cre-l">🔗 لينك الدرايف:</label>
-        <input class="cre-in" data-creurl="${i}" value="${esc(x.url || '')}" placeholder="الصقي لينك فولدر الدرايف هنا" dir="ltr">
-        <div class="cre-x"><button data-cresave="${i}" class="sv">💾 احفظي اللينك</button>${x.url ? `<a class="cre-open" href="${esc(x.url)}" target="_blank" rel="noopener">📂 افتحي الدرايف</a>` : ''}</div>
-        <div class="cre-x"><button data-creren="${i}" title="غيّري الاسم">✎ الاسم</button>${me().is_admin ? `<button data-credel="${i}" title="امسحي">🗑️</button>` : ''}</div></div>`).join('')}
+        <input class="cre-in" data-creurl="${i}" value="${esc(x.url || '')}" placeholder="الصق لينك فولدر الدرايف هنا" dir="ltr">
+        <div class="cre-x"><button data-cresave="${i}" class="sv">💾 احفظ اللينك</button>${x.url ? `<a class="cre-open" href="${esc(x.url)}" target="_blank" rel="noopener">📂 افتح الدرايف</a>` : ''}</div>
+        <div class="cre-x"><button data-creren="${i}" title="غيّر الاسم">✎ الاسم</button>${me().is_admin ? `<button data-credel="${i}" title="امسح">🗑️</button>` : ''}</div></div>`).join('')}
       <button class="cre-add" data-creadd>➕ فولدر جديد</button></div></div>`;
     return h + creCss;
   }
@@ -27241,14 +27241,14 @@ table.cs input{height:28px}
     main.querySelectorAll('[data-creload]').forEach(b => b.onclick = () => loadCre());
     main.querySelectorAll('[data-crecat]').forEach(b => b.onclick = () => { C.cat = C.cat === b.dataset.crecat ? '' : b.dataset.crecat; C.msg = ''; try{ localStorage.setItem('np_cre_cat', C.cat); }catch(e){} draw(); });
     if(!C.data) return;
-    if(!C.loaded){ main.querySelectorAll('[data-cresave],[data-creren],[data-credel],[data-creadd]').forEach(b => b.onclick = () => alert('⏳ لحظة — لسه بيجيب آخر نسخة من السيستم، جرّبي تاني بعد ثانية.')); return; }   // مانعدّلش قبل الداتا الحقيقية
+    if(!C.loaded){ main.querySelectorAll('[data-cresave],[data-creren],[data-credel],[data-creadd]').forEach(b => b.onclick = () => alert('⏳ لحظة — لسه بيجيب آخر نسخة من السيستم، جرّب تاني بعد ثانية.')); return; }   // مانعدّلش قبل الداتا الحقيقية
     const L = C.cat ? C.data[C.cat] : [];
     main.querySelectorAll('[data-cresave]').forEach(b => b.onclick = () => { const i = +b.dataset.cresave, x = L[i], inp = main.querySelector(`[data-creurl="${i}"]`), u = (inp && inp.value || '').trim();
       if(u && !/^https?:\/\//i.test(u)){ alert('اللينك لازم يبدأ بـ https://'); return; } x.url = u; saveCre(u ? 'اتحفظ لينك ' + x.name : 'اتشال لينك ' + x.name); });
     main.querySelectorAll('[data-creren]').forEach(b => b.onclick = () => { const x = L[+b.dataset.creren]; const n = prompt('اسم المنتج:', x.name); if(!n || !n.trim()) return; x.name = n.trim(); saveCre('اتغيّر الاسم'); });
-    main.querySelectorAll('[data-credel]').forEach(b => b.onclick = () => { const i = +b.dataset.credel; if(!confirm(`تمسحي "${L[i].name}"؟`)) return; const n = L[i].name; L.splice(i, 1); saveCre('اتمسح ' + n); });
+    main.querySelectorAll('[data-credel]').forEach(b => b.onclick = () => { const i = +b.dataset.credel; if(!confirm(`تمسح "${L[i].name}"؟`)) return; const n = L[i].name; L.splice(i, 1); saveCre('اتمسح ' + n); });
     const ad = main.querySelector('[data-creadd]'); if(ad) ad.onclick = () => { const n = prompt('اسم الفولدر الجديد:'); if(!n || !n.trim()) return;
-      L.push({ name:n.trim(), url:'' }); saveCre('اتعمل فولدر ' + n.trim() + ' — حطي جوّاه لينك الدرايف'); };
+      L.push({ name:n.trim(), url:'' }); saveCre('اتعمل فولدر ' + n.trim() + ' — حط جوّاه لينك الدرايف'); };
   }
   /* ✏️ تعديل لاندات: اللاندات اللي حملتها شغالة (من أدمن اللاندات) ← كل واحدة بزرار يفتح محرر جزء الطلب (الصور والأسامي والترتيب) */
   const isLands = () => (location.hash.replace('#/', '') || '').split('?')[0].split('/')[1] === 'landings';
@@ -27261,7 +27261,7 @@ table.cs input{height:28px}
     draw();
   }
   function landsView(){
-    let h = window.npTabs('lands') + `<div class="pagehead"><h1>✏️ تعديل لاندات</h1><p>اللاندات اللي الحملة شغالة عليها بس — دوسي ✏️ عدّلي عشان تغيّري صور التصميمات اللي في جزء الطلب وأساميها وترتيبها، أو تشيلي اللي خلص من المخزن.</p></div>`;
+    let h = window.npTabs('lands') + `<div class="pagehead"><h1>✏️ تعديل لاندات</h1><p>اللاندات اللي الحملة شغالة عليها بس — دوس ✏️ عدّل عشان تغيّر صور التصميمات اللي في جزء الطلب وأساميها وترتيبها، أو تشيل اللي خلص من المخزن.</p></div>`;
     if(LD.err) h += `<div class="card" style="border:2px dashed #e0a020">⚠️ ${esc(LD.err)}</div>`;
     if(!LD.list) return h + `<div class="card">⏳ بيحمّل...</div>`;
     if(!LD.list.length) return h + `<div class="card">مفيش لاندات حملتها شغالة دلوقتي.</div>`;
@@ -27269,7 +27269,7 @@ table.cs input{height:28px}
     return h + `<div class="ld-grid">${LD.list.map(x => { const img = /^https?:/.test(x.img) ? x.img : LAND + (x.img.startsWith('/') ? '' : '/') + x.img;
       return `<div class="ld-card"><img src="${esc(img)}" alt="" loading="lazy"><div class="ld-b"><b>${esc(x.name)}</b>
         <small>🧩 ${ar(x.n)} تصميم · ${x.custom ? `🟢 متعدّلة${x.at ? ' · ' + esc(dT(x.at)) : ''}` : '⚪ التصميمات الأصلية'}</small>
-        <div class="ld-a"><a class="ph-b save" href="${LAND}/edit?lp=${encodeURIComponent(x.key)}" target="_blank" rel="noopener">✏️ عدّلي</a><a class="ph-b open" href="${LAND}${esc(x.path)}" target="_blank" rel="noopener">👁️ افتحي اللاندينج</a></div></div></div>`; }).join('')}</div>
+        <div class="ld-a"><a class="ph-b save" href="${LAND}/edit?lp=${encodeURIComponent(x.key)}" target="_blank" rel="noopener">✏️ عدّل</a><a class="ph-b open" href="${LAND}${esc(x.path)}" target="_blank" rel="noopener">👁️ افتح اللاندينج</a></div></div></div>`; }).join('')}</div>
       <style>.ld-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}.ld-card{background:var(--card,#fff);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
       .ld-card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#f3ede4}.ld-b{padding:10px 12px;display:flex;flex-direction:column;gap:6px}.ld-b small{color:var(--muted)}.ld-a{display:flex;gap:6px;flex-wrap:wrap}.ld-a a{text-decoration:none}</style>`;
   }
@@ -27314,8 +27314,8 @@ table.cs input{height:28px}
         <label class="np-chk"><input type="checkbox" data-np="${b}|site" ${x.site ? 'checked' : ''}> اترفع على السايت</label>
         <label class="np-f">🛍️ منتجات اترفعت <input inputmode="numeric" data-np="${b}|prod" value="${x.prod ?? ''}" placeholder="0"></label>
         <label class="np-f">📣 بوستات على البيدج <input inputmode="numeric" data-np="${b}|posts" value="${x.posts ?? ''}" placeholder="0"></label></div>`; }).join('')}</div>
-      <label class="np-f" style="margin-top:10px">📝 ملاحظة <input data-np="_|note" value="${esc(r.note || '')}" placeholder="أي حاجة عايزة تقوليها عن اليوم ده..." style="flex:1"></label>
-      <div id="npMsg" style="font-size:12.5px;color:var(--muted);margin-top:6px">${esc(S.msg || (r.by ? 'آخر تعديل: ' + r.by : 'بيتحفظ لوحده أول ما تكتبي'))}</div></div>`;
+      <label class="np-f" style="margin-top:10px">📝 ملاحظة <input data-np="_|note" value="${esc(r.note || '')}" placeholder="أي حاجة عايز تقولها عن اليوم ده..." style="flex:1"></label>
+      <div id="npMsg" style="font-size:12.5px;color:var(--muted);margin-top:6px">${esc(S.msg || (r.by ? 'آخر تعديل: ' + r.by : 'بيتحفظ لوحده أول ما تكتب'))}</div></div>`;
     // 📋 جدول الشهر
     const tot = {}; BR.forEach(([b]) => tot[b] = { site:0, prod:0, posts:0 });
     mDays.forEach(d => BR.forEach(([b]) => { const x = (S.data.days[d] || {})[b] || {}; if(x.site) tot[b].site++; tot[b].prod += +x.prod || 0; tot[b].posts += +x.posts || 0; }));
@@ -27328,7 +27328,7 @@ table.cs input{height:28px}
         ${mDays.slice().reverse().filter(d => has(S.data.days[d])).map(d => { const x = S.data.days[d]; return `<tr data-npd="${d}" style="cursor:pointer${d === S.day ? ';background:#fdf8ec' : ''}"><td class="lbl np-dl">${esc(dLblS(d))}</td>${BR.map(([b]) => cell(x[b] || {})).join('')}
           <td class="np-note">${esc(x.note || '')}</td><td style="font-size:12px">${esc(x.by || '')}${x.at ? '<br><small>' + new Date(x.at).toLocaleTimeString('ar-EG', { hour:'numeric', minute:'2-digit' }) + '</small>' : ''}</td></tr>`; }).join('') || `<tr><td colspan="${BR.length + 3}" style="color:var(--muted)">لسه مفيش أيام متسجلة الشهر ده.</td></tr>`}
         <tr class="total"><td>الإجمالي</td>${BR.map(([b]) => `<td><b>${ar(tot[b].prod)}</b> / ${ar(tot[b].posts)}<br><small>✅ ${ar(tot[b].site)} يوم</small></td>`).join('')}<td></td><td></td></tr></table></div>
-      <p style="font-size:12px;color:var(--muted);margin:6px 0 0">دوسي على أي يوم في الجدول عشان تعدّليه.</p></div>`;
+      <p style="font-size:12px;color:var(--muted);margin:6px 0 0">دوس على أي يوم في الجدول عشان تعدّله.</p></div>`;
     return h;
   }
   function draw(){
@@ -27712,7 +27712,7 @@ table.pr.np-t td.np-note{white-space:normal;text-align:right;font-size:11.5px;mi
         ${o.L.map(x => `<tr${o.best && x.p === o.best.p ? ' style="background:#eef8f1"' : ''}><td class="lbl">${o.best && x.p === o.best.p ? '⭐ العرض البطل' : x.n === 1 ? 'قطعة واحدة' : x.n + ' قطع'}</td><td>${F(x.p)}</td><td>${x.n}</td><td>${F(x.ppp)}</td><td>${F(x.goods)}</td><td>${F(x.pre)}</td><td style="font-weight:800;color:${x.aft >= 0 ? '#2f7d55' : '#b3261e'}">${F(x.aft)}</td></tr>`).join('')}</table></div>`).join('')}
       <ul class="pl-rec">
         ${offRows.filter(o => o.best).map(o => `<li class="g">${o.b.l}: خلّي <b>${o.best.n} قطع بـ ${F(o.best.p)}</b> هو العرض الأساسي في الإعلانات واللاندينج (ربح ${F(o.best.aft)} ج للأوردر بعد الإعلان)${o.up ? `، و<b>${o.up.n} قطع بـ ${F(o.up.p)}</b> هو الأبسيل (ربح ${F(o.up.aft)} ج) — اعرضه في مكالمة التأكيد وأيام القبض` : ''}. القطعة الواحدة ${o.L[0] && o.L[0].aft < 0 ? '<b>بتخسر بعد الإعلان</b> — ماتعلنش عليها لوحدها، خليها أبسيل بس' : 'تفضل موجودة بس مش في الإعلان'}.</li>`).join('')}
-        <li class="w">🎯 الـ AOV المطلوب ${F(aovPlan)} ج — ارفعه بـ: (1) الـ 4 قطع هو الاختيار المعلَّم في اللاندينج، (2) "ضيف قطعة بـ 199" بعد الطلب، (3) خدمة العملاء تعرض الترقية من 3 لـ 4 في مكالمة التأكيد ("بـ 272 جنيه زيادة تاخدي قطعة كمان").</li>
+        <li class="w">🎯 الـ AOV المطلوب ${F(aovPlan)} ج — ارفعه بـ: (1) الـ 4 قطع هو الاختيار المعلَّم في اللاندينج، (2) "ضيف قطعة بـ 199" بعد الطلب، (3) خدمة العملاء تعرض الترقية من 3 لـ 4 في مكالمة التأكيد ("بـ 272 جنيه زيادة تاخد قطعة كمان").</li>
         <li>💡 شحن مجاني على 6 قطع / هدية صغيرة على 4+ بيزوّد الـ AOV أكتر ما بيكلّف.</li>
       </ul>
 
@@ -27956,7 +27956,7 @@ table.pr.np-t td.np-note{white-space:normal;text-align:right;font-size:11.5px;mi
     if(!isFF()) return;
     const main = document.getElementById('main'); if(!main) return;
     const T = TOPICS.find(x => x.k === open);
-    main.innerHTML = `<div class="pagehead"><h1>🧯 Firefighting</h1><p>لو حصلت مشكلة من دول، دوسي عليها وامشي على الخطوات.</p></div>
+    main.innerHTML = `<div class="pagehead"><h1>🧯 Firefighting</h1><p>لو حصلت مشكلة من دول، دوس عليها وامشي على الخطوات.</p></div>
       <div class="ff4">${TOPICS.map(x => `<button type="button" data-ff="${x.k}" class="${open === x.k ? 'on' : ''}" style="--fc:${x.c}"><span class="i">${x.i}</span><b>${esc(x.t)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>
       ${T ? `<div class="card"><h3 style="margin-top:0">${T.i} ${esc(T.t)}</h3>${T.body ? `<div class="ff-body">${esc(T.body)}</div>` : '<p class="none">📝 لسه هنكتب الخطوات هنا.</p>'}</div>` : ''}`;
     main.querySelectorAll('[data-ff]').forEach(b => b.onclick = () => { open = open === b.dataset.ff ? '' : b.dataset.ff; draw(); });
